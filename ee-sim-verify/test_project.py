@@ -29,9 +29,12 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 2, "outside": 6, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 3, "outside": 7, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
+        self.assertEqual(by_id["PDN-01"]["status"], "outside")
+        self.assertEqual(by_id["PDN-02"]["status"], "within")
+        self.assertAlmostEqual(by_id["PDN-02"]["metrics"][0]["value"], 9.75, delta=0.02)
         clock = by_id["BUS-02"]
         self.assertEqual(clock["status"], "outside")
         self.assertAlmostEqual(clock["metrics"][1]["margin"], -100)

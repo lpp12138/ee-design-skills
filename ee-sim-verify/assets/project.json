@@ -26,6 +26,33 @@
       ]
     },
     {
+      "id": "PDN-01",
+      "name": "去耦网络目标阻抗",
+      "tool": "pdn",
+      "args": ["../../ee-power-emi/assets/pdn.csv", "--droop-mv", "50", "--step-a", "0.1", "--ppd", "200"],
+      "evidence": "同一负载端口，集中 RLC 模型，1 kHz–100 MHz",
+      "source": "示例动态预算 50 mV / 0.1 A，目标阻抗 0.5 Ω",
+      "metrics": [
+        {"path": "cases.nominal.peak_ohm", "unit": "Ω", "label": "标称峰值", "max": 0.5},
+        {"path": "cases.biased.peak_ohm", "unit": "Ω", "label": "降容峰值", "max": 0.5}
+      ]
+    },
+    {
+      "id": "PDN-02",
+      "name": "同一去耦网络的单脉冲响应",
+      "tool": "pulse",
+      "args": ["../../ee-power-emi/assets/pdn.csv", "--rail-v", "3.3", "--step-a", "0.1",
+               "--rise-ns", "10", "--hold-us", "1", "--fall-ns", "10", "--observe-us", "2",
+               "--droop-mv", "50", "--overshoot-mv", "50", "--max-step-ns", "1"],
+      "evidence": "ngspice 半余弦加载与卸载，完整边沿各 10 ns，平台 1 µs，卸载后观察 2 µs",
+      "source": "示例单脉冲动态预算 ±50 mV，步长减半峰值变化不超过 0.01 mV",
+      "metrics": [
+        {"path": "cases.biased.droop_mv", "unit": "mV", "label": "降容跌落", "max": 50},
+        {"path": "cases.biased.overshoot_mv", "unit": "mV", "label": "降容过冲", "max": 50},
+        {"path": "cases.biased.peak_change_mv", "unit": "mV", "label": "峰值变化"}
+      ]
+    },
+    {
       "id": "PCB-01",
       "name": "跨层路径时延偏差",
       "tool": "delay",

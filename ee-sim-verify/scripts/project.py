@@ -15,7 +15,7 @@ TOOLS = {
     "check": "ee-sim-verify", "match": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
     "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "i2c": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
-    "pdn": "ee-power-emi", "prescan": "ee-power-emi", "rail": "ee-power-emi",
+    "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "rail": "ee-power-emi",
     "loop": "ee-power-emi",
 }
 LABELS = {"within": "满足", "outside": "超限", "incomplete": "证据不足",
