@@ -60,6 +60,10 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ![开槽铜面静态压降分布](ee-pcb-layout/assets/sheet.svg)
 
+## 查找被走线分段掩盖的串扰风险
+
+[同层并行筛查](ee-pcb-layout/references/crosstalk.md) 合并 KiCad 中反向绘制或拆分的直线。示例板上每段都短于 8 mm，但 CLK 与 SENSE 在 0.4 mm 铜边净距下连续并行了 13.2 mm。报告可直接定位两条线的起止坐标。
+
 ## 核对信号换层时的回流路径
 
 [过孔残桩示例](ee-pcb-layout/references/stubs.md) 从 KiCad 走线端点提取未用孔段。1.4 mm 开路残桩在 ngspice 理想传输线模型中产生 26.767 GHz 陷波，计入制造和介电参数余量后估计下界为 24.614 GHz。
@@ -118,7 +122,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 9 项满足、26 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 9 项满足、27 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 

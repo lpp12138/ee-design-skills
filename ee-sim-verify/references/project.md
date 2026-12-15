@@ -15,6 +15,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | tool | 输入与用途 |
 | --- | --- |
 | check | 首个参数为 spice、rf 或 emi，随后是网表、Touchstone 或已修正 CSV |
+| crosstalk | KiCad 板文件、受扰网络、干扰网络、铜边净距筛选值和允许的连续并行长度，见 [串扰筛查](../../ee-pcb-layout/references/crosstalk.md) |
 | stubs | KiCad 板文件和铜层深度 JSON，按两侧未用孔段估计首次陷波下界，见 [残桩示例](../../ee-pcb-layout/references/stubs.md) |
 | delay、impedance、return_path、stitch | 分层路径 CSV、截面参数 JSON、KiCad 参考铜投影或换层回流过孔检查 |
 | irdrop | KiCad 板文件、取电点、铜厚与恒流负载配置，计算各支路直流压降，可用 [热阻配置](../../ee-pcb-layout/references/thermal.md) 对比冷态与稳态 |

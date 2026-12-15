@@ -218,6 +218,19 @@
       ]
     },
     {
+      "id": "PCB-08",
+      "name": "时钟与检测线的同层并行长度",
+      "tool": "crosstalk",
+      "args": ["../../ee-pcb-layout/assets/crosstalk.kicad_pcb", "--victim", "SENSE", "--aggressor", "CLK", "--gap-below-mm", "0.5", "--max-parallel-mm", "8"],
+      "evidence": "合成 KiCad 板，按实际线宽计算边缘间距，并合并同一直线上的重叠与相接区间",
+      "source": "示例约束为边缘间距小于 0.5 mm 时连续并行不超过 8 mm",
+      "metrics": [
+        {"path": "longest_mm", "label": "最长连续并行", "unit": "mm", "max": 8},
+        {"path": "min_gap_mm", "label": "筛选区最小间距", "unit": "mm"},
+        {"path": "violations", "label": "超长区间数"}
+      ]
+    },
+    {
       "id": "SI-01",
       "name": "差模转共模",
       "tool": "check",
