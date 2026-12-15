@@ -173,6 +173,22 @@
       ]
     },
     {
+      "id": "PDN-06",
+      "name": "多负载错峰加载与卸载",
+      "tool": "burst",
+      "args": ["../../ee-power-emi/assets/burst.json"],
+      "evidence": "复用 PDN-05 线性网络，CPU 和 ADC 半余弦单脉冲，ADC 偏移 −500 至 800 ns，间隔 100 ns",
+      "source": "按全部候选的最小裕量判定，另记录允许 ±100 ns 时序变化的候选窗口",
+      "metrics": [
+        {"path": "worst.offset_ns", "label": "最差偏移", "unit": "ns"},
+        {"path": "worst.ports.adc.droop_mv", "label": "该工况 ADC 跌落", "unit": "mV"},
+        {"path": "worst.margin_mv", "label": "最差裕量", "unit": "mV"},
+        {"path": "best_window.center_ns", "label": "含抖动的候选中心", "unit": "ns"},
+        {"path": "best_window.margin_mv", "label": "候选窗口最小裕量", "unit": "mV"},
+        {"path": "check_error_mv", "label": "叠加与直接仿真偏差", "unit": "mV"}
+      ]
+    },
+    {
       "id": "PCB-01",
       "name": "跨层路径时延偏差",
       "tool": "delay",

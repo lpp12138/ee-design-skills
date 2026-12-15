@@ -128,7 +128,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 10 项满足、32 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 10 项满足、33 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
@@ -139,6 +139,8 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 ```
 
 ## 对照 PDN 阻抗和负载脉冲
+
+[错峰加载与卸载](ee-power-emi/references/burst.md) 扫描多路脉冲的相对启动时刻，比较指定抖动范围内的最小裕量。示例中同时加载时 ADC 跌落 9.31 mV，晚 200 ns 加载时跌落 11.70 mV。
 
 [多负载转移阻抗](ee-power-emi/references/transfer.md) 用 RLC 网络或完整多端口 Touchstone 计算本地供电与回流间的电压扰动。共用电源示例中，ADC 在指定相位下峰值为 7.21 mV，独立相位上界为 11.23 mV。
 
