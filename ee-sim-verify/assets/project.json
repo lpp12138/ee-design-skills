@@ -292,6 +292,20 @@
       ]
     },
     {
+      "id": "RF-09",
+      "name": "无源互连的相干激励检查",
+      "tool": "passivity",
+      "args": ["../../ee-rf/assets/coherent.s2p", "--power-tolerance", "0.001", "--max-reciprocity", "0.01"],
+      "evidence": "故意不满足无源性的合成双端口数据，50 Ω，1、2、3 GHz 三个频点",
+      "source": "示例允许总功率比最多 1.001，复数互易误差最多 0.01，不要求无损",
+      "metrics": [
+        {"path": "max_single_port_ratio", "label": "单端激励最大功率比"},
+        {"path": "tests.power_ratio.maximum", "label": "相干最大功率比", "max": 1.001},
+        {"path": "worst_drive.hz", "label": "最差频率", "unit": "Hz"},
+        {"path": "tests.reciprocity.maximum", "label": "互易误差", "max": 0.01}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",

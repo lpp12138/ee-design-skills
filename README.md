@@ -86,6 +86,8 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 计算射频级联损耗
 
+[多端口无源性检查](ee-rf/references/passivity.md) 给出最坏相干激励的端口幅相。复算 scikit-rf 公开阶梯微带线数据时，发现 4 个逐端口检查遗漏的轻微超限点。
+
 [馈线与滤波器示例](ee-rf/references/cascade.md) 读取多个双端口 Touchstone 文件，保留接口反射的相位。合成样例中逐段相加得到 4.44 dB，级联后在 2.45 GHz 达到 5.42 dB，超过示例 5 dB 预算。可导出组合网络继续分析。
 
 [夹具去嵌入示例](ee-rf/references/deembed.md) 支持单侧夹具、双侧夹具和 2xThru 参考线。教程附公开 VNA 扫频数据的复现步骤，分别检查夹具拆分偏差、器件回代残差和测量误差放大倍数。
@@ -116,7 +118,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 8 项满足、23 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 8 项满足、24 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
