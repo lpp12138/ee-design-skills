@@ -18,9 +18,21 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json \
 
 默认串行。`-j N` 或 `--jobs N` 最多同时运行 N 项检查，N 为正整数。仿真器自身也可能使用多个线程，按可用内存和 CPU 调整并发数。共享来源只执行一次，依赖它的检查等待来源完成。用 `input_from` 显式声明依赖，执行器不会从文件名推断先后顺序。各检查的手动导出文件应使用不同路径。
 
-`--progress` 将进度逐行写到标准错误。每条 JSON 包含检查 `id`、状态 `state`、已完成数 `completed` 和总数 `total`。启动时状态为 `started`，结束时为该项的判定。完成顺序可以变化，报告仍按计划顺序排列，标准输出保留最终计数。
+`--progress` 将进度逐行写到标准错误。每条 JSON 包含检查 `id`、状态 `state`、已完成数 `completed` 和总数 `total`。启动时状态为 `started`，结束时为该项的判定，另附从调度到返回的实际秒数 `elapsed_s`，含启动和清理耗时。完成顺序可以变化，报告仍按计划顺序排列，标准输出保留最终计数。
 
 在检查期间按 Ctrl-C 会停止调度并终止正在运行的检查，退出码为 130。此时保留原报告并清理临时目录。已经写出的自定义导出文件不会回滚。最终写报告时，Markdown 和 JSON 各自独立替换。
+
+## 限制单项执行时间
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/bounded --jobs 4 --timeout 60 --progress
+```
+
+默认不限时。`--timeout 60` 给每项检查 60 秒，排队和等待上游不占用这段时间。可在某条检查的 `args` 同级写入 `"timeout_s": 180` 单独覆盖默认值。两个选项都以秒为单位，允许正小数。先查看进度日志中的耗时，再结合机器负载设置余量。首次运行 uv 时安装依赖也计入时限。
+
+同一项中，KiCad 走线提取和延迟分析共享时限。工具启动后达到时限会终止进程。在 macOS 和 Linux 上会终止同进程组内的仿真器，最多等待一秒后再强制结束仍占用输出管道的进程。启动、清理和报告写入可能使总耗时超过设定值。
+
+超时是执行异常，整次运行返回 2。JSON 结果和结束事件会记录 `timed_out: true` 和 `timeout_s`。依赖该输出的项目报告来源异常，独立项目继续。修正输入或调整时限后，用 `--rerun-from reports/bounded.json` 复跑。若计划里单独写了 `timeout_s`，调整这项时请修改计划。
 
 ## 只复跑需要的检查
 
