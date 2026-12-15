@@ -1,0 +1,7 @@
+case,split,ambient_c,board_c,total_mw,kind,loss_mw,copper_c
+low,fit,25,26.5,10,segment,3,28.9
+low,fit,25,26.5,10,via,0.5,26.6
+high,fit,30,34.5,30,segment,9,41.7
+high,fit,30,34.5,30,via,1.5,34.8
+mid,check,40,43.1,20,segment,6,48
+mid,check,40,43.1,20,via,1,43.25

@@ -4,6 +4,7 @@
 # ///
 """Solve static IR drop on a routed KiCad net with constant-current loads."""
 import argparse
+import csv
 import json
 import math
 from pathlib import Path
@@ -14,6 +15,7 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.linalg import spsolve
 import sexpdata
 
+from thermal_fit import calibrate
 from kicad_routes import children, field, graph, point
 
 
@@ -147,8 +149,10 @@ def equilibrium(edges, currents, model, ambient, factor):
     raise Incomplete("Electrothermal iteration did not converge in 80 solves")
 
 
-def solve(board, cfg):
+def solve(board, cfg, calibration=None):
     coupled = "thermal" in cfg
+    if calibration and not coupled:
+        raise ValueError("Calibration requires thermal.ambient_c")
     if coupled and "copper_c" in cfg:
         raise ValueError("Choose thermal or copper_c")
     temp = cfg["thermal"]["ambient_c"] if coupled else cfg["copper_c"]
@@ -168,7 +172,20 @@ def solve(board, cfg):
     if not loads:
         raise ValueError("Specify at least one load")
     if coupled:
-        drops, cold, thermal = equilibrium(edges, currents, cfg["thermal"], temp, factor)
+        model = cfg["thermal"]
+        if calibration:
+            fit = calibrate(calibration, sorted({r["kind"] for _, _, r in edges}))
+            if fit["incomplete"]:
+                raise Incomplete("; ".join(fit["issues"]))
+            model = fit
+        drops, cold, thermal = equilibrium(edges, currents, model, temp, factor)
+        if calibration:
+            thermal["calibration"] = fit
+            for _, _, r in edges:
+                lo, hi = fit["fits"][r["kind"]]["power_range_mw"]
+                r["local_extrapolated"] = not lo <= r["loss_mw"] <= hi
+            lo, hi = fit["fits"]["board"]["power_range_mw"]
+            thermal["board_extrapolated"] = not lo <= sum(r["loss_mw"] for _, _, r in edges) <= hi
         for load in loads.values():
             load["cold_drop_mv"] = float(cold[load["node"]])
     else:
@@ -200,12 +217,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("board", type=Path)
     p.add_argument("config", type=Path)
+    p.add_argument("--calibration", type=Path, help="Override thermal resistances with a steady-state CSV fit")
     p.add_argument("--spice", type=Path, help="Export a DC operating point netlist")
     a = p.parse_args()
     try:
         board = sexpdata.loads(a.board.read_text(encoding="utf-8-sig"))
         cfg = json.loads(a.config.read_text(encoding="utf-8-sig"))
-        result, deck = solve(board, cfg)
+        result, deck = solve(board, cfg, a.calibration)
         if a.spice:
             if a.spice.suffix.lower() != ".cir" or a.spice.resolve() in (a.board.resolve(), a.config.resolve()):
                 raise ValueError("Choose a separate .cir output")
@@ -220,7 +238,7 @@ def main():
         print(json.dumps(dict(sampled_status="unconfirmed", incomplete=True, reason=str(exc),
                               thermal=None, loads=None, edges=None, margin_mv=None, total_loss_mw=None)))
         return 3
-    except (ValueError, OSError, TypeError, KeyError, IndexError, ArithmeticError, AttributeError,
+    except (csv.Error, ValueError, OSError, TypeError, KeyError, IndexError, ArithmeticError, AttributeError,
             sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
         p.error(str(exc))
 

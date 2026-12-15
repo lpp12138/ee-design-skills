@@ -15,7 +15,7 @@ description: 规划或审查 PCB 布局布线、层叠与阻抗、KiCad 多负�
 4. 沿端点逐段叠加相邻铜层，复核覆铜重铺后的槽、反焊盘连片、平面边缘及返回路径。逐个记录换层前后参考网络、返回过孔、残桩及邻近耦合。差分对同时检查两线局部对称和电气时延。优先消除分支、绕行和长并行，再调长。
 5. 对批准的修改比较前后器件位姿与布线差异。重铺后跑全项 DRC、未连接检查及原理图网络核对，记录豁免。检查最终制板层、钻孔和阻抗表一致性。单独汇报 SI 模型结果及实测状态。
 
-按 [多负载直流压降](references/irdrop.md) 运行 scripts/irdrop.py，分别核对各负载供电预算和高损耗线段。已知散热条件时按 [走线稳态自热](references/thermal.md) 对比冷、热压降和分流，注明热阻来源及收敛情况。单层铺铜按 [铜面压降图](references/sheet.md) 运行 scripts/sheet.py，复核接触区、开槽和网格加密变化。多层同网铺铜通过过孔连接时，按 [跨层压降与分流](references/bridge.md) 运行 scripts/bridge.py，同时核对各孔电流和总损耗。检查铜温、并发电流及过孔假设，另计回流和连接器损耗。
+按 [多负载直流压降](references/irdrop.md) 运行 scripts/irdrop.py，分别核对各负载供电预算和高损耗线段。已知散热条件时按 [走线稳态自热](references/thermal.md) 对比冷、热压降和分流，注明热阻来源及收敛情况。有稳态测量数据时按 [校准热阻](references/thermal-fit.md) 运行 scripts/thermal_fit.py，检查独立工况误差及各段功率外推。单层铺铜按 [铜面压降图](references/sheet.md) 运行 scripts/sheet.py，复核接触区、开槽和网格加密变化。多层同网铺铜通过过孔连接时，按 [跨层压降与分流](references/bridge.md) 运行 scripts/bridge.py，同时核对各孔电流和总损耗。检查铜温、并发电流及过孔假设，另计回流和连接器损耗。
 
 验证 I²C 时按照 [上拉角点与示波器验证](references/i2c.md) 运行 scripts/i2c.py。区分 SCL 和 SDA，分别记录模块并联上拉、最弱灌电流能力、负载及探头电容。将模型预测和捕获边沿分开报告。采集连续时钟后加 --clock，分别核对最短高电平、最短低电平和最快周期，并定位最差脉冲。
 
