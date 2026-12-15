@@ -1,0 +1,19 @@
+{
+  "positive_mm": [[0, 0], [60, 0], [65, 5]],
+  "negative_mm": [[0, 0.25], [60, 0.25], [65, 5.25]],
+  "fixed_n_minus_p_ps": 0.8,
+  "reserve_ps": 0.5,
+  "limit_ps": 4,
+  "installed_deg": 0,
+  "candidate_deg": [0, 10, 15, 20, 30, 45],
+  "cases": {
+    "nominal": {
+      "axis_deg": 0, "base_ps_mm": 6,
+      "pitch_mm": [0.45, 0.5], "amplitude_ps_mm": [0.06, 0.08]
+    },
+    "offset": {
+      "axis_deg": 0.4, "base_ps_mm": 6.1,
+      "pitch_mm": [0.46, 0.51], "amplitude_ps_mm": [0.07, 0.09]
+    }
+  }
+}
