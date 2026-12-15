@@ -1,0 +1,45 @@
+# EE Design Skills
+
+五个可独立使用的中文 Codex 技能，面向从原理图和 PCB 评审到台架验证的硬件开发。每个技能的 references 目录给出适用条件、原厂教程链接和可复核案例。
+
+| 技能 | 典型问题 | 参考与实验 |
+| --- | --- | --- |
+| [ee-pcb-layout](ee-pcb-layout/SKILL.md) | 差分对等长后为什么还有共模？如何分配 DDR 时序预算？ | [TI、Cadence、ADI 的层叠与高速设计方法](ee-pcb-layout/references/guide.md) |
+| [ee-power-emi](ee-power-emi/SKILL.md) | Buck 热回路在哪里？加输入滤波器后为何振荡？ | [设计依据](ee-power-emi/references/design.md) · [阻尼实验与预扫](ee-power-emi/references/lab.md) |
+| [ee-rf](ee-rf/SKILL.md) | 模组净空如何留？装壳后 S11 改善但距离下降怎么办？ | [参考设计](ee-rf/references/vendors.md) · [VNA 与 OTA](ee-rf/references/lab.md) |
+| [ee-analog-precision](ee-analog-precision/SKILL.md) | ADC 切换通道后首个采样偏高，如何区分建立误差和干扰？ | [误差预算与对照实验](ee-analog-precision/references/bench.md) |
+| [ee-sim-verify](ee-sim-verify/SKILL.md) | 如何用网表、Touchstone、扫描数据做量化复查？ | [命令、文件格式与工具选择](ee-sim-verify/references/tools.md) |
+
+## 安装
+
+在 macOS 或 Linux 上保留本地仓库。只阅读教程可直接打开上表链接。
+
+```sh
+git clone https://github.com/lpp12138/ee-design-skills.git
+cd ee-design-skills
+make install
+```
+
+安装将技能目录软链接到 Codex 的 skills 目录，默认 ~/.codex/skills。重复安装会刷新同名软链接，保留已有实体目录。新开会话后可用自然语言或明确指定技能。例如：
+
+> 用 $ee-pcb-layout 和 $ee-power-emi 检查附件中的四层板。按位号和网络标出开关回路、跨缝及回流问题，给出最小修改和复测方法，保留原布局。
+
+> 用 $ee-rf 和 $ee-sim-verify 对比两份装壳前后的 s1p，在 2.40 至 2.48 GHz 报最差点和采样间距，解释还需要哪些 OTA 数据。
+
+## 复现实验
+
+需要 Python 3、[uv](https://docs.astral.sh/uv/) 和 [ngspice](https://ngspice.sourceforge.io/)。首次执行时 uv 获取 Python 依赖。macOS 可用 Homebrew 安装。
+
+```sh
+brew install uv ngspice
+make test
+uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
+```
+
+回归测试覆盖传输线、PDN、RC 建立、输入滤波阻尼、S11、频段越界与 EMI 超限。最后一条命令的示例网络在约 11.09 MHz 出现约 0.487 Ω 峰值。没有产品阈值时返回 unrated。make clean 仅清理仓库的 Python 测试缓存。仿真临时文件在每次正常运行结束时自动清理。
+
+示例采用理想模型和合成数据。KiCad、Cadence 和 openEMS 部分提供接入步骤，需另备工具及工程数据。实际设计还需板厂叠层、器件模型和测量证据。
+
+## 许可
+
+[MIT](LICENSE) 适用于本仓库原创内容。外链厂商文档、软件和模型各自遵循原许可。
