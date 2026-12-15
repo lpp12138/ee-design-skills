@@ -74,6 +74,11 @@ def run(directory):
                      "--touchstone", directory/"ports")
     stub["readback"] = read_json(directory, "uv", "run", Path(__file__).resolve().with_name("stub_readback.py"),
                                  directory/"stub.csv", directory/"ports")
+    for name, network in stub["networks"].items():
+        check = read_json(directory, "uv", "run", RF/"passivity.py", directory/"ports"/(name+".s2p"),
+                          "--power-tolerance", ".02", "--max-lossless", ".02", "--max-reciprocity", ".01")
+        network["coherent_power_ratio"] = check["tests"]["power_ratio"]["maximum"]
+        network["lossless_spectral_error"] = check["tests"]["lossless"]["maximum"]
     for key, expected in (("fine", 21.75), ("short", 25.15)):
         if abs(stub["cases"][key]["notch_ghz"]-expected) > .5:
             errors.append(f"Unexpected {key} stub frequency")
