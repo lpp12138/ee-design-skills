@@ -1,0 +1,164 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["numpy", "scikit-rf"]
+# ///
+"""Compute low-pass apparent TDR impedance in an explicit round-trip time gate."""
+import argparse
+import csv
+import json
+from pathlib import Path
+import tempfile
+
+import numpy as np
+import skrf
+
+
+def reflection(a):
+    data = skrf.Network(str(a.file))
+    if not 1 <= a.port <= data.nports:
+        raise ValueError("Port index is one-based and must exist")
+    k = a.port - 1
+    f, s, z = data.f, data.s[:, k, k], data.z0[:, k]
+    if len(f) < 3 or not all(np.isfinite(x).all() for x in (f, s, z)):
+        raise ValueError("Expected at least three finite samples")
+    if not np.all(z == z[0]) or z[0].imag or z[0].real <= 0:
+        raise ValueError("Use constant, real positive reference impedance")
+    df = (f[-1]-f[0])/(len(f)-1)
+    if df <= 0 or not np.allclose(np.diff(f), df, atol=0, rtol=1e-8):
+        raise ValueError("Expected a uniformly spaced sweep")
+    z0 = float(z[0].real)
+    net = skrf.Network(f=f, s=s, z0=z0, f_unit="hz")
+    if f[0] == 0:
+        if a.dc_gamma is not None or a.extrapolate:
+            raise ValueError("Input already contains DC")
+        if abs(s[0].imag) > 1e-10:
+            raise ValueError("Expected a real reflection at DC")
+        method = "file"
+    elif np.isclose(f[0], df, rtol=1e-8, atol=0):
+        if a.extrapolate:
+            net = net.extrapolate_to_dc(kind="linear")
+            method = "skrf_linear"
+        elif a.dc_gamma is not None and np.isfinite(a.dc_gamma):
+            net = skrf.Network(f=np.r_[0, f], s=np.r_[a.dc_gamma, s], z0=z0, f_unit="hz")
+            method = "specified"
+        else:
+            raise ValueError("Supply a real --dc-gamma or explicitly choose --extrapolate")
+    else:
+        raise ValueError("Low-pass TDR requires DC or a sweep beginning at one frequency step")
+    return net, z0, df, method
+
+
+def excursions(x, y, z, target, tolerance, z0, vf):
+    """Interpolate threshold times in reflection coefficient, flag clipped intervals."""
+    result = []
+    for direction, sign in (("high", 1), ("low", -1)):
+        bound = target + sign*tolerance
+        idx = np.flatnonzero(sign*(z-bound) > 0)
+        if not len(idx):
+            continue
+        threshold = (bound-z0)/(bound+z0)
+
+        def crossing(i, j):
+            if j < 0 or j >= len(x):
+                return float(x[i])
+            return float(x[i] + (x[j]-x[i])*(threshold-y[i])/(y[j]-y[i]))
+
+        for group in np.split(idx, np.flatnonzero(np.diff(idx) > 1)+1):
+            i, j = group[0], group[-1]
+            start, stop = crossing(i, i-1), crossing(j, j+1)
+            result.append(dict(direction=direction, start_ns=start, stop_ns=stop,
+                               start_clipped=bool(i == 0), stop_clipped=bool(j == len(x)-1),
+                               start_mm=start*149.896229*vf if vf else None,
+                               stop_mm=stop*149.896229*vf if vf else None,
+                               samples=len(group)))
+    return sorted(result, key=lambda r: r["start_ns"])
+
+
+def analyze(a):
+    net, z0, df, method = reflection(a)
+    target = a.target_ohm if a.target_ohm is not None else z0
+    if not np.isfinite([a.start_ns, a.stop_ns, target]).all() or target <= 0:
+        raise ValueError("Expected a positive target and finite gate")
+    if not 0 <= a.start_ns < a.stop_ns < 0.5e9/df:
+        raise ValueError("Gate must be within the positive half of the transform period")
+    if a.vf is not None and not 0 < a.vf <= 1:
+        raise ValueError("Velocity factor must be in (0,1]")
+    if a.tolerance_ohm is not None and not 0 <= a.tolerance_ohm < np.inf:
+        raise ValueError("Expected finite nonnegative tolerance")
+    t, rho = net.step_response(window=None if a.window == "rect" else a.window, pad=0)
+    times = t * 1e9
+    gate = (times >= a.start_ns) & (times <= a.stop_ns)
+    x, y = times[gate], rho[gate]
+    if len(x) < 2:
+        raise ValueError("Need at least two samples in the selected gate")
+    if not np.isfinite(y).all() or np.any(np.abs(y) >= 1):
+        raise ValueError("Apparent reflection outside (-1,1). Check DC, ringing, or the chosen gate")
+    z = z0*(1+y)/(1-y)
+    dev = abs(z-target)
+    worst = int(dev.argmax())
+    distance = x * (149.896229 * a.vf) if a.vf is not None else None
+
+    def point(i):
+        return dict(ohm=float(z[i]), ns=float(x[i]), rho=float(y[i]),
+                    mm=float(distance[i]) if distance is not None else None)
+
+    report = dict(file=a.file.name, port=a.port, z0_ohm=z0, target_ohm=target,
+                  tolerance_ohm=a.tolerance_ohm, vf=a.vf, window=a.window,
+                  dc_method=method, dc_gamma=float(net.s[0, 0, 0].real),
+                  df_hz=float(df), max_hz=float(net.f[-1]), period_ns=float(1e9/df),
+                  sample_interval_ns=float(x[1]-x[0]), samples=len(x),
+                  gate_ns=[a.start_ns, a.stop_ns], first_ns=float(x[0]), last_ns=float(x[-1]),
+                  minimum=point(z.argmin()), maximum=point(z.argmax()), worst=point(worst),
+                  max_deviation_ohm=float(dev[worst]), sampled_status="unrated")
+    if a.tolerance_ohm is not None:
+        outside = dev > a.tolerance_ohm
+        report["excursions"] = excursions(x, y, z, target, a.tolerance_ohm, z0, a.vf)
+        report.update(margin_ohm=float(a.tolerance_ohm-dev[worst]),
+                      violations=int(outside.sum()), sampled_status="over" if outside.any() else "within")
+    for path, suffix in ((a.csv, ".csv"), (a.svg, ".svg")):
+        if path and (path.suffix.lower() != suffix or path.resolve() == a.file.resolve()):
+            raise ValueError(f"Choose a separate {suffix} output")
+    for path in (a.csv, a.svg):
+        if not path:
+            continue
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+            source = Path(tmp, "trace")
+            if path == a.csv:
+                with source.open("w", newline="") as stream:
+                    writer = csv.writer(stream)
+                    writer.writerow(["time_ns", "rho", "apparent_ohm", "distance_mm"])
+                    writer.writerows(zip(x, y, z, distance if distance is not None else [""]*len(x)))
+            else:
+                from tdr_plot import svg
+                source.write_text(svg(x, z, report), encoding="utf-8")
+            source.replace(path)
+    return report
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("file", type=Path)
+    p.add_argument("--port", type=int, default=1)
+    dc = p.add_mutually_exclusive_group()
+    dc.add_argument("--dc-gamma", type=float, help="Real DC reflection if missing")
+    dc.add_argument("--extrapolate", action="store_true", help="Use scikit-rf extrapolation to DC")
+    p.add_argument("--window", choices=("hamming", "hann", "rect"), default="hamming")
+    p.add_argument("--start-ns", type=float, required=True)
+    p.add_argument("--stop-ns", type=float, required=True)
+    p.add_argument("--target-ohm", type=float, help="Defaults to port reference")
+    p.add_argument("--tolerance-ohm", type=float, help="Allowed absolute deviation")
+    p.add_argument("--vf", type=float, help="Propagation velocity / c")
+    p.add_argument("--csv", type=Path)
+    p.add_argument("--svg", type=Path)
+    args = p.parse_args()
+    try:
+        result = analyze(args)
+        print(json.dumps(result, indent=2, allow_nan=False, ensure_ascii=False))
+        return int(result["sampled_status"] == "over")
+    except (OSError, ValueError, TypeError, IndexError, NotImplementedError, ArithmeticError) as exc:
+        p.error(str(exc))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

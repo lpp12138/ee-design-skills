@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="552" viewBox="0 0 1040 552" font-family="Arial, sans-serif" role="img">
+<title>TDR apparent impedance over round-trip time</title>
+<rect width="1040" height="552" fill="white"/>
+<text x="30.00" y="38.00" fill="#142e43" font-size="25" text-anchor="start" font-weight="700">TDR apparent impedance</text>
+<text x="1008.00" y="36.00" fill="#465f73" font-size="16" text-anchor="end" font-weight="400">Reference 50 Ω</text>
+<line x1="30.00" y1="72.00" x2="62.00" y2="72.00" stroke="#007564" stroke-width="2" stroke-dasharray="7 4"/>
+<text x="72.00" y="77.00" fill="#007564" font-size="16" text-anchor="start" font-weight="600">Target 50 ± 5 Ω</text>
+<text x="428.00" y="77.00" fill="#104d88" font-size="16" text-anchor="start" font-weight="600">Min 49.9789 Ω at 0.894942 ns</text>
+<text x="738.00" y="77.00" fill="#c64126" font-size="16" text-anchor="start" font-weight="600">Max 75.0791 Ω at 1.08949 ns</text>
+<rect x="106" y="355.78" width="874" height="86.87" fill="#dcf5ed"/>
+<text x="543.00" y="107.00" fill="#142e43" font-size="15" text-anchor="middle" font-weight="400">Estimated distance (mm)  ·  VF 0.6</text>
+<line x1="106.00" y1="144.00" x2="106.00" y2="150.00" stroke="#465f73" stroke-width="1"/>
+<text x="106.00" y="138.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">0</text>
+<line x1="228.43" y1="144.00" x2="228.43" y2="150.00" stroke="#465f73" stroke-width="1"/>
+<text x="228.43" y="138.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">50</text>
+<line x1="350.85" y1="144.00" x2="350.85" y2="150.00" stroke="#465f73" stroke-width="1"/>
+<text x="350.85" y="138.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">100</text>
+<line x1="473.28" y1="144.00" x2="473.28" y2="150.00" stroke="#465f73" stroke-width="1"/>
+<text x="473.28" y="138.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">150</text>
+<line x1="595.70" y1="144.00" x2="595.70" y2="150.00" stroke="#465f73" stroke-width="1"/>
+<text x="595.70" y="138.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">200</text>
+<line x1="718.13" y1="144.00" x2="718.13" y2="150.00" stroke="#465f73" stroke-width="1"/>
+<text x="718.13" y="138.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">250</text>
+<line x1="840.55" y1="144.00" x2="840.55" y2="150.00" stroke="#465f73" stroke-width="1"/>
+<text x="840.55" y="138.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">300</text>
+<line x1="962.98" y1="144.00" x2="962.98" y2="150.00" stroke="#465f73" stroke-width="1"/>
+<text x="962.98" y="138.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">350</text>
+<line x1="106.00" y1="150.00" x2="980.00" y2="150.00" stroke="#465f73" stroke-width="1"/>
+<line x1="106.00" y1="150.00" x2="106.00" y2="474.00" stroke="#dbe4eb" stroke-width="1"/>
+<text x="106.00" y="498.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">0</text>
+<line x1="216.11" y1="150.00" x2="216.11" y2="474.00" stroke="#dbe4eb" stroke-width="1"/>
+<text x="216.11" y="498.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">0.5</text>
+<line x1="326.21" y1="150.00" x2="326.21" y2="474.00" stroke="#dbe4eb" stroke-width="1"/>
+<text x="326.21" y="498.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">1</text>
+<line x1="436.32" y1="150.00" x2="436.32" y2="474.00" stroke="#dbe4eb" stroke-width="1"/>
+<text x="436.32" y="498.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">1.5</text>
+<line x1="546.43" y1="150.00" x2="546.43" y2="474.00" stroke="#dbe4eb" stroke-width="1"/>
+<text x="546.43" y="498.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">2</text>
+<line x1="656.53" y1="150.00" x2="656.53" y2="474.00" stroke="#dbe4eb" stroke-width="1"/>
+<text x="656.53" y="498.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">2.5</text>
+<line x1="766.64" y1="150.00" x2="766.64" y2="474.00" stroke="#dbe4eb" stroke-width="1"/>
+<text x="766.64" y="498.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">3</text>
+<line x1="876.75" y1="150.00" x2="876.75" y2="474.00" stroke="#dbe4eb" stroke-width="1"/>
+<text x="876.75" y="498.00" fill="#465f73" font-size="15" text-anchor="middle" font-weight="400">3.5</text>
+<line x1="106.00" y1="399.21" x2="980.00" y2="399.21" stroke="#dbe4eb" stroke-width="1"/>
+<text x="94.00" y="404.21" fill="#465f73" font-size="15" text-anchor="end" font-weight="400">50</text>
+<line x1="106.00" y1="312.34" x2="980.00" y2="312.34" stroke="#dbe4eb" stroke-width="1"/>
+<text x="94.00" y="317.34" fill="#465f73" font-size="15" text-anchor="end" font-weight="400">60</text>
+<line x1="106.00" y1="225.48" x2="980.00" y2="225.48" stroke="#dbe4eb" stroke-width="1"/>
+<text x="94.00" y="230.48" fill="#465f73" font-size="15" text-anchor="end" font-weight="400">70</text>
+<line x1="106.00" y1="150.00" x2="106.00" y2="474.00" stroke="#465f73" stroke-width="1"/>
+<line x1="106.00" y1="474.00" x2="980.00" y2="474.00" stroke="#465f73" stroke-width="1"/>
+<text x="543.00" y="532.00" fill="#142e43" font-size="17" text-anchor="middle" font-weight="400">Round-trip time (ns)</text>
+<g transform="translate(24 312.0) rotate(-90)">
+<text x="0.00" y="0.00" fill="#142e43" font-size="17" text-anchor="middle" font-weight="400">Impedance (Ω)</text>
+</g>
+<polyline points="106.00,399.22 114.57,399.21 123.14,399.22 131.71,399.21 140.27,399.22 148.84,399.21 157.41,399.22 165.98,399.21 174.55,399.22 183.12,399.21 191.69,399.22 200.25,399.21 208.82,399.22 217.39,399.21 225.96,399.22 234.53,399.21 243.10,399.22 251.67,399.21 260.24,399.22 268.80,399.20 277.37,399.23 285.94,399.21 294.51,399.20 303.08,399.39 311.65,397.25 320.22,362.27 328.78,272.42 337.35,196.38 345.92,181.35 354.49,182.14 363.06,182.04 371.63,182.03 380.20,182.06 388.76,182.03 397.33,182.06 405.90,182.04 414.47,182.05 423.04,182.04 431.61,182.05 440.18,182.05 448.75,182.04 457.31,182.05 465.88,182.04 474.45,182.06 483.02,182.03 491.59,182.06 500.16,182.03 508.73,182.05 517.29,182.13 525.86,181.43 534.43,192.17 543.00,259.48 551.57,349.55 560.14,389.08 568.71,392.47 577.27,392.18 585.84,392.20 594.41,392.22 602.98,392.20 611.55,392.22 620.12,392.20 628.69,392.22 637.25,392.20 645.82,392.22 654.39,392.20 662.96,392.21 671.53,392.21 680.10,392.21 688.67,392.21 697.24,392.21 705.80,392.21 714.37,392.21 722.94,392.21 731.51,392.21 740.08,392.21 748.65,392.20 757.22,392.82 765.78,395.28 774.35,397.99 782.92,398.92 791.49,398.94 800.06,398.94 808.63,398.94 817.20,398.94 825.76,398.94 834.33,398.94 842.90,398.94 851.47,398.94 860.04,398.94 868.61,398.94 877.18,398.94 885.75,398.94 894.31,398.94 902.88,398.94 911.45,398.94 920.02,398.94 928.59,398.94 937.16,398.94 945.73,398.94 954.29,398.94 962.86,398.94 971.43,398.94 980.00,398.98" stroke="#104d88" stroke-width="2.6" stroke-linejoin="round" fill="none"/>
+<line x1="106.00" y1="399.21" x2="980.00" y2="399.21" stroke="#007564" stroke-width="2" stroke-dasharray="7 4"/>
+<circle cx="303.08" cy="399.39" r="6" fill="#104d88" stroke="white" stroke-width="1.5"/>
+<circle cx="345.92" cy="181.35" r="6" fill="#c64126" stroke="white" stroke-width="1.5"/>
+</svg>
