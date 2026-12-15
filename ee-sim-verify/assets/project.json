@@ -804,6 +804,21 @@
       ]
     },
     {
+      "id": "EMI-07",
+      "name": "非对称噪声源接入扼流圈后的线电压",
+      "tool": "choke",
+      "input_from": "EMI-06",
+      "args": ["../../ee-power-emi/assets/choke.json"],
+      "evidence": "由 EMI-06 的参考端接电压与完整源导纳驱动四端口模型",
+      "source": "演示目标 52 dBµV，预留 2 dB，在原端接下判定",
+      "metrics": [
+        {"path": "worst.margin_db", "label": "最小裕量", "unit": "dB", "min": 0},
+        {"path": "worst.hz", "label": "最差频点", "unit": "Hz"},
+        {"path": "worst.line", "label": "最差线路"},
+        {"path": "samples", "label": "可用频点数"}
+      ]
+    },
+    {
       "id": "EMI-04",
       "name": "共模扼流圈逐线噪声裕量",
       "tool": "choke",
@@ -836,6 +851,20 @@
         {"path": "cases.pi.worst.matched_db", "label": "同频 50 Ω 插损", "unit": "dB"},
         {"path": "cases.pi.worst.insertion_db", "label": "同频复阻抗插损", "unit": "dB"},
         {"path": "cases.damped.worst.margin_db", "label": "阻尼候选最小裕量", "unit": "dB"}
+      ]
+    },
+    {
+      "id": "EMI-08",
+      "name": "阻尼候选的输入阻抗交互",
+      "tool": "interaction",
+      "input_from": "EMI-03",
+      "args": ["--case", "damped", "--min-separation-db", "6", "--min-distance", "0.5"],
+      "evidence": "复用 EMI-03 直通模型及阻尼支路计算出的滤波器输出阻抗",
+      "source": "示例要求阻抗间隔至少 6 dB，阻抗比到 −1 的距离至少 0.5",
+      "metrics": [
+        {"path": "cases.damped.max_ratio.separation_db", "label": "最小间隔", "unit": "dB", "min": 6},
+        {"path": "cases.damped.closest.distance", "label": "最小距离", "min": 0.5},
+        {"path": "cases.damped.violations", "label": "超限频点数"}
       ]
     },
     {

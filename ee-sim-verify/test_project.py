@@ -39,7 +39,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 13, "outside": 46, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 13, "outside": 48, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -74,6 +74,10 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(edge["status"], "outside")
         self.assertAlmostEqual(edge["metrics"][0]["margin"], -2.018721916)
         self.assertAlmostEqual(edge["metrics"][2]["value"], -2.639125065)
+        self.assertIn("source_y_dc_re", by_id["EMI-06"]["export_csv"])
+        self.assertAlmostEqual(by_id["EMI-07"]["metrics"][0]["margin"], -6.99894033)
+        self.assertEqual(by_id["EMI-08"]["metrics"][2]["value"], 129)
+        self.assertIn("输入 EMI-06", summary)
         coupled = by_id["RF-10"]
         self.assertEqual(coupled["status"], "outside")
         self.assertAlmostEqual(coupled["metrics"][0]["value"], -1.27579722)
@@ -124,6 +128,10 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(strobe["metrics"][0]["value"], 3)
         self.assertAlmostEqual(strobe["metrics"][1]["value"], -42.531481282)
         self.assertAlmostEqual(strobe["metrics"][4]["value"], 140.641666152)
+        self.assertIn("source_y_dc_re", by_id["EMI-06"]["export_csv"])
+        self.assertAlmostEqual(by_id["EMI-07"]["metrics"][0]["margin"], -6.99894033)
+        self.assertEqual(by_id["EMI-08"]["metrics"][2]["value"], 129)
+        self.assertIn("输入 EMI-06", summary)
         coupled = by_id["EMI-06"]
         self.assertEqual(coupled["status"], "within")
         self.assertAlmostEqual(coupled["metrics"][0]["value"], .00092535)
@@ -319,3 +327,43 @@ class ProjectTests(unittest.TestCase):
         row = dict(id="pdn", tool="pdn", args=[str(POWER/"pdn.csv"), "--step-a", "0.1", "--droop-mv", "50"])
         data, _ = self.execute([row], code=1)
         self.assertEqual(data["results"][0]["status"], "outside")
+
+    def test_linked_partial_coverage(self):
+        source = dict(id="fit", tool="norton", args=[str(POWER/"norton_mixed.csv"), "--reference", "ref",
+                      "--coupled", "--min-spread-uv", "25", "--max-error-uv", "1"])
+        receiver = dict(id="filter", tool="choke", input_from="fit", args=[str(POWER/"choke.json")])
+        data, text = self.execute([receiver, source], code=1)
+        output, model = data["results"]
+        self.assertEqual(model["status"], "incomplete")
+        self.assertEqual(output["status"], "outside")
+        self.assertTrue(output["incomplete"])
+        self.assertEqual(output["data"]["samples"], 2)
+        self.assertIn("2400000 Hz (partial)", text)
+        source["args"][-3] = "1000"
+        data, _ = self.execute([source, receiver], code=3)
+        self.assertEqual(data["counts"], {"incomplete": 2})
+        self.assertIsNone(data["results"][1]["data"]["worst"])
+
+    def test_shared_capture_and_bad_inputs(self):
+        source = dict(id="fft", tool="modes", args=[str(POWER/"modes.csv"), "--lo", "800000",
+                      "--hi", "2400000", "--window", "rect", "--max-dm-dbuv", "40"])
+        target = dict(id="a", tool="choke", input_from="fft", args=[str(POWER/"choke.json")])
+        data, _ = self.execute([target, source, dict(target, id="b")], code=1)
+        a, src, b = data["results"]
+        self.assertEqual(a["data"], b["data"])
+        self.assertEqual(src["status"], "outside")
+        self.assertEqual(a["data"]["samples"], 17)
+        self.assertIn("v1_re_v", src["export_csv"])
+        self.assertNotIn("--capture", a["spec"]["args"])
+        cases = [dict(target, id="missing", input_from="absent"),
+                 dict(target, id="conflict", args=[*target["args"], "--capture=old.csv"]),
+                 dict(target, id="wrong", tool="interaction")]
+        data, _ = self.execute([source, target, *cases], code=2)
+        self.assertEqual(data["counts"], {"error": 3, "outside": 2})
+
+    def test_failed_producer_does_not_use_default_capture(self):
+        bad = dict(id="bad", tool="norton", args=["missing.csv"])
+        target = dict(id="a", tool="choke", input_from="bad", args=[str(POWER/"choke.json")])
+        data, _ = self.execute([bad, target, dict(id="independent", tool="choke", args=target["args"])], code=2)
+        self.assertEqual(data["counts"], {"error": 2, "outside": 1})
+        self.assertIn("Cannot use bad", data["results"][1]["error"])

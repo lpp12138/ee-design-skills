@@ -142,13 +142,13 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 
 ## 一次运行项目验证
 
-使用 [验证计划](ee-sim-verify/references/project.md) 统一执行多项工具，输出 Markdown 汇总表和 JSON 计算记录。路径基于计划文件所在目录解析。
+使用 [验证计划](ee-sim-verify/references/project.md) 统一执行多项工具，输出 Markdown 汇总表和 JSON 计算记录。路径基于计划文件所在目录解析。使用 [input_from](ee-sim-verify/references/project.md#在一次运行中传递测量数据) 直接连接噪声源辨识与扼流圈仿真，或用插损模型生成输入阻抗交互检查所需的数据。
 
 ```sh
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、46 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、48 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 

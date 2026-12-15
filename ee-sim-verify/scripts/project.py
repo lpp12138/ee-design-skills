@@ -100,7 +100,7 @@ def classify(tool, data, code, metrics):
     else:
         status = data["sampled_status"]
     expected = {"within": 0, "unrated": 0, "below": 1, "over": 1, "under": 1,
-                "partial": 2, "unconfirmed": 3}
+                "partial": 3 if tool in ("choke", "norton") else 2, "unconfirmed": 3}
     if expected[status] != code:
         raise ValueError(f"Inconsistent result: {status}, exit {code}")
     rated = [m for m in metrics if m["rated"]]
@@ -137,7 +137,33 @@ def execute(tool, script, args, item, directory, record):
         return subprocess.run([*runner, script, data, *args], **opts)
 
 
-def run_one(item, directory):
+# Producer, CSV output option, and compatible consumer. Inputs always come
+# from this invocation, even when the requested checks are out of order.
+LINKS = {"norton": ("--export", "choke"), "modes": ("--csv", "choke"),
+         "insertion": ("--impedance", "interaction")}
+
+
+def run_plan(checks, directory):
+    specs = {item["id"]: item for item in checks}
+    results = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        files = {}
+        for item in checks:
+            ref = item.get("input_from")
+            if isinstance(ref, str) and ref in specs:
+                link = LINKS.get(specs[ref].get("tool"))
+                if link and link[1] == item.get("tool") and ref not in files:
+                    files[ref] = Path(tmp)/f"input-{len(files)}.csv"
+        # Only producers run early. Keep report order independent of execution order.
+        for key, path in files.items():
+            results[key] = run_one(specs[key], directory, output=path)
+        for key, item in specs.items():
+            if key not in results:
+                results[key] = run_one(item, directory, inputs=files, previous=results)
+        return [results[key] for key in specs]
+
+
+def run_one(item, directory, output=None, inputs=None, previous=None):
     record = dict(spec=item, status="error", metrics=[], incomplete=False)
     try:
         tool = item["tool"]
@@ -145,6 +171,23 @@ def run_one(item, directory):
         args = item.get("args", [])
         if not isinstance(args, list) or not all(isinstance(v, str) for v in args):
             raise ValueError("args must be a list of strings")
+        if "input_from" in item:
+            ref = item["input_from"]
+            if not inputs or ref not in inputs or LINKS[previous[ref]["spec"]["tool"]][1] != tool:
+                raise ValueError(f"Missing or incompatible input_from: {ref}")
+            if previous[ref]["status"] == "error":
+                raise ValueError(f"Cannot use {ref}: {previous[ref]['error']}")
+            if tool == "choke":
+                if any(arg.split("=")[0] == "--capture" for arg in args):
+                    raise ValueError("Choose input_from or --capture")
+                args = [*args, "--capture", str(inputs[ref])]
+            else:
+                args = [str(inputs[ref]), *args]
+        if output is not None:
+            option = LINKS[tool][0]
+            if any(arg.split("=")[0] == option for arg in args):
+                raise ValueError(f"Remove {option} when exporting to another check")
+            args = [*args, option, str(output)]
         result = execute(tool, script, args, item, directory, record)
         record["exit_code"] = result.returncode
         if result.stderr:
@@ -153,6 +196,8 @@ def run_one(item, directory):
             raise ValueError(result.stderr.strip() or "No JSON output")
         data = json.loads(result.stdout)
         record["data"] = data
+        if output is not None:
+            record["export_csv"] = output.read_text(encoding="utf-8")
         for spec in item.get("metrics", []):
             record["metrics"].append(metric(data, spec))
         record["status"], record["incomplete"] = classify(tool, data, result.returncode, record["metrics"])
@@ -190,6 +235,12 @@ def markdown(report):
         details = "<br>".join(measurement(m) for m in row["metrics"])
         if row.get("error"):
             details = cell(row["error"].splitlines()[-1])
+        if "input_from" in spec:
+            details = f'输入 {spec["input_from"]}<br>' + details
+        if spec.get("tool") == "choke" and row.get("data", {}).get("skipped"):
+            skipped = row["data"]["skipped"]
+            preview = "、".join(f'{r["hz"]:.9g} Hz ({r["reason"]})' for r in skipped[:4])
+            details += f"<br>跳过 {len(skipped)} 点，{preview}" + ("…" if len(skipped) > 4 else "")
         label = LABELS[row["status"]]
         if row["status"] == "outside" and row["incomplete"]:
             label += "，覆盖不全"
@@ -222,7 +273,7 @@ def main():
         ids = [item["id"] for item in checks]
         if not ids or not all(isinstance(i, str) and i.strip() for i in ids) or len(set(ids)) != len(ids):
             p.error("Expected a nonempty list of checks with distinct string IDs")
-        results = [run_one(item, a.plan.resolve().parent) for item in checks]
+        results = run_plan(checks, a.plan.resolve().parent)
         counts = Counter(row["status"] for row in results)
         report = dict(title=plan.get("title", a.plan.stem), utc=datetime.now(timezone.utc).isoformat(),
                       counts=counts, results=results)
