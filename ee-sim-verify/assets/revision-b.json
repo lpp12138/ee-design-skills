@@ -1,0 +1,75 @@
+{
+  "title": "采集板 B 版（合成数据）",
+  "checks": [
+    {
+      "id": "BUS-01",
+      "name": "传感器总线 SDA 上升时间",
+      "tool": "i2c",
+      "input_indices": [2],
+      "args": [
+        "../../ee-pcb-layout/assets/i2c.json",
+        "--scope",
+        "../../ee-pcb-layout/assets/i2c-clock.csv",
+        "--vdd",
+        "3.3"
+      ],
+      "evidence": "B 版传感器总线，3.3 V 合成波形，单次 SDA 上升沿",
+      "source": "NXP UM10204 Rev. 7 表 11，Fm 上升时间 20–300 ns",
+      "metrics": [
+        {
+          "path": "design.sda.rise_max_ns",
+          "unit": "ns",
+          "label": "SDA 预测上限",
+          "max": 300
+        },
+        {
+          "path": "scope.sda.rise.worst_ns",
+          "unit": "ns",
+          "label": "SDA 采样最慢边沿",
+          "max": 300
+        }
+      ]
+    },
+    {
+      "id": "BUS-02",
+      "name": "显示总线 SCL 脉宽与周期",
+      "tool": "i2c",
+      "input_indices": [2],
+      "args": [
+        "../../ee-pcb-layout/assets/i2c.json",
+        "--scope",
+        "../../ee-pcb-layout/assets/i2c-clock.csv",
+        "--vdd",
+        "3.3",
+        "--clock"
+      ],
+      "evidence": "B 版显示总线，3.3 V 合成波形，两个完整时钟周期",
+      "source": "NXP UM10204 Rev. 7 表 11 与图 38，Fm 时钟上限及高低时间下限",
+      "metrics": [
+        {
+          "path": "clock.max_hz",
+          "unit": "Hz",
+          "label": "最快时钟",
+          "max": 400000
+        },
+        {
+          "path": "clock.high.minimum_ns",
+          "unit": "ns",
+          "label": "最短高电平",
+          "min": 600
+        },
+        {
+          "path": "clock.low.minimum_ns",
+          "unit": "ns",
+          "label": "最短低电平",
+          "min": 1300
+        },
+        {
+          "path": "clock.high.at_s",
+          "unit": "s",
+          "label": "最短高电平起点"
+        }
+      ]
+    }
+  ]
+}

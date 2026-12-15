@@ -1,0 +1,108 @@
+import copy
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent
+
+
+class CompareTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.base = Path(cls.tmp.name)
+        for version in ("a", "b"):
+            plan = ROOT / f"assets/revision-{version}.json"
+            p = subprocess.run([sys.executable, ROOT / "scripts/project.py", plan, "--out", version],
+                               cwd=cls.base, text=True, capture_output=True)
+            if p.returncode != 1:
+                raise AssertionError(p.stderr or p.stdout)
+            setattr(cls, version, json.loads((cls.base / f"{version}.json").read_text()))
+
+    def run_diff(self, first, second, code, prefix="reports/diff"):
+        paths = [self.base / f"{i}.json" for i in range(2)]
+        for f, source in zip(paths, (first, second)):
+            f.write_text(json.dumps(source))
+        p = subprocess.run([sys.executable, ROOT / "scripts/compare.py", *paths, "--out", prefix],
+                           cwd=self.base, capture_output=True, text=True)
+        self.assertEqual(p.returncode, code, p.stderr or p.stdout)
+        for f, source in zip(paths, (first, second)):
+            self.assertEqual(json.loads(f.read_text()), source)
+        if code == 2 and not p.stdout:
+            return p.stderr
+        report = json.loads((self.base / (prefix + ".json")).read_text())
+        self.assertEqual(report["exit_code"], code)
+        self.assertEqual(report["counts"], json.loads(p.stdout))
+        self.markdown = (self.base / (prefix + ".md")).read_text()
+        return report
+
+    def test_actual_plans(self):
+        report = self.run_diff(self.a, self.b, 1)
+        self.assertEqual(report["counts"], dict(regressed=1, resolved=1, removed=1))
+        first, second, missing = report["results"]
+        self.assertAlmostEqual(first["metrics"][1]["margin_delta"], 150)
+        self.assertAlmostEqual(second["metrics"][1]["margin_delta"], -200)
+        self.assertEqual(second["metrics"][1]["crossing"], "regressed")
+        self.assertIsNone(missing["after"])
+        self.assertIn("缺少检查", self.markdown)
+        self.assertIn("新版", self.markdown)
+
+    def pair(self):
+        a, b = copy.deepcopy((self.a, self.b))
+        for report in (a, b):
+            report["results"] = report["results"][:1]
+        return a, b
+
+    def test_reordered_paths_and_labels(self):
+        a, b = self.pair()
+        row = b["results"][0]
+        row["metrics"].reverse()
+        row["spec"]["metrics"].reverse()
+        row["spec"]["metrics"][0]["path"] = ["scope", "sda", "rise", "worst_ns"]
+        row["metrics"][0]["label"] = "renamed"
+        self.assertEqual(self.run_diff(a, b, 0)["counts"], {"resolved": 1})
+
+    def test_changed_criteria_do_not_resolve(self):
+        for field in ("upper", "unit", "source", "args", "tool", "path"):
+            with self.subTest(field):
+                a, b = self.pair()
+                row = b["results"][0]
+                if field in ("upper", "unit"):
+                    row["metrics"][0][field] = 400 if field == "upper" else "ps"
+                elif field == "args":
+                    row["spec"]["args"][-1] = "3.2"
+                elif field == "path":
+                    row["spec"]["metrics"][0]["path"] = "other"
+                else:
+                    row["spec"][field] = "changed"
+                result = self.run_diff(a, b, 3)["results"][0]
+                self.assertEqual(result["change"], "changed")
+                self.assertNotIn("margin_delta", result["metrics"][0])
+
+    def test_error_and_missing_coverage(self):
+        for status, code in [("incomplete", 3), ("unrated", 3), ("error", 2)]:
+            a, b = self.pair()
+            row = b["results"][0]
+            row.update(status=status, incomplete=status == "incomplete")
+            if status == "error":
+                row.update(error="capture not found", metrics=[])
+            self.assertEqual(self.run_diff(a, b, code)["counts"], {"unknown": 1})
+        _, b = self.pair()
+        self.assertEqual(self.run_diff(self.a, b, 3)["counts"]["removed"], 2)
+
+    def test_keep_new_and_existing_violations(self):
+        a, _ = self.pair()
+        report = self.run_diff(a, self.a, 1)
+        self.assertEqual(report["counts"], {"persistent": 1, "added": 2})
+
+    def test_input_and_output_errors(self):
+        a, b = self.pair()
+        self.assertIn("prefix", self.run_diff(a, b, 2, prefix="1"))
+        b["results"][0]["spec"]["input_indices"] = [4]
+        self.assertIn("numeric", self.run_diff(a, b, 2))
+        a["results"] *= 2
+        self.assertIn("duplicate", self.run_diff(a, b, 2))
