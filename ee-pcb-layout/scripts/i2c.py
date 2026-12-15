@@ -4,7 +4,7 @@ import json
 import math
 from pathlib import Path
 
-from i2c_edges import analyze
+from i2c_edges import Clock, analyze
 
 # UM10204 Table 11: rise max, fall max, rise min (ns), capacitance (pF)
 MODES = {"standard": (1000, 300, 0, 400), "fast": (300, 300, 20, 400),
@@ -53,7 +53,7 @@ def line(config, limits, vmax):
                 status="within" if all(checks.values()) else "over")
 
 
-def check(config, scope, vdd):
+def check(config, scope, vdd, measure_clock=False):
     mode = config["mode"]
     limits = MODES[mode]
     vmax = number(config["vdd_max_v"])
@@ -62,7 +62,13 @@ def check(config, scope, vdd):
     incomplete = False
     report = dict(mode=mode, design=design)
     if scope is not None:
-        traces = analyze(scope, number(vdd), *limits[:2])
+        clock = Clock(mode) if measure_clock else None
+        traces = analyze(scope, number(vdd), *limits[:2], clock=clock)
+        if clock:
+            report["clock"] = clock.finish()
+            for row in clock.rows.values():
+                over |= row["status"] == "over"
+                incomplete |= row["status"] == "unconfirmed"
         compat = config.get("fm_compatible", False)
         if type(compat) is not bool:
             raise ValueError("fm_compatible must be boolean")
@@ -86,11 +92,15 @@ if __name__ == "__main__":
     parser.add_argument("config", type=Path)
     parser.add_argument("--scope", type=Path)
     parser.add_argument("--vdd", type=float, help="Measured pull-up rail in volts")
+    parser.add_argument("--clock", action="store_true",
+                        help="Measure SCL high, low and falling-to-falling period from --scope")
     args = parser.parse_args()
+    if args.clock and args.scope is None:
+        parser.error("--clock requires --scope and --vdd")
     if (args.scope is None) != (args.vdd is None):
         parser.error("Supply --scope and --vdd together")
     try:
-        result = check(json.loads(args.config.read_text(encoding="utf-8-sig")), args.scope, args.vdd)
+        result = check(json.loads(args.config.read_text(encoding="utf-8-sig")), args.scope, args.vdd, args.clock)
         print(json.dumps(result, indent=2, allow_nan=False))
     except (ValueError, OSError, TypeError, KeyError, ArithmeticError) as exc:
         parser.error(str(exc))
