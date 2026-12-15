@@ -29,7 +29,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 9, "outside": 24, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 9, "outside": 25, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -43,6 +43,10 @@ class ProjectTests(unittest.TestCase):
         self.assertAlmostEqual(snubber["metrics"][7]["margin"], 3, delta=.15)
         self.assertAlmostEqual(snubber["metrics"][8]["value"], 1, delta=.001)
         self.assertAlmostEqual(snubber["metrics"][10]["value"], 99.95, delta=.01)
+        corners = by_id["PWR-06"]
+        self.assertEqual(corners["status"], "outside")
+        self.assertEqual([m["value"] for m in corners["metrics"][:3]], [6, 18, 0])
+        self.assertAlmostEqual(corners["metrics"][4]["value"], 63.2, delta=.15)
         damping = by_id["PWR-04"]
         self.assertEqual(damping["status"], "within")
         self.assertEqual([m["value"] for m in damping["metrics"]], [16, 3, 0])

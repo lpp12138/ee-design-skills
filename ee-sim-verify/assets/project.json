@@ -74,6 +74,21 @@
       ]
     },
     {
+      "id": "PWR-06",
+      "name": "吸收支路公差与高输入工况",
+      "tool": "snubber",
+      "args": ["../../ee-power-emi/assets/snubber-corners.json"],
+      "evidence": "合成频率拟合，6 组标称 RC，12 V 和 12.6 V 两个工作点，电阻 ±1% 和电容 ±5% 含中心值",
+      "source": "同一标称组合的所有采样点均须满足双边超调 ≤ 4 V 且电阻平均功耗 ≤ 55 mW",
+      "metrics": [
+        {"path": "nominal_feasible", "label": "仅标称达标数"},
+        {"path": "samples_per_candidate", "label": "每组采样数"},
+        {"path": "feasible", "label": "跨工况达标数"},
+        {"path": "candidates.1.excursion_v", "label": "12 Ω 330 pF 最差超调", "unit": "V"},
+        {"path": "candidates.1.resistor_mw", "label": "12 Ω 330 pF 最大平均功耗", "unit": "mW"}
+      ]
+    },
+    {
       "id": "PDN-01",
       "name": "去耦网络目标阻抗",
       "tool": "pdn",
