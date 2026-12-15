@@ -6,7 +6,7 @@
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[示例计划](../assets/project.json) 覆盖电源环路、PDN 扫频和负载脉冲、负载恢复、布线偏差、走线直流压降、I²C 上拉、边沿与时钟脉宽、模式转换、双端口级联、去嵌入、时域反射、SAR 误差、码密度线性度、单音频谱、传导干扰分离和辐射预扫。复制到项目目录后，把 args 里的数据路径改为相对计划所在目录或绝对路径。--out 相对运行命令的当前目录，生成同名前缀的 .md 和 .json。每个文件单独替换，重用前缀会替换旧报告。需要对比版次时使用不同前缀。
+[示例计划](../assets/project.json) 覆盖电源环路、PDN 扫频和负载脉冲、负载恢复、布线偏差、走线和铜面直流压降、I²C 上拉、边沿与时钟脉宽、模式转换、双端口级联、去嵌入、时域反射、SAR 误差、码密度线性度、单音频谱、传导干扰分离和辐射预扫。复制到项目目录后，把 args 里的数据路径改为相对计划所在目录或绝对路径。--out 相对运行命令的当前目录，生成同名前缀的 .md 和 .json。每个文件单独替换，重用前缀会替换旧报告。需要对比版次时使用不同前缀。
 
 ## 写一条检查
 
@@ -17,6 +17,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | check | 首个参数为 spice、rf 或 emi，随后是网表、Touchstone 或已修正 CSV |
 | delay、impedance、return_path、stitch | 分层路径 CSV、截面参数 JSON、KiCad 参考铜投影或换层回流过孔检查 |
 | irdrop | KiCad 板文件、取电点、铜厚与恒流负载配置，计算各支路直流压降 |
+| sheet | KiCad 单层铺铜与接触框，复核压降与网格加密变化 |
 | i2c | 每线上拉参数 JSON，可附示波器 CSV 和实测供电 |
 | loop、rail、pdn、pulse、prescan | 环路扫频、示波器波形、PDN 阻抗、负载脉冲或接收机扫频 |
 | modes | 同步双通道 LISN 时域 CSV，分离每线共模与差模频谱 |

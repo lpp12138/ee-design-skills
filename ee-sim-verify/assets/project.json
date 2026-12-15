@@ -78,6 +78,19 @@
       ]
     },
     {
+      "id": "PCB-03",
+      "name": "开槽地平面直流压降",
+      "tool": "sheet",
+      "args": ["../../ee-pcb-layout/assets/split.kicad_pcb", "../../ee-pcb-layout/assets/sheet.json"],
+      "evidence": "B.Cu 单层填充，理想接触框，2 A，35 µm 铜，70 °C，网格 0.2 和 0.1 mm",
+      "source": "示例压降上限 1.6 mV，网格加密后变化不超过 0.02 mV",
+      "metrics": [
+        {"path": "loads.right.drop_mv", "unit": "mV", "label": "负载压降"},
+        {"path": "loads.right.change_mv", "unit": "mV", "label": "加密变化"},
+        {"path": "loss_mw", "unit": "mW", "label": "铜面损耗"}
+      ]
+    },
+    {
       "id": "SI-01",
       "name": "差模转共模",
       "tool": "check",
