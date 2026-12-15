@@ -1,13 +1,17 @@
 """Run a project verification plan and preserve per-check measurements."""
 import argparse
-from collections import Counter
+from collections import Counter, deque
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import datetime, timezone
 import json
 import math
+import os
+import signal
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from threading import Event
 
 from sweep import assess
 
@@ -125,18 +129,52 @@ def classify(tool, data, code, metrics):
     return ("unrated" if not rated and status == "unrated" else "within"), False
 
 
-def execute(tool, script, args, item, directory, record):
-    runner = ["uv", "run"] if tool in ("norton", "choke", "deskew", "channel", "check", "burst", "transfer", "shunt", "skew", "ringing", "dual_feedback", "mux", "transducer", "feed", "match_loss", "edge", "xtiming", "xtscope", "coupling", "passivity", "stability", "match", "cascade", "deembed", "tdr", "modes", "irdrop", "sheet", "bridge", "fft", "impedance", "return_path", "series_route", "stitch", "stubs", "crosstalk") else [sys.executable]
-    opts = dict(cwd=directory, capture_output=True, text=True)
+def invoke(command, directory, cancel):
+    if cancel.is_set():
+        raise InterruptedError("Plan cancelled")
+    group = os.name == "posix"
+    with tempfile.TemporaryDirectory() as tmp, subprocess.Popen(
+            command, cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            env=dict(os.environ,TMPDIR=tmp,TEMP=tmp,TMP=tmp), text=True, start_new_session=group) as proc:
+        while not cancel.is_set():
+            try:
+                stdout,stderr = proc.communicate(timeout=.25)
+                return subprocess.CompletedProcess(command,proc.returncode,stdout,stderr)
+            except subprocess.TimeoutExpired:
+                continue
+        # Include uv and simulator descendants when the platform supports process groups.
+        def stop(force=False):
+            try:
+                if group:
+                    os.killpg(proc.pid,signal.SIGKILL if force else signal.SIGTERM)
+                elif force:
+                    proc.kill()
+                else:
+                    proc.terminate()
+            except ProcessLookupError:
+                pass
+        stop()
+        try:
+            proc.communicate(timeout=1)
+        except subprocess.TimeoutExpired:
+            stop(force=True)
+            proc.communicate()
+        raise InterruptedError("Plan cancelled")
+
+
+def execute(tool, script, args, item, directory, record, cancel):
+    with script.open(encoding="utf-8-sig") as source:
+        metadata = source.readline().strip()=="# /// script"
+    runner = ["uv", "run"] if metadata else [sys.executable]
     if "routes" not in item:
-        return subprocess.run([*runner, script, *args], **opts)
+        return invoke([*runner, script, *args], directory, cancel)
     if tool != "delay":
         raise ValueError("Only delay supports routes")
     routes = item["routes"]
     cmd = ["uv", "run", script.with_name("kicad_routes.py"), routes["board"], routes["config"]]
     if "stack_report" in routes:
         cmd.extend(["--stack-report", routes["stack_report"]])
-    extracted = subprocess.run(cmd, **opts)
+    extracted = invoke(cmd, directory, cancel)
     if extracted.returncode:
         raise ValueError(extracted.stderr.strip() or "KiCad extraction failed")
     record["routes_csv"] = extracted.stdout
@@ -145,7 +183,7 @@ def execute(tool, script, args, item, directory, record):
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp) / "paths.csv"
         data.write_text(extracted.stdout, encoding="utf-8")
-        return subprocess.run([*runner, script, data, *args], **opts)
+        return invoke([*runner, script, data, *args], directory, cancel)
 
 
 # Producer, output option, and compatible consumer. Inputs always come
@@ -154,28 +192,58 @@ LINKS = {"feed": ("--export", "match_loss"), "norton": ("--export", "choke"), "m
          "insertion": ("--impedance", "interaction")}
 
 
-def run_plan(checks, directory):
+def run_plan(checks, directory, jobs=1, progress=False):
+    if jobs < 1:
+        raise ValueError("--jobs must be at least 1")
     specs = {item["id"]: item for item in checks}
-    results = {}
+    results, consumers = {}, {}
+    cancel = Event()
+
+    def notify(key,state):
+        if progress:
+            print(json.dumps(dict(id=key,state=state,completed=len(results),total=len(specs)),
+                             ensure_ascii=False), file=sys.stderr, flush=True)
+
     with tempfile.TemporaryDirectory() as tmp:
         files = {}
-        for item in checks:
+        for key,item in specs.items():
             ref = item.get("input_from")
-            if isinstance(ref, str) and ref in specs:
+            if isinstance(ref,str) and ref in specs:
                 link = LINKS.get(specs[ref].get("tool"))
-                if link and link[1] == item.get("tool") and ref not in files:
-                    ext = "s1p" if specs[ref]["tool"]=="feed" else "csv"
-                    files[ref] = Path(tmp)/f"input-{len(files)}.{ext}"
-        # Only producers run early. Keep report order independent of execution order.
-        for key, path in files.items():
-            results[key] = run_one(specs[key], directory, output=path)
-        for key, item in specs.items():
-            if key not in results:
-                results[key] = run_one(item, directory, inputs=files, previous=results)
+                if link and link[1]==item.get("tool"):
+                    consumers.setdefault(ref,[]).append(key)
+                    if ref not in files:
+                        ext = "s1p" if specs[ref]["tool"]=="feed" else "csv"
+                        files[ref] = Path(tmp)/f"input-{len(files)}.{ext}"
+        # Each supported link has one producer and a distinct consumer type.
+        waiting = {key for keys in consumers.values() for key in keys}
+        ready = deque(files)
+        ready.extend(key for key in specs if key not in files and (jobs==1 or key not in waiting))
+        active = {}
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            try:
+                while ready or active:
+                    while ready and len(active)<jobs:
+                        key = ready.popleft()
+                        ref = specs[key].get("input_from")
+                        prior = {ref:results[ref]} if isinstance(ref,str) and ref in results else {}
+                        notify(key,"started")
+                        future = pool.submit(run_one,specs[key],directory,output=files.get(key),
+                                             inputs=files,previous=prior,cancel=cancel)
+                        active[future] = key
+                    done,_ = wait(active,return_when=FIRST_COMPLETED)
+                    for future in done:
+                        key = active.pop(future)
+                        results[key] = future.result()
+                        notify(key,results[key]["status"])
+                        if jobs>1:
+                            ready.extendleft(reversed(consumers.get(key,[])))
+            finally:
+                cancel.set()
         return [results[key] for key in specs]
 
 
-def run_one(item, directory, output=None, inputs=None, previous=None):
+def run_one(item, directory, output=None, inputs=None, previous=None, cancel=None):
     record = dict(spec=item, status="error", metrics=[], incomplete=False)
     try:
         tool = item["tool"]
@@ -185,7 +253,8 @@ def run_one(item, directory, output=None, inputs=None, previous=None):
             raise ValueError("args must be a list of strings")
         if "input_from" in item:
             ref = item["input_from"]
-            if not inputs or ref not in inputs or LINKS[previous[ref]["spec"]["tool"]][1] != tool:
+            if (not isinstance(ref,str) or not inputs or ref not in inputs or ref not in previous
+                    or LINKS[previous[ref]["spec"]["tool"]][1] != tool):
                 raise ValueError(f"Missing or incompatible input_from: {ref}")
             if previous[ref]["status"] == "error":
                 raise ValueError(f"Cannot use {ref}: {previous[ref]['error']}")
@@ -207,7 +276,7 @@ def run_one(item, directory, output=None, inputs=None, previous=None):
             if any(arg.split("=")[0] == option for arg in args):
                 raise ValueError(f"Remove {option} when exporting to another check")
             args = [*args, option, str(output)]
-        result = execute(tool, script, args, item, directory, record)
+        result = execute(tool, script, args, item, directory, record, cancel or Event())
         record["exit_code"] = result.returncode
         if result.stderr:
             record["stderr"] = result.stderr.strip()
@@ -312,6 +381,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("plan", type=Path)
     p.add_argument("--out", type=Path, required=True, help="Output prefix for .md and .json")
+    p.add_argument("-j","--jobs",type=int,default=1,help="Maximum concurrent checks (default: 1)")
+    p.add_argument("--progress",action="store_true",help="Write per-check JSON events to stderr")
     a = p.parse_args()
     md, raw = (Path(str(a.out)+suffix) for suffix in (".md", ".json"))
     try:
@@ -322,7 +393,7 @@ def main():
         ids = [item["id"] for item in checks]
         if not ids or not all(isinstance(i, str) and i.strip() for i in ids) or len(set(ids)) != len(ids):
             p.error("Expected a nonempty list of checks with distinct string IDs")
-        results = run_plan(checks, a.plan.resolve().parent)
+        results = run_plan(checks, a.plan.resolve().parent, a.jobs, a.progress)
         counts = Counter(row["status"] for row in results)
         report = dict(title=plan.get("title", a.plan.stem), utc=datetime.now(timezone.utc).isoformat(),
                       counts=counts, results=results)
@@ -339,4 +410,11 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    def interrupted(signum, frame):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM,interrupted)
+    try:
+        raise SystemExit(main())
+    except KeyboardInterrupt:
+        print("Verification cancelled",file=sys.stderr)
+        raise SystemExit(130)

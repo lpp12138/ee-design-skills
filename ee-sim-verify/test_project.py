@@ -19,7 +19,8 @@ class ProjectTests(unittest.TestCase):
                 plan = Path(tmp, "input.json")
                 plan.write_text(json.dumps({"checks": checks}))
             result = subprocess.run([sys.executable, ROOT / "scripts/project.py", plan,
-                                     "--out", "reports/board"], cwd=tmp, capture_output=True, text=True)
+                                     "--out", "reports/board",
+                                     *(["--jobs", "2"] if checks is None else [])], cwd=tmp, capture_output=True, text=True)
             self.assertEqual(result.returncode, code, result.stderr)
             report = Path(tmp, "reports/board.json")
             summary = report.with_suffix(".md").read_text()
