@@ -130,6 +130,20 @@
       ]
     },
     {
+      "id": "PDN-03",
+      "name": "共用路径调整后的去耦组合",
+      "tool": "decap",
+      "args": ["../../ee-power-emi/assets/decap.json", "--shared-scale", "0.5"],
+      "evidence": "独立合成偏压曲线，10 kHz 至 50 MHz，各组共用电感减半，固定装配跨两个工况",
+      "source": "动态预算 50 mV / 1 A，最多 8 颗，按示例成本择优",
+      "metrics": [
+        {"path": "evaluated", "label": "组合数"},
+        {"path": "feasible", "label": "全部工况达标", "min": 1},
+        {"path": "best.parts", "label": "电容总数"},
+        {"path": "best.peak_mohm", "label": "最差阻抗", "unit": "mΩ", "max": 50}
+      ]
+    },
+    {
       "id": "PCB-01",
       "name": "跨层路径时延偏差",
       "tool": "delay",

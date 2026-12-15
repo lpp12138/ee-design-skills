@@ -31,6 +31,7 @@ TOOLS = {
     "aliasing": "ee-analog-precision",
     "noise": "ee-analog-precision",
     "histogram": "ee-analog-precision",
+    "decap": "ee-power-emi",
     "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "modes": "ee-power-emi", "rail": "ee-power-emi",
     "ringing": "ee-power-emi",
     "switching": "ee-power-emi",

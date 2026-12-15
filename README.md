@@ -128,7 +128,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 9 项满足、30 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 10 项满足、30 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
@@ -139,6 +139,8 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 ```
 
 ## 对照 PDN 阻抗和负载脉冲
+
+[去耦电容组合筛选](ee-power-emi/references/decap.md) 从偏压曲线、安装电感、成本与数量约束比较 65 种装配。示例中再加一颗 100 nF 电容后，26.51 MHz 的反谐振峰超过 50 mΩ。可导出等效支路，接入阻抗和瞬态复算。
 
 [用同一份支路表跑两项检查](ee-power-emi/references/pulse.md)。假设偏压降容后阻抗峰约为 0.799 Ω，超过 0.5 Ω 目标。对示例 0.1 A 单脉冲，ngspice 得到约 9.75 mV 的跌落。项目报告保留两项独立结论。可导出网表、电流和电压 CSV，与台架波形对照。
 
