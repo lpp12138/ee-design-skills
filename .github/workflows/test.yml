@@ -82,6 +82,24 @@ jobs:
           assert rows["DM"]["status"] == "over"
           PYTHON
 
+      - name: Check DC fixture connectivity and solve the KiCad-resaved board
+        run: |
+          board=ee-pcb-layout/assets/supply.kicad_pcb
+          kicad-cli pcb drc --exit-code-violations --refill-zones --save-board --format json -o "$RUNNER_TEMP/supply.json" "$board" || status=$?
+          python3 -m json.tool "$RUNNER_TEMP/supply.json"
+          test "${status:-0}" -eq 0
+          "$RUNNER_TEMP/board-tools/bin/uv" run ee-pcb-layout/scripts/irdrop.py "$board" ee-pcb-layout/assets/supply.json > "$RUNNER_TEMP/drops.json" || rc=$?
+          cat "$RUNNER_TEMP/drops.json"
+          test "${rc:-0}" -eq 1
+          python3 - "$RUNNER_TEMP/drops.json" <<'PYTHON'
+          import json, sys
+          with open(sys.argv[1]) as f:
+              result = json.load(f)
+          assert result["worst_load"] == "TP3"
+          assert abs(result["loads"]["TP3"]["drop_mv"] - 14.0100366) < 1e-6
+          assert len(result["edges"]) == 6
+          PYTHON
+
   openems:
     runs-on: ubuntu-latest
     steps:

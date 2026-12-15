@@ -65,6 +65,19 @@
       ]
     },
     {
+      "id": "PCB-02",
+      "name": "多负载 VCC 供电路径压降",
+      "tool": "irdrop",
+      "args": ["../../ee-pcb-layout/assets/supply.kicad_pcb", "../../ee-pcb-layout/assets/supply.json"],
+      "evidence": "示例双层板，35 µm 铜，铜温 70 °C，0.8 A 和 0.6 A 同时加载，仅正向路径",
+      "source": "示例分配 TP2 上限 15 mV，TP3 上限 12 mV",
+      "metrics": [
+        {"path": "loads.TP2.drop_mv", "unit": "mV", "label": "TP2 压降", "max": 15},
+        {"path": "loads.TP3.drop_mv", "unit": "mV", "label": "TP3 压降", "max": 12},
+        {"path": "total_loss_mw", "unit": "mW", "label": "走线和过孔损耗"}
+      ]
+    },
+    {
       "id": "SI-01",
       "name": "差模转共模",
       "tool": "check",
