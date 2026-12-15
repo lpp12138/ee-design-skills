@@ -350,14 +350,17 @@
       "id": "ADC-06",
       "name": "多路 SAR 采样电容残留",
       "tool": "mux",
-      "args": ["../../ee-analog-precision/assets/mux.json", "--include-startup"],
+      "args": ["../../ee-analog-precision/assets/mux.json", "--startup-scans", "8"],
       "evidence": "合成 14 位 SAR，20 pF 共用采样电容，0.2 V 与 3 V 两路独立 RC，比较三种扫描顺序和采集窗",
-      "source": "各方案的首轮及周期稳态保留样本均要求建立误差不超过 0.5 LSB",
+      "source": "各方案的前 8 轮及周期稳态保留样本均要求建立误差不超过 0.5 LSB",
       "metrics": [
         {"path": "scans.alternate.max_abs_lsb", "label": "交替稳态", "unit": "LSB", "max": 0.5},
         {"path": "scans.discard_first.max_abs_lsb", "label": "丢首样稳态", "unit": "LSB", "max": 0.5},
         {"path": "scans.longer.max_abs_lsb", "label": "加长采集稳态", "unit": "LSB", "max": 0.5},
-        {"path": "scans.longer.retained_sps.A", "label": "加长采集后每路", "unit": "S/s"}
+        {"path": "scans.longer.retained_sps.A", "label": "加长采集后每路", "unit": "S/s"},
+        {"path": "scans.alternate.startup.max_abs_lsb", "label": "交替前八轮峰值", "unit": "LSB", "max": 0.5},
+        {"path": "scans.discard_first.startup.max_abs_lsb", "label": "丢首样前八轮峰值", "unit": "LSB", "max": 0.5},
+        {"path": "scans.longer.startup.max_abs_lsb", "label": "加长采集前八轮峰值", "unit": "LSB", "max": 0.5}
       ]
     },
     {

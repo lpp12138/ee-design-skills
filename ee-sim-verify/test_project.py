@@ -72,6 +72,8 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(mux["status"], "outside")
         self.assertAlmostEqual(mux["metrics"][2]["value"], .241236206)
         self.assertEqual(mux["metrics"][3]["value"], 156250)
+        self.assertAlmostEqual(mux["metrics"][4]["value"], 26.563660589)
+        self.assertAlmostEqual(mux["metrics"][6]["value"], .241238352)
         folded = by_id["ADC-05"]
         self.assertEqual(folded["status"], "outside")
         self.assertAlmostEqual(folded["metrics"][0]["value"], 16.877, places=3)
