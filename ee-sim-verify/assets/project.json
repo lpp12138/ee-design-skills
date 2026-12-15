@@ -571,6 +571,21 @@
       ]
     },
     {
+      "id": "TIA-01",
+      "name": "光电跨阻放大器补偿",
+      "tool": "tia",
+      "args": ["../../ee-analog-precision/assets/tia.json"],
+      "evidence": "合成单极点运放，反馈 100 kΩ 并联 0.5 pF，结电容 10、25、40 pF，光电流 1 µA",
+      "source": "按 tia.json 检查各采样点，输出噪声积分带宽 10 Hz 至 500 kHz",
+      "metrics": [
+        {"path": "installed.worst.phase_deg.value", "label": "最小相位裕量", "unit": "°", "min": 55},
+        {"path": "installed.worst.peak_db.value", "label": "最大跨阻峰值", "unit": "dB", "max": 1},
+        {"path": "installed.worst.bandwidth_hz.value", "label": "最小带宽", "unit": "Hz", "min": 600000},
+        {"path": "installed.worst.noise_uv.value", "label": "最大输出噪声", "unit": "µV RMS", "max": 70},
+        {"path": "recommended.cap_pf", "label": "候选外接电容", "unit": "pF"}
+      ]
+    },
+    {
       "id": "AMP-01",
       "name": "跟随器容性负载与隔离电阻",
       "tool": "isolation",

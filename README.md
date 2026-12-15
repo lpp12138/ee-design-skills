@@ -132,7 +132,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 11 项满足、37 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 11 项满足、38 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
@@ -157,6 +157,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 ## 分析仪器导出的数据
 
 - [多路 SAR 切换](ee-analog-precision/references/mux.md) 对比交替采样、丢首样和延长采集窗的误差与有效采样率，定位启动后中间轮次超限，估算预热时间并用 ngspice 复核。
+- [光电二极管跨阻放大器](ee-analog-precision/references/tia.md) 扫描结电容与反馈寄生，按相位裕量、峰值、带宽和输出噪声选反馈电容。示例的最差带宽与最差相位裕量出现在不同负载点。
 - [运放容性负载与隔离电阻](ee-analog-precision/references/isolation.md) 对比反馈取样点、相位裕量、输出与负载过冲、建立时间及压降。示例的 33 Ω 通过 1 nF 测试，在 470 pF 下过冲超限。
 - [示波器时钟边沿分析](ee-analog-precision/references/edges.md) 从电压波形或时间戳提取频偏、TIE、周期误差和相邻周期差。125 MHz 示例中，去掉频偏后 TIE 从 21.72 降至 1.44 ps RMS。
 - [ADC 采样时钟预算](ee-analog-precision/references/jitter.md) 积分单边带相噪，反算时钟源允许抖动，独立报告离散调相边带。示例中 180 MHz 输入折叠到 55 MHz，75 dB 目标留给时钟源约 52 fs。
