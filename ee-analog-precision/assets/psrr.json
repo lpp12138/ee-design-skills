@@ -1,0 +1,11 @@
+{
+  "sample_hz": 1000000, "band_hz": [0, 200000],
+  "bits": 16, "span_v": 4.096,
+  "max_spur_uv_peak": 30, "max_rms_uv": 25,
+  "tones": [
+    {"name": "buck", "hz": 900000, "rail_mv_peak": 8, "rail_deg": 40, "rejection_db": 52, "response_deg": -10},
+    {"name": "clock", "hz": 1100000, "rail_mv_peak": 5, "rail_deg": 10, "rejection_db": 48, "response_deg": -40},
+    {"name": "sync", "hz": 2000000, "rail_mv_peak": 2, "rail_deg": 80, "rejection_db": 46, "response_deg": -20},
+    {"name": "aux", "hz": 1300000, "rail_mv_peak": 3, "rail_deg": 0, "rejection_db": 40, "response_deg": -30}
+  ]
+}

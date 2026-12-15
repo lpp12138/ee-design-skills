@@ -1,0 +1,8 @@
+{
+  "sample_hz": 1000000, "band_hz": [0, 200000],
+  "bits": 16, "span_v": 4.096,
+  "max_spur_uv_peak": 30, "max_rms_uv": 25,
+  "tones": [
+    {"name": "cpu-adc", "port": "adc", "hz": 1200000, "rejection_db": 48, "response_deg": -40}
+  ]
+}

@@ -1,0 +1,17 @@
+* Synthetic input-referred errors. SIN phase includes cosine offset and response phase.
+Vbuck a 0 SIN(0 8m 900k 0 0 120)
+Vclock b 0 SIN(0 5m 1.1meg 0 0 60)
+Vsync c 0 SIN(0 2m 2meg 0 0 150)
+Vaux d 0 SIN(0 3m 1.3meg 0 0 60)
+E1 n1 0 a 0 0.00251188643150958
+E2 n2 n1 b 0 0.00398107170553497
+E3 n3 n2 c 0 0.00501187233627272
+E4 out n3 d 0 0.01
+.control
+set wr_singlescale
+set numdgt=15
+tran 1n 100u 0 1n
+wrdata error.dat v(out)
+quit
+.endc
+.end

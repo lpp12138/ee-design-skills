@@ -1,0 +1,12 @@
+{
+  "sample_hz": 1000000, "band_hz": [0, 200000],
+  "bits": 16, "span_v": 4.096,
+  "max_spur_uv_peak": 30, "max_rms_uv": 25,
+  "tones": [
+    {"name": "direct", "hz": 980000, "rail_mv_peak": 5, "rail_deg": 35, "rejection_db": 60, "response_deg": 0},
+    {"name": "lower", "hz": 980000, "rail_mv_peak": 5, "rail_deg": 35, "rejection_db": 54, "response_deg": 0,
+     "carrier_hz": 120000, "carrier_deg": 10, "sideband": "lower"},
+    {"name": "upper", "hz": 980000, "rail_mv_peak": 5, "rail_deg": 35, "rejection_db": 58, "response_deg": 0,
+     "carrier_hz": 120000, "carrier_deg": 10, "sideband": "upper"}
+  ]
+}
