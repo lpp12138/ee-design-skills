@@ -41,7 +41,7 @@ def contacts(cfg, shape):
     raise Incomplete("Contacts are on disconnected copper islands")
 
 
-def mesh(shape, boxes, cfg, step, sheet):
+def discretize(shape, regions, step, sheet):
     # Anchor both grids to the KiCad origin. Approximate boundary cells by their centers.
     x0, y0, x1, y1 = shape.bounds
     x0, y0 = np.floor(np.array([x0, y0])/step)*step
@@ -51,16 +51,20 @@ def mesh(shape, boxes, cfg, step, sheet):
     mask = sh.contains_xy(shape, x[None, :], y[:, None])
     ids = np.full(mask.shape, -1, dtype=int)
     sizes = []
-    for i, (xmin, ymin, xmax, ymax) in enumerate(boxes):
-        inside = ((x >= xmin) & (x < xmax))[None, :] & ((y >= ymin) & (y < ymax))[:, None]
+    for i, region in enumerate(regions):
+        if isinstance(region, sh.Geometry):
+            inside = sh.contains_xy(region, x[None, :], y[:, None])
+        else:
+            xmin, ymin, xmax, ymax = region
+            inside = ((x >= xmin) & (x < xmax))[None, :] & ((y >= ymin) & (y < ymax))[:, None]
         inside &= mask
         if not inside.any():
             raise Incomplete(f"Grid misses contact {i}. Reduce step_mm")
         sizes.append(float(inside.sum()*step**2))
         ids[inside] = i
     free = mask & (ids < 0)
-    n = len(boxes) + int(free.sum())
-    ids[free] = np.arange(len(boxes), n)
+    n = len(regions) + int(free.sum())
+    ids[free] = np.arange(len(regions), n)
     # Collapse each ideal contact to a single node. No diagonal corner connections.
     pairs = []
     for dy, dx in ((0, 1), (1, 0)):
@@ -73,7 +77,7 @@ def mesh(shape, boxes, cfg, step, sheet):
         valid = sh.covers(shape, lines)
         pairs.append((a[j, i][valid], b[j, i][valid]))
     u, v = (np.concatenate(group) for group in zip(*pairs))
-    halves = (u >= len(boxes)).astype(int) + (v >= len(boxes)).astype(int)
+    halves = (u >= len(regions)).astype(int) + (v >= len(regions)).astype(int)
     if np.any(halves == 0):
         raise Incomplete("Grid cannot resolve the separation between contacts")
     g = 2/(sheet*halves)
@@ -81,6 +85,13 @@ def mesh(shape, boxes, cfg, step, sheet):
                      shape=(n, n)).tocsr()
     if connected_components(mat, directed=False, return_labels=False) != 1:
         raise Incomplete("Grid disconnected. Check slots and reduce step_mm")
+    return mat, sizes, ids, x0, y0, u, v, g
+
+
+def mesh(shape, boxes, cfg, step, sheet):
+    mat, sizes, ids, x0, y0, u, v, g = discretize(shape, boxes, step, sheet)
+    n = mat.shape[0]
+    mask = ids >= 0
     rhs = np.zeros(n)
     for i, load in enumerate(cfg["loads"].values(), 1):
         rhs[i] = positive(load["current_a"])

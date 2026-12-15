@@ -1,0 +1,16 @@
+{
+  "net": "VCC",
+  "copper_c": 70,
+  "layers": {
+    "F.Cu": {"z_mm": 0, "copper_um": 35},
+    "B.Cu": {"z_mm": 1.6, "copper_um": 35}
+  },
+  "holes": [{"drill_mm": 0.5, "finished_mm": 0.45, "plating_um": 25}],
+  "source": {"layer": "F.Cu", "box": [9.5, 12.5, 10.5, 13.5]},
+  "loads": {
+    "TP2": {"layer": "B.Cu", "box": [19.5, 12.5, 20.5, 13.5], "current_a": 2, "max_drop_mv": 4}
+  },
+  "step_mm": 0.1,
+  "tolerance_mv": 0.08,
+  "tolerance_a": 0.01
+}
