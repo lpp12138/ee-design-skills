@@ -40,6 +40,16 @@ class RetestTests(unittest.TestCase):
         _, rows = self.generate("a.json", "--align-with", "b.json")
         self.assertEqual({r["file"]:float(r["hz"]) for r in rows}, {"sweep-a.s2p":120e6, "sweep-b.s2p":100e6})
 
+    def test_feed_requests_only_missing_fixture(self):
+        data = dict(frequency_hz=[100,150,200], inputs={
+            "measured":dict(file="input.s1p",interpolated_hz=[]),
+            "fixture":dict(file="cable.s2p",interpolated_hz=[150])})
+        rule = dict(required_hz=[150])
+        row = dict(spec=dict(id="feed",tool="feed",sweep=rule),data=data,coverage=assess("feed",data,rule))
+        (self.tmp/"case.json").write_text(json.dumps(dict(results=[row])))
+        _,rows = self.generate("case.json")
+        self.assertEqual([(r["stage"],r["file"],float(r["hz"])) for r in rows],[("fixture","cable.s2p",150)])
+
     def test_interpolated_stages_and_gap(self):
         stages = [dict(file="a.s2p", interpolated_hz=[150]), dict(file="b.s2p", interpolated_hz=[])]
         data = dict(hz=[100, 150, 300], stages=stages)

@@ -39,7 +39,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 13, "outside": 56, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 13, "outside": 57, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -70,6 +70,11 @@ class ProjectTests(unittest.TestCase):
         self.assertAlmostEqual(skew["metrics"][0]["value"], -9.996904839)
         self.assertEqual(skew["metrics"][4]["value"], 24)
         self.assertAlmostEqual(skew["metrics"][5]["value"], -26.020599913)
+        feed = by_id["RF-15"]
+        self.assertEqual(feed["status"], "outside")
+        self.assertEqual(feed["coverage"]["direct_count"], 3)
+        self.assertAlmostEqual(feed["metrics"][0]["value"], 11.13489215)
+        self.assertAlmostEqual(feed["metrics"][2]["value"], 5.462548665)
         scope = by_id["RF-14"]
         self.assertEqual(scope["status"], "outside")
         self.assertAlmostEqual(scope["metrics"][0]["margin"], -5.19870088)

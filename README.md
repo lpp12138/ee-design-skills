@@ -128,6 +128,8 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [馈线与滤波器示例](ee-rf/references/cascade.md) 读取多个双端口 Touchstone 文件，保留接口反射的相位。合成样例中逐段相加得到 4.44 dB，级联后在 2.45 GHz 达到 5.42 dB，超过示例 5 dB 预算。可导出组合网络继续分析。
 
+[天线馈点去嵌](ee-rf/references/feed.md) 从测量 S1P 移除馈线 S2P，计算复反射误差传播，并能导出 S1P 供匹配工具使用。示例的最差回波损耗从仪器端 11.13 dB 降至馈点 5.77 dB。
+
 [夹具去嵌入示例](ee-rf/references/deembed.md) 支持单侧夹具、双侧夹具和 2xThru 参考线。教程附公开 VNA 扫频数据的复现步骤，分别检查夹具拆分偏差、器件回代残差和测量误差放大倍数。
 
 ## 用 TDR 定位阻抗变化
@@ -156,7 +158,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、56 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、57 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 [扫频覆盖示例](ee-sim-verify/references/project.md#检查扫频覆盖) 展示了相同频段、点数和最大间隔如何漏掉 100 MHz 陷波。可用 sweep 指定必测点，查看各级插值位置和复测区间。用 [retest.py 生成复测清单](ee-sim-verify/references/project.md#从报告生成复测清单)，可为两版的各级输入分别补齐直接采样点。
 
