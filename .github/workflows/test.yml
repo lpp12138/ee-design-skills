@@ -37,8 +37,9 @@ jobs:
       - name: Read the differential pair fixture and report DRC findings
         run: |
           board=ee-pcb-layout/assets/pair.kicad_pcb
-          kicad-cli pcb drc --format json -o "$RUNNER_TEMP/drc.json" "$board"
+          kicad-cli pcb drc --format json --exit-code-violations -o "$RUNNER_TEMP/drc.json" "$board" || status=$?
           python3 -m json.tool "$RUNNER_TEMP/drc.json"
+          test "${status:-0}" -eq 0
           if kicad-cli pcb export --help 2>&1 | grep -qw stats; then
             kicad-cli pcb export stats --format json -o "$RUNNER_TEMP/stats.json" "$board"
             python3 -m json.tool "$RUNNER_TEMP/stats.json"
