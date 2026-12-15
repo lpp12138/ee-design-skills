@@ -1,0 +1,30 @@
+* low_c case, shared-scale 0.5, two bulk plus four mid, explicit parallel parts
+Itest 0 bus dc 0 ac 1
+Rf bus f 10m
+Lf f 0 5n
+Lbulk bus b 0.09n
+Lmid bus m 0.048n
+.subckt bulk a
+R a x 18.75m
+L x y 1.56n
+C y 0 9.6u
+.ends
+.subckt mid a
+R a x 7.5m
+L x y 0.6n
+C y 0 1.008u
+.ends
+Xb1 b bulk
+Xb2 b bulk
+Xm1 m mid
+Xm2 m mid
+Xm3 m mid
+Xm4 m mid
+.control
+set wr_singlescale
+set numdgt=15
+ac lin 5000 10k 50meg
+wrdata decap.dat mag(v(bus))
+quit
+.endc
+.end

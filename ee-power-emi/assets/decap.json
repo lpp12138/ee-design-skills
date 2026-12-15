@@ -1,0 +1,26 @@
+{
+  "lo_hz": 10000, "hi_hz": 50000000, "droop_mv": 50, "step_a": 1,
+  "feed": {"r_mohm": 10, "l_nh": 5},
+  "max_parts": 8,
+  "cases": {
+    "typical": {"bias_v": 3.3, "c_scale": 1, "esr_scale": 1, "mount_scale": 1},
+    "low_c": {"bias_v": 3.6, "c_scale": 0.8, "esr_scale": 0.75, "mount_scale": 1.2}
+  },
+  "banks": {
+    "bulk": {
+      "counts": [1, 2, 3], "cost": 5, "esr_mohm": 25, "esl_nh": 0.9,
+      "mount_nh": 0.55, "shared_nh": 0.15,
+      "bias_curve_v_uf": [[0, 22], [3, 15], [4, 10]]
+    },
+    "mid": {
+      "counts": [0, 1, 2, 3, 4], "cost": 2, "esr_mohm": 10, "esl_nh": 0.3,
+      "mount_nh": 0.25, "shared_nh": 0.08,
+      "bias_curve_v_uf": [[0, 2.2], [3, 1.5], [4, 1.1]]
+    },
+    "local": {
+      "counts": [0, 1, 2, 3, 4], "cost": 1, "esr_mohm": 18, "esl_nh": 0.18,
+      "mount_nh": 0.12, "shared_nh": 0.06,
+      "bias_curve_v_uf": [[0, 0.1], [3, 0.09], [4, 0.08]]
+    }
+  }
+}
