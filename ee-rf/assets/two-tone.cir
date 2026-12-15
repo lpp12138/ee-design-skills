@@ -1,0 +1,10 @@
+Unequal two-tone check, peak voltage into 50 ohms, IIP3 = 0 dBm
+V1 n 0 sin(0 10m 15Meg)
+V2 in n sin(0 5m 20Meg)
+Rin in 0 50
+B1 out 0 v=v(in)-(40/3)*v(in)^3
+Rout out 0 50
+.options plotwinsize=0
+.tran 10p 400n
+.four 5Meg v(out)
+.end

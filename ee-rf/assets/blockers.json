@@ -1,0 +1,16 @@
+{
+  "receiver": "receiver.json",
+  "tones": [
+    {"offset_hz": 5000000, "power_dbm": -35},
+    {"offset_hz": 10000000, "power_dbm": -38}
+  ],
+  "half_channel_hz": 500000,
+  "min_headroom_db": 10,
+  "min_below_noise_db": 6,
+  "stages": {
+    "feed": {"ideal_linear": true, "rejection_db": [0, 0]},
+    "filter": {"ideal_linear": true, "rejection_db": [20, 28]},
+    "lna": {"iip3_dbm": -5, "input_p1db_dbm": -15, "rejection_db": [0, 0]},
+    "if": {"iip3_dbm": 10, "input_p1db_dbm": 0, "rejection_db": [0, 0]}
+  }
+}
