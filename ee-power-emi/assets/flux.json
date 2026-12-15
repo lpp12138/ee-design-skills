@@ -1,0 +1,15 @@
+{
+  "file": "flux.csv",
+  "model": "inductor.json",
+  "part": "compact",
+  "hot_mohm": 56.793,
+  "current_lag_ns": 5,
+  "offset_mv": 12,
+  "offset_ma": 20,
+  "max_gap_ns": 5.01,
+  "edges_a": [2.4, 2.8, 3.2, 3.6, 3.8],
+  "cycles": [{"rise_s":[2e-8,3.3e-7], "fall_s":[3.6e-7,1.18e-6]}],
+  "min_uh": 1.5,
+  "max_split_pct": 1,
+  "max_error_pct": 1
+}

@@ -27,6 +27,14 @@ class Flux:
             self.knots.append(self.knots[-1]+(j-i)*(l+m)/2)
             self.segments.append((i,l,(m-l)/(j-i)))
 
+    def linkage(self, amps):
+        if not 0 <= amps <= self.points[-1][0]:
+            raise ValueError("Current outside curve")
+        k = min(len(self.segments)-1,bisect_right(self.points,(amps,math.inf))-1)
+        start, l, slope = self.segments[k]
+        delta = amps-start
+        return self.knots[k]+delta*(l+0.5*slope*delta)
+
     def current(self, flux):
         k = min(len(self.segments)-1,bisect_right(self.knots,flux)-1)
         i,l,slope = self.segments[k]
