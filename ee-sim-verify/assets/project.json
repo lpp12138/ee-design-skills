@@ -213,6 +213,19 @@
       ]
     },
     {
+      "id": "RF-06",
+      "name": "接收机噪声与滤波器位置",
+      "tool": "receiver",
+      "args": ["../../ee-rf/assets/receiver.json"],
+      "evidence": "合成匹配链路，290 K 输入，310 K 馈线，通道功率响应积分，要求 10 dB 信噪比",
+      "source": "比较两种拓扑，各自示例灵敏度上限为 −101 dBm，不含阻塞测试",
+      "metrics": [
+        {"path": "chains.filter_first.sensitivity_dbm", "label": "滤波器在前", "unit": "dBm", "max": -101},
+        {"path": "chains.lna_first.sensitivity_dbm", "label": "LNA 在前", "unit": "dBm", "max": -101},
+        {"path": "spread_db", "label": "灵敏度差", "unit": "dB"}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",
