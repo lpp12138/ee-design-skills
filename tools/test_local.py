@@ -1,0 +1,44 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import local_check
+import openems_check
+
+
+class LocalTests(unittest.TestCase):
+    def test_local_commands(self):
+        default = dict(local_check.jobs(None))
+        self.assertEqual(set(default), {"host", "openems", "kicad"})
+        vm = dict(local_check.jobs("field"))
+        self.assertEqual(vm["kicad"], default["kicad"])
+        self.assertEqual(vm["linux"][-2:], ["make", "test"])
+        self.assertEqual(vm["openems"][:5], ["limactl", "shell", "--workdir", "/repo", "field"])
+
+    def test_missing_and_failure(self):
+        for script in ("kicad_check.py", "openems_check.py"):
+            with tempfile.TemporaryDirectory() as tmp:
+                env = dict(os.environ, PATH=tmp, KICAD_CLI="missing-kicad")
+                proc = subprocess.run([sys.executable, "-B", Path(__file__).with_name(script)],
+                                      env=env, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 3, proc.stderr)
+                self.assertEqual(json.loads(proc.stdout)["status"], "missing")
+        bad = local_check.execute("openems", [sys.executable, "-c", "print('not a report')"])
+        self.assertEqual(bad["status"], "failed")
+
+    def test_mesh_shift_and_readback(self):
+        row = dict(far_field=dict(peak_directivity_dbi=2, radiation_efficiency=1),
+                   samples=241, minimum_hz=2e9, minimum_db=-15, maximum_db=-1, at_edge=False)
+        pattern = dict(mean_directivity=1, peak_theta_deg=90, axial_suppression_db=20, inferred_peak_dbi=2)
+        reader = dict(samples=241, minimum=-15, minimum_at=2e9)
+        rows, patterns = {3: row, 4: row.copy()}, {3: pattern, 4: pattern.copy()}
+        self.assertEqual(openems_check.verify(rows, patterns, reader), (0, []))
+        rows[4]["minimum_hz"] *= 1.2
+        reader["samples"] -= 1
+        patterns[3]["peak_theta_deg"] = 0
+        errors = openems_check.verify(rows, patterns, reader)[1]
+        self.assertEqual(len(errors), 3)

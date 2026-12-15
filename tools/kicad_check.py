@@ -1,0 +1,99 @@
+"""Run native KiCad DRC and check the geometry consumed by the PCB tools."""
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+PCB = Path(__file__).resolve().parents[1]/"ee-pcb-layout"
+CLI = os.environ.get("KICAD_CLI", "kicad-cli")
+
+
+def run(directory, *args, expected=0):
+    proc = subprocess.run(args, cwd=directory, text=True, capture_output=True)
+    if proc.returncode != expected:
+        raise ValueError(f"{args[0]} returned {proc.returncode}, expected {expected}: "
+                         f"{proc.stderr[-1500:]} {proc.stdout[-500:]}")
+    return proc.stdout
+
+
+def check_board(directory, name):
+    # DRC can create project state even without --save-board.
+    original = PCB/"assets"/(name+".kicad_pcb")
+    board = directory/original.name
+    shutil.copyfile(original, board)
+    report = directory/(name+".json")
+    flags = []
+    if name != "pair":
+        flags = ["--refill-zones", "--save-board"]
+    run(directory, CLI, "pcb", "drc", "--exit-code-violations", *flags, "--format", "json",
+        "-o", report, board)
+    json.loads(report.read_text())
+
+    def solve(script, *options, expected=1):
+        text = run(directory, "uv", "run", PCB/"scripts"/(script+".py"), board, *options,
+                   expected=expected)
+        return json.loads(text)
+
+    if name == "pair":
+        if "stats" in run(directory, CLI, "pcb", "export", "--help").split():
+            stats = directory/"stats.json"
+            run(directory, CLI, "pcb", "export", "stats", "--format", "json", "-o", stats, board)
+            json.loads(stats.read_text())
+        return dict(drc="passed")
+    if name == "split":
+        nets = solve("return_path", "--drc", report, "--layer", "F.Cu", "--reference-layer", "B.Cu",
+                     "--reference-net", "GND", "--net", "DP", "--net", "DM")["nets"]
+        result = solve("sheet", PCB/"assets/sheet.json", "--drc", report, "--svg", directory/"sheet.svg")
+        drop = result["loads"]["right"]["drop_mv"]
+        gap = nets["DP"]["uncovered_mm"]
+        ok = (abs(gap-2) < .01 and nets["DM"]["status"] == "within" and abs(drop-1.939) < .02
+              and abs(result["source_a"]-2) < 1e-6 and not result["incomplete"])
+        metrics = dict(uncovered_mm=gap, drop_mv=drop, current_a=result["source_a"], dm=nets["DM"]["status"])
+    elif name == "vias":
+        result = solve("stitch", "--drc", report, "--net", "DP", "--net", "DM", "--transition",
+                       "F.Cu", "In1.Cu", "B.Cu", "In2.Cu", "--reference-net", "GND", "--max-mm", "1.5")
+        rows = {r["net"]: r for r in result["transitions"]}
+        best = rows["DP"]["best_qualified_mm"]
+        ok = not result["incomplete"] and abs(best-1.2) < 1e-6 and rows["DM"]["status"] == "over"
+        metrics = dict(best_mm=best, dm=rows["DM"]["status"])
+    elif name == "supply":
+        result = solve("irdrop", PCB/"assets/supply.json")
+        drop = result["loads"]["TP3"]["drop_mv"]
+        ok = result["worst_load"] == "TP3" and abs(drop-14.0100366) < 1e-6 and len(result["edges"]) == 6
+        metrics = dict(drop_mv=drop, worst=result["worst_load"], edges=len(result["edges"]))
+    elif name == "bridge":
+        result = solve("bridge", PCB/"assets/bridge.json", "--drc", report, expected=0)
+        amps = [v["current_a"] for v in result["vias"]]
+        drop = result["loads"]["TP2"]["drop_mv"]
+        ok = len(amps) == 2 and all(abs(i-1) < .001 for i in amps) and abs(drop-2.514) < .02
+        metrics = dict(via_currents_a=amps, drop_mv=drop)
+    else:
+        raise ValueError(f"Unknown fixture {name}")
+    if not ok:
+        raise ValueError(f"{name} outside expected range: {metrics}")
+    return metrics
+
+
+def main():
+    missing = [name for name in (CLI, "uv") if not shutil.which(name)]
+    if missing:
+        print(json.dumps(dict(status="missing", missing=missing)))
+        return 3
+    errors, results = {}, {}
+    with tempfile.TemporaryDirectory() as tmp:
+        directory = Path(tmp)
+        for asset in ("fp-lib-table", "Fixture.pretty"):
+            (directory/asset).symlink_to(PCB/"assets"/asset)
+        for name in ("pair", "split", "vias", "supply", "bridge"):
+            try:
+                results[name] = check_board(directory, name)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                errors[name] = str(exc)
+    print(json.dumps(dict(status="failed" if errors else "passed", fixtures=results, errors=errors)))
+    return int(bool(errors))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
