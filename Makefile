@@ -8,10 +8,7 @@ install:
 		elif test -e "$$dst"; then echo "Existing directory retained: $$dst"; \
 		else ln -s "$(CURDIR)/$$d" "$$dst"; fi; done
 test:
-	python3 -B test.py
-	python3 -B -m unittest discover -s tools
-	@set -e; for d in $(sort $(dir $(wildcard ee-*/test_*.py))); do \
-		python3 -B -m unittest discover -s "$$d"; done
+	@python3 -B tools/regression.py
 verify:
 	@python3 -B tools/local_check.py
 clean:

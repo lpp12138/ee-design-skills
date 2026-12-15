@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 
+import regression
 import local_check
 import openems_check
 
@@ -29,6 +30,27 @@ class LocalTests(unittest.TestCase):
                 self.assertEqual(json.loads(proc.stdout)["status"], "missing")
         bad = local_check.execute("openems", [sys.executable, "-c", "print('not a report')"])
         self.assertEqual(bad["status"], "failed")
+
+    def test_independent_suites(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folders = {}
+            for name, body in (("broken", "self.fail('example')"), ("empty", None),
+                               ("skipped", "self.skipTest('example')"), ("last", "print('hello')")):
+                folder = Path(tmp)/name
+                folder.mkdir()
+                folders[name] = folder
+                if body:
+                    (folder/"test_same.py").write_text(
+                        f"import unittest\nclass Example(unittest.TestCase):\n    def test_case(self): {body}\n")
+            with tempfile.TemporaryFile(mode="w+") as log:
+                result = regression.run(folders, log)
+                log.seek(0)
+                self.assertIn("AssertionError: example", log.read())
+            self.assertEqual(result["failed_suites"], ["broken", "empty"])
+            self.assertEqual(result["tests"], 3)
+            self.assertEqual(result["skipped"], 1)
+            self.assertEqual(result["suites"]["broken"]["failures"], ["test_same.Example.test_case"])
+            self.assertEqual(result["suites"]["last"]["status"], "passed")
 
     def test_mesh_shift_and_readback(self):
         row = dict(far_field=dict(peak_directivity_dbi=2, radiation_efficiency=1),

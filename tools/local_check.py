@@ -27,11 +27,18 @@ def execute(name, command):
     if missing:
         return dict(status="missing", missing=missing)
     try:
-        if name in ("host", "linux"):
-            proc = subprocess.run(command, cwd=ROOT, stdout=sys.stderr)
-            return dict(status="passed" if not proc.returncode else "failed", exit_code=proc.returncode)
-        proc = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True)
+        env = os.environ.copy()
+        # Recursive GNU make may add directory banners to otherwise valid JSON.
+        for key in ("MAKELEVEL", "MAKEFLAGS", "MFLAGS"):
+            env.pop(key, None)
+        proc = subprocess.run(command, cwd=ROOT, stdout=subprocess.PIPE, text=True, env=env)
         result = json.loads(proc.stdout)
+        if name in ("host", "linux"):
+            # make returns 2 for a failed recipe. Preserve the individual failures.
+            result["exit_code"] = proc.returncode
+            if proc.returncode:
+                result["status"] = "failed"
+            return result
         if {"passed": 0, "missing": 3, "failed": 1}.get(result["status"]) != proc.returncode:
             raise ValueError(f"Unexpected command status {proc.returncode}")
         return result
