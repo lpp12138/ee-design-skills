@@ -1,0 +1,8 @@
+{
+  "nets": ["DP", "DM"],
+  "depth_mm": {"F.Cu": 0, "In1.Cu": 0.2, "In2.Cu": 1.4, "B.Cu": 1.6},
+  "effective_er": 4,
+  "max_effective_er": 4.41,
+  "extra_length_mm": 0.05,
+  "min_notch_ghz": 30
+}

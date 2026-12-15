@@ -1,0 +1,14 @@
+Open 1.4 mm shunt stub, effective relative permittivity 4
+Vs src 0 ac 1
+Rs src out 50
+Rl out 0 50
+Tstub out 0 tip 0 z0=50 td=9.339794666p
+Ropen tip 0 1T
+.control
+ac lin 10001 20G 30G
+let transmission = mag(2*v(out))
+meas ac notch_hz min_at transmission
+meas ac min_ratio min transmission
+quit
+.endc
+.end

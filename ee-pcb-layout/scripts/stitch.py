@@ -32,6 +32,17 @@ def overlap(via, copper):
     return ring.intersection(copper).area
 
 
+def route_endpoints(board, names, nets):
+    endpoints = defaultdict(set)
+    for kind in ("segment", "arc"):
+        for item in children(board, kind):
+            name = net_name(item, names)
+            if name in nets:
+                for key in ("start", "end"):
+                    endpoints[name, point(field(item, key))].add(attr(item, "layer"))
+    return endpoints
+
+
 def analyze(board, args):
     stack = [row[1] for row in field(board, "layers") if str(row[1]).endswith(".Cu")]
     first, ref1, last, ref2 = args.transition
@@ -40,14 +51,7 @@ def analyze(board, args):
     if args.reference_net in args.net:
         raise ValueError("Select signal nets distinct from the common reference net")
     names = {row[1]: row[2] for row in children(board, "net") if len(row) >= 3}
-    endpoints = defaultdict(set)
-    for kind in ("segment", "arc"):
-        for item in children(board, kind):
-            name = net_name(item, names)
-            if name in args.net:
-                for key in ("start", "end"):
-                    endpoints[name, point(field(item, key))].add(attr(item, "layer"))
-
+    endpoints = route_endpoints(board, names, args.net)
     isolated = isolated_zones(args.drc, args.board.name)
     fills = {layer: plane(board, names, args.reference_net, layer, isolated) for layer in (ref1, ref2)}
     missing = [k for k, (copper, absent) in fills.items() if copper.is_empty or absent]

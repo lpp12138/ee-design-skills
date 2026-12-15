@@ -58,6 +58,11 @@ def check_board(directory, name):
         best = rows["DP"]["best_qualified_mm"]
         ok = not result["incomplete"] and abs(best-1.2) < 1e-6 and rows["DM"]["status"] == "over"
         metrics = dict(best_mm=best, dm=rows["DM"]["status"])
+    elif name == "stubs":
+        result = solve("stubs", PCB/"assets/stubs.json")
+        low = result["lowest_corner_ghz"]
+        ok = not result["incomplete"] and result["violations"] == 1 and abs(low-24.6135023) < 1e-6
+        metrics = dict(lowest_corner_ghz=low, violations=result["violations"])
     elif name == "supply":
         result = solve("irdrop", PCB/"assets/supply.json")
         drop = result["loads"]["TP3"]["drop_mv"]
@@ -86,7 +91,7 @@ def main():
         directory = Path(tmp)
         for asset in ("fp-lib-table", "Fixture.pretty"):
             (directory/asset).symlink_to(PCB/"assets"/asset)
-        for name in ("pair", "split", "vias", "supply", "bridge"):
+        for name in ("pair", "split", "vias", "stubs", "supply", "bridge"):
             try:
                 results[name] = check_board(directory, name)
             except (OSError, ValueError, KeyError, TypeError) as exc:
