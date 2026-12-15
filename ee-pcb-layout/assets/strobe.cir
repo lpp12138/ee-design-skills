@@ -1,0 +1,21 @@
+Two-lane source-synchronous DDR, 500 MHz forwarded clock, 1 Gb/s per lane
+Vclk clk 0 PWL(0 0 0.46n 0 0.54n 1.2 1.38n 1.2 1.46n 0
++ 2.47n 0 2.55n 1.2 3.37n 1.2 3.45n 0 4.48n 0 4.56n 1.2
++ 5.39n 1.2 5.47n 0 6.49n 0 6.57n 1.2 7.40n 1.2 7.48n 0 8n 0)
+Va a 0 PWL(0 0 1.04n 0 1.12n 1.2 2.02n 1.2 2.10n 0
++ 3.05n 0 3.13n 1.2 5.06n 1.2 5.14n 0 6n 0 6.08n 1.2 8n 1.2)
+Vb b 0 PWL(0 1.2 0.89n 1.2 0.97n 0 1.9n 0 1.98n 1.2
++ 3.88n 1.2 3.96n 0 5.82n 0 5.90n 1.2 6.9n 1.2 6.98n 0 8n 0)
+Ra a qa 50
+Rb b qb 50
+Ca qa 0 3p
+Cb qb 0 1.5p
+.control
+set wr_singlescale
+set numdgt=14
+tran 20p 8n 0 2p
+linearize v(clk) v(qa) v(qb)
+wrdata strobe.dat v(clk) v(qa) v(qb)
+quit
+.endc
+.end

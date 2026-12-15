@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="475" viewBox="0 0 760 475"><rect width="760" height="475" fill="#f8fafc"/><g font-family="Arial,sans-serif" fill="#1c3449">
+<text x="24" y="32" font-size="21" text-anchor="start" fill="#1c3449">Shared clock delay   /   DDR sampling windows</text>
+<text x="25" y="58" font-size="14" text-anchor="start" fill="#005e99">QA</text>
+<text x="66" y="58" font-size="14" text-anchor="start" fill="#9d510c">QB</text>
+<text x="122" y="58" font-size="14" text-anchor="start" fill="#1c3449">Green band: valid on both lanes for all eight edges</text>
+<rect x="378.6226665228892" y="87" width="141.27866621242936" height="321" fill="#c7efe2"/>
+<path d="M132.0 87L132.0 408" stroke="#dae4ec" stroke-width="1"/>
+<text x="132.0" y="429" font-size="13" text-anchor="middle" fill="#1c3449">-300</text>
+<path d="M204.0 87L204.0 408" stroke="#dae4ec" stroke-width="1"/>
+<text x="204.0" y="429" font-size="13" text-anchor="middle" fill="#1c3449">-200</text>
+<path d="M276.0 87L276.0 408" stroke="#dae4ec" stroke-width="1"/>
+<text x="276.0" y="429" font-size="13" text-anchor="middle" fill="#1c3449">-100</text>
+<path d="M348.0 87L348.0 408" stroke="#53657b" stroke-width="1"/>
+<text x="348.0" y="429" font-size="13" text-anchor="middle" fill="#1c3449">0</text>
+<path d="M420.0 87L420.0 408" stroke="#dae4ec" stroke-width="1"/>
+<text x="420.0" y="429" font-size="13" text-anchor="middle" fill="#1c3449">100</text>
+<path d="M492.0 87L492.0 408" stroke="#dae4ec" stroke-width="1"/>
+<text x="492.0" y="429" font-size="13" text-anchor="middle" fill="#1c3449">200</text>
+<path d="M564.0 87L564.0 408" stroke="#dae4ec" stroke-width="1"/>
+<text x="564.0" y="429" font-size="13" text-anchor="middle" fill="#1c3449">300</text>
+<path d="M636.0 87L636.0 408" stroke="#dae4ec" stroke-width="1"/>
+<text x="636.0" y="429" font-size="13" text-anchor="middle" fill="#1c3449">400</text>
+<path d="M708.0 87L708.0 408" stroke="#dae4ec" stroke-width="1"/>
+<text x="708.0" y="429" font-size="13" text-anchor="middle" fill="#1c3449">500</text>
+<text x="24" y="110" font-size="13" text-anchor="start" fill="#1c3449">0   Rising</text>
+<path d="M132.0 100L661.571681379335 100" stroke="#005e99" stroke-width="5"/>
+<path d="M132.0 112L534.5522224273623 112" stroke="#9d510c" stroke-width="5"/>
+<text x="24" y="150" font-size="13" text-anchor="start" fill="#1c3449">1   Falling</text>
+<path d="M364.21011726637437 140L704.6199437785659 140" stroke="#005e99" stroke-width="5"/>
+<text x="359.21011726637437" y="144" font-size="12" text-anchor="end" fill="#ad3520">+22.5</text>
+<path d="M192.65914757908885 152L599.1012738209027 152" stroke="#9d510c" stroke-width="5"/>
+<text x="24" y="190" font-size="13" text-anchor="start" fill="#1c3449">2   Rising</text>
+<path d="M284.8447756342685 180L661.4736984495789 180" stroke="#005e99" stroke-width="5"/>
+<path d="M135.15596545877563 192L708.0 192" stroke="#9d510c" stroke-width="5"/>
+<text x="24" y="230" font-size="13" text-anchor="start" fill="#1c3449">3   Falling</text>
+<path d="M378.6226665228892 220L708.0 220" stroke="#005e99" stroke-width="5"/>
+<text x="373.6226665228892" y="224" font-size="12" text-anchor="end" fill="#ad3520">+42.5</text>
+<path d="M132.0 232L591.9013709379537 232" stroke="#9d510c" stroke-width="5"/>
+<text x="24" y="270" font-size="13" text-anchor="start" fill="#1c3449">4   Rising</text>
+<path d="M132.0 260L661.5715236773187 260" stroke="#005e99" stroke-width="5"/>
+<path d="M132.0 272L708.0 272" stroke="#9d510c" stroke-width="5"/>
+<text x="24" y="310" font-size="13" text-anchor="start" fill="#1c3449">5   Falling</text>
+<path d="M371.40994553947587 300L682.9734833300046 300" stroke="#005e99" stroke-width="5"/>
+<text x="366.40994553947587" y="304" font-size="12" text-anchor="end" fill="#ad3520">+32.5</text>
+<path d="M132.0 312L534.3013709379541 312" stroke="#9d510c" stroke-width="5"/>
+<text x="24" y="350" font-size="13" text-anchor="start" fill="#1c3449">6   Rising</text>
+<path d="M255.9941496757717 340L708.0 340" stroke="#005e99" stroke-width="5"/>
+<path d="M132.0 352L519.9013327353185 352" stroke="#9d510c" stroke-width="5"/>
+<text x="525.9013327353185" y="356" font-size="12" text-anchor="start" fill="#1c3449">238.8</text>
+<text x="24" y="390" font-size="13" text-anchor="start" fill="#1c3449">7   Falling</text>
+<path d="M132.0 380L607.2 380" stroke="#005e99" stroke-width="5"/>
+<path d="M185.5573228192926 392L607.2 392" stroke="#9d510c" stroke-width="5"/>
+<text x="420" y="458" font-size="14" text-anchor="middle" fill="#1c3449">Clock delay (ps)   ·   Windows clipped to −300 … +500 ps</text>
+</g></svg>

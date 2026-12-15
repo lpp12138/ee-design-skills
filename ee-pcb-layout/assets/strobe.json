@@ -1,0 +1,17 @@
+{
+  "waveform": "strobe.csv",
+  "clock_column": "clk",
+  "clock_v": 0.6,
+  "mode": "both",
+  "first_edge": "rising",
+  "first_s": 5e-10,
+  "ui_ps": 1000,
+  "alignment_ps": 200,
+  "max_gap_ps": 25,
+  "clock_delay_ps": 0,
+  "setup_ps": 180,
+  "hold_ps": 200,
+  "vil_v": 0.36,
+  "vih_v": 0.84,
+  "lanes": {"qa": "01011011", "qb": "10110010"}
+}
