@@ -1,0 +1,4 @@
+interface:
+  display_name: "电源完整性与 EMI"
+  short_description: "审查开关电源布局、去耦阻抗与滤波稳定性，设计传导和辐射排查实验"
+  default_prompt: "用 $ee-power-emi 审查此电源的热回路、去耦和输入滤波，并给出可复现实验。"

@@ -1,0 +1,23 @@
+* Filter output impedance seen by a converter, input voltage source AC-shorted.
+* Isolated A/B copies; 1 A test current means |V| numerically equals |Z| in ohms.
+.subckt filter p
+Rline 0 a 40m
+Lf a p 2.2u
+Resr p b 8m
+Cf b 0 10u
+.ends filter
+Xbase bare filter
+Xrc damp filter
+Rd damp d 470m
+Cd d 0 47u
+Ibase 0 bare ac 1
+Irc 0 damp ac 1
+.control
+ac dec 300 100 1Meg
+let zbare = mag(v(bare))
+let zdamp = mag(v(damp))
+meas ac bare_peak MAX zbare
+meas ac damp_peak MAX zdamp
+quit
+.endc
+.end
