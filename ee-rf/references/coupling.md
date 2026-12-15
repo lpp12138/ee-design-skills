@@ -78,3 +78,5 @@ uv run ee-rf/scripts/coupling.py example.s4p ee-rf/assets/coupling.csv \
 ```
 
 1 MHz 步进下有 4751 个带内样本，最差 NEXT 裕量为 −1.290 dB（2.885 GHz），最差 FEXT 裕量为 −0.0392 dB（4.481 GHz）。原先 NEXT 最差点与加密后相差 115 MHz。若要定位峰值、设计窄带修正或评估改板效果，应先做扫频收敛检查。工具仅在浮点舍入精度内对齐 CSV 和 S4P 坐标，缺失的频点仍需补扫。
+
+需要把频域结果换成接收端电压时，参见[周期激励与四端口端接](edge.md)。

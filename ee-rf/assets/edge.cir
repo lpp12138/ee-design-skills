@@ -1,0 +1,20 @@
+* Equal 35 ohm source & quiet near termination, 75 ohm far loads
+Vdrive src 0 PULSE(0 2 0 100p 100p 1900p 4n)
+Re src en 35
+Ro src onear 35
+Te en 0 ef 0 z0=55 td=80p
+To onear 0 ofar 0 z0=45 td=76p
+Rle ef 0 75
+Rlo ofar 0 75
+.control
+set wr_singlescale
+set numdgt=15
+tran 0.25p 12n 8n 0.25p
+let vnear = (v(en)-v(onear))/2
+let vfar = (v(ef)-v(ofar))/2
+let vdrive = (v(en)+v(onear))/2
+let vthrough = (v(ef)+v(ofar))/2
+wrdata transient.dat vdrive vthrough vnear vfar
+quit
+.endc
+.end
