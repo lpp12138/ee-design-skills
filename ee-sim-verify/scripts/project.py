@@ -29,6 +29,7 @@ TOOLS = {
     "irdrop": "ee-pcb-layout", "sheet": "ee-pcb-layout", "bridge": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
     "mux": "ee-analog-precision",
+    "isolation": "ee-analog-precision",
     "edges": "ee-analog-precision",
     "jitter": "ee-analog-precision",
     "psrr": "ee-analog-precision",

@@ -571,6 +571,21 @@
       ]
     },
     {
+      "id": "AMP-01",
+      "name": "跟随器容性负载与隔离电阻",
+      "tool": "isolation",
+      "args": ["../../ee-analog-precision/assets/isolation.json"],
+      "evidence": "合成双极点跟随器，引脚反馈，已装 0 Ω，10 kΩ 并联 470、1000、1500 pF 分别仿真",
+      "source": "各负载相位裕量至少 50°，负载过冲 ≤10%，直流误差 ≤0.6%，700 ns 内进入终值 ±0.1% 并保持至 1 µs",
+      "metrics": [
+        {"path": "installed.worst_phase.load_pf", "label": "最小相位裕量对应负载", "unit": "pF"},
+        {"path": "installed.worst_phase.phase_deg", "label": "最小相位裕量", "unit": "°", "min": 50},
+        {"path": "installed.worst_phase.overshoot_pct", "label": "该负载过冲", "unit": "%", "max": 10},
+        {"path": "installed.dc_error_pct", "label": "静态误差", "unit": "%", "max": 0.6},
+        {"path": "recommended.iso_ohm", "label": "最小合格候选值", "unit": "Ω"}
+      ]
+    },
+    {
       "id": "XTAL-01",
       "name": "晶振负载与起振",
       "tool": "crystal",
