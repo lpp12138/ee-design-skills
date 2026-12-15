@@ -369,6 +369,21 @@
       ]
     },
     {
+      "id": "RF-10",
+      "name": "单端互连双向串扰",
+      "tool": "coupling",
+      "args": ["../../ee-rf/assets/modal.s4p", "../../ee-rf/assets/coupling.csv", "--ports", "1", "2", "3", "4", "--max-gap-hz", "250e6"],
+      "evidence": "独立合成四端口，偶模 55 Ω / 80 ps，奇模 45 Ω / 76 ps，与 PCB-08 未建立截面对应关系",
+      "source": "示例频变耦合上限，按 Hz 线性插值 dB，正反向取超限频点并集",
+      "metrics": [
+        {"path": "paths.forward_next.margin_db", "label": "正向 NEXT 裕量", "unit": "dB"},
+        {"path": "paths.forward_fext.margin_db", "label": "正向 FEXT 裕量", "unit": "dB"},
+        {"path": "paths.reverse_next.margin_db", "label": "反向 NEXT 裕量", "unit": "dB"},
+        {"path": "paths.reverse_fext.margin_db", "label": "反向 FEXT 裕量", "unit": "dB"},
+        {"path": "violations", "label": "超限频点", "max": 0}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",

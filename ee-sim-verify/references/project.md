@@ -38,6 +38,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | blockers | 双音配置和接收机链路，计算带内三阶互调、压缩余量和所需回退量 |
 | receiver | 接收机链路 JSON，可附通道响应 CSV，比较不同级联顺序的噪声与灵敏度 |
 | transducer | S2P 和可选的源、负载 S1P，核对换能功率增益和负载吸收功率 |
+| coupling | [双向串扰](../../ee-rf/references/coupling.md)，S4P、频变限值 CSV、端口顺序和可选最大扫频间隔，汇总 NEXT/FEXT 裕量及超限频点 |
 | passivity | [多端口 Touchstone](../../ee-rf/references/passivity.md)，检查相干最大功率比，可选互易和无损误差上限 |
 | stability | 放大器 S2P，检查带内外无条件稳定判据、双向 μ 裕量和最差端接 |
 | cascade | 按信号方向排列的多个 S2P，复核插损与两端回波损耗 |
