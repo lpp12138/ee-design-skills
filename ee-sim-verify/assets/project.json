@@ -144,6 +144,21 @@
       ]
     },
     {
+      "id": "PDN-04",
+      "name": "两端口并联直通阻抗复核",
+      "tool": "shunt",
+      "args": ["../../ee-power-emi/assets/shunt.s2p", "--model", "../../ee-power-emi/assets/shunt.csv", "--case", "low_c", "--target-mohm", "50", "--s-error", "0.00002", "--max-residual", "0.001"],
+      "evidence": "PDN-03 低容值组合另串 25 pH，ngspice 合成 S2P，0.5 至 50 MHz",
+      "source": "目标 50 mΩ，以复数 S21 误差区间下界判定明确超限，跨界点单独计数",
+      "metrics": [
+        {"path": "peak.mohm", "label": "提取峰值", "unit": "mΩ"},
+        {"path": "peak.model_mohm", "label": "同频模型", "unit": "mΩ"},
+        {"path": "peak.delta_l_ph", "label": "峰值点等效电感差", "unit": "pH"},
+        {"path": "violations", "label": "明确超限点", "max": 0},
+        {"path": "unknown_samples", "label": "证据不足点"}
+      ]
+    },
+    {
       "id": "PCB-01",
       "name": "跨层路径时延偏差",
       "tool": "delay",
