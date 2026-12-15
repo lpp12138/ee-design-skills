@@ -13,7 +13,7 @@ def checked(x, positive=False):
     return x
 
 
-def integrate(cfg, source, density):
+def integrate(cfg, source, density, min_steps=2):
     lo, hi = cfg["band_hz"]
     if checked(lo, True) >= checked(hi, True):
         raise ValueError("Expected 0 < low < high in Hz")
@@ -28,7 +28,7 @@ def integrate(cfg, source, density):
     dc = 1+rf/rg
     thermal = 4*KB*temp
     span = math.log(hi/lo)
-    steps = max(2, math.ceil(density*span/math.log(10)))
+    steps = max(min_steps, math.ceil(density*span/math.log(10)))
     # Midpoint integration in log(f), df = f dlog(f).
     step = span/steps
     totals = dict.fromkeys(("voltage", "plus_current", "minus_current", "source_r",
