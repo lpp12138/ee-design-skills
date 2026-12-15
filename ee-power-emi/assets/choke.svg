@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="740" height="426" viewBox="0 0 740 426" font-family="Arial,sans-serif" font-size="14" fill="#183149">
+<rect width="740" height="426" fill="white"/>
+<text x="32" y="34" font-size="20" font-weight="bold">Why the two line readings differ</text>
+<text x="710" y="34" text-anchor="end">1.6 MHz    /    RMS phasors in µV</text>
+<path d="M50 214H708M350 62V363" stroke="#b5c4cf"/>
+<text x="695" y="232">Re</text><text x="360" y="76">Im</text>
+<path d="M350.00,214.00L656.10,107.86" stroke="#067862" stroke-width="3"/><path d="M661.32,106.05L654.62,112.02L652.36,105.50Z" fill="#067862"/>
+<path d="M350.00,214.00L623.19,91.58" stroke="#294aa5" stroke-width="3"/><path d="M628.23,89.33L622.09,95.86L619.26,89.56Z" fill="#294aa5"/>
+<path d="M628.23,89.33L656.39,103.56" stroke="#be4c16" stroke-width="3"/><path d="M661.32,106.05L652.37,105.39L655.48,99.23Z" fill="#be4c16"/>
+<path d="M350.00,214.00L109.63,352.64" stroke="#067862" stroke-width="3"/><path d="M104.85,355.40L110.30,348.27L113.75,354.25Z" fill="#067862"/>
+<path d="M350.00,214.00L76.81,336.42" stroke="#294aa5" stroke-width="3"/><path d="M71.77,338.67L77.91,332.14L80.74,338.44Z" fill="#294aa5"/>
+<path d="M71.77,338.67L99.93,352.91" stroke="#be4c16" stroke-width="3"/><path d="M104.85,355.40L95.91,354.74L99.02,348.58Z" fill="#be4c16"/>
+<text x="483" y="132" fill="#294aa5" font-weight="bold">+D</text>
+<text x="190" y="261" fill="#294aa5" font-weight="bold">−D</text>
+<text x="655" y="89" fill="#be4c16" font-weight="bold">C</text>
+<text x="73" y="367" fill="#be4c16" font-weight="bold">C</text>
+<text x="520" y="186" fill="#067862" font-weight="bold">V+   53.58 dBµV</text>
+<text x="70" y="282" fill="#067862" font-weight="bold">V−   52.26 dBµV</text>
+<text x="32" y="401" fill="#294aa5" font-weight="bold">D = 403.2 + j180.7</text>
+<text x="261" y="401" fill="#be4c16" font-weight="bold">C = 47.9 − j24.2</text>
+<text x="472" y="401" fill="#067862" font-weight="bold">V+ = C + D    |    V− = C − D</text>
+</svg>

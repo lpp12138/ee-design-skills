@@ -1,0 +1,27 @@
+Coupled choke with a through-calibrated Norton generator
+.subckt fixture a b outp outn
+Gp 0 p a 0 {1/100+1/45}
+Gn 0 n b 0 {1/100+1/55}
+Gd n p a b 0.095
+Rp p 0 100
+Rn n 0 100
+Rd p n {1/0.095}
+Rw1 p x 0.15
+Rw2 n y 0.22
+L1 x outp 10u
+L2 y outn 9u
+K12 L1 L2 0.985
+R1 outp 0 45
+R2 outn 0 55
+.ends
+V1 a 0 ac 1
+Xplus a 0 pp pn fixture
+Xminus 0 a np nn fixture
+.control
+set wr_singlescale
+set numdgt=15
+ac lin 3 800k 2.4Meg
+wrdata choke.dat v(pp) v(pn) v(np) v(nn)
+quit
+.endc
+.end

@@ -90,13 +90,15 @@ def analyze(a):
             path = Path(tmp, "spectrum.csv")
             with path.open("w", newline="") as stream:
                 writer = csv.writer(stream)
-                writer.writerow(["hz", "status", *table, "correction_db", "correction_deg"])
+                writer.writerow(["hz", "status", *table, "correction_db", "correction_deg",
+                                 "v1_re_v", "v1_im_v", "v2_re_v", "v2_im_v"])
                 for i in np.flatnonzero(band):
                     if not valid[i]:
-                        writer.writerow([f[i], "uncalibrated", *[""]*6])
+                        writer.writerow([f[i], "uncalibrated", *[""]*10])
                     else:
                         writer.writerow([f[i], "ok", *(v[i] for v in table.values()),
-                                         20*np.log10(abs(correction[i])), np.angle(correction[i], deg=True)])
+                                         20*np.log10(abs(correction[i])), np.angle(correction[i], deg=True),
+                                         x[i].real, x[i].imag, y[i].real, y[i].imag])
             path.replace(a.csv)
     return report
 

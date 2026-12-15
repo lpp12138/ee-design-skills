@@ -1,0 +1,11 @@
+{
+  "network": "choke.s4p",
+  "ports": [1, 2, 3, 4],
+  "baseline": "choke.csv",
+  "source_cm": [100, 0],
+  "source_dm": [5, 0],
+  "load_plus": [45, 0],
+  "load_minus": [55, 0],
+  "limit_dbuv": 52,
+  "reserve_db": 2
+}
