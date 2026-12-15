@@ -12,7 +12,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = {
-    "check": "ee-sim-verify", "match": "ee-rf", "cascade": "ee-rf", "deembed": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
+    "check": "ee-sim-verify", "match": "ee-rf", "cascade": "ee-rf", "deembed": "ee-rf", "tdr": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
     "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "i2c": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
     "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "rail": "ee-power-emi",
@@ -77,7 +77,7 @@ def classify(tool, data, code, metrics):
 
 
 def execute(tool, script, args, item, directory, record):
-    runner = ["uv", "run"] if tool in ("check", "match", "cascade", "deembed", "fft", "impedance", "return_path", "stitch") else [sys.executable]
+    runner = ["uv", "run"] if tool in ("check", "match", "cascade", "deembed", "tdr", "fft", "impedance", "return_path", "stitch") else [sys.executable]
     opts = dict(cwd=directory, capture_output=True, text=True)
     if "routes" not in item:
         return subprocess.run([*runner, script, *args], **opts)

@@ -1,6 +1,6 @@
 ---
 name: ee-rf
-description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 VNA、Touchstone S11、S2P 双端口级联插损、回波损耗、夹具去嵌入与 2xThru、Smith 圆图与匹配网络，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题、openEMS 偶极子全波仿真。
+description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 VNA、Touchstone S11、TDR 时域反射与阻抗异常定位、S2P 双端口级联插损、回波损耗、夹具去嵌入与 2xThru、Smith 圆图与匹配网络，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题、openEMS 偶极子全波仿真。
 ---
 
 # 射频布局、匹配与验证
@@ -10,6 +10,8 @@ description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈
 评估连接器、馈线和滤波器的组合损耗时，按 [双端口级联与失配](references/cascade.md) 运行 scripts/cascade.py。核对端口方向、测量面、阻抗和频点，分别报告插损、两端回波损耗与失配修正，区分采样与插值。
 
 从含夹具的 S2P 提取器件时按 [夹具去嵌入](references/deembed.md) 运行 scripts/deembed.py。分开记录参考件来源、夹具方向、估计误差和回代残差。没有独立参考件时保留模型不确定性。
+
+从 VNA 反射数据定位阻抗变化时按 [TDR 时域分析](references/tdr.md) 运行 scripts/tdr.py。记录直流假设、窗函数、时间零点和速度因子，区分超限区间、最差点与实际结构位置。
 
 需要运行 openEMS 条带偶极子示例或评估网格误差时，按 [FDTD 模型与验证](references/fdtd.md) 生成 S1P 和单频三维方向图，使用 scripts/pattern.py 复核球面积分并区分辐射效率和总效率。
 

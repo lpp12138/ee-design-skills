@@ -107,6 +107,21 @@
       ]
     },
     {
+      "id": "RF-03",
+      "name": "时域反射与阻抗变化",
+      "tool": "tdr",
+      "args": ["../../ee-rf/assets/step.s1p", "--start-ns", "0", "--stop-ns", "4", "--vf", "0.6",
+               "--target-ohm", "50", "--tolerance-ohm", "5"],
+      "evidence": "合成 50–75–50 Ω 传输线，含 DC 至 12.8 GHz，Hamming 窗，假设速度因子 0.6",
+      "source": "示例要求 0–4 ns 窗口内表观阻抗 50 Ω ±5 Ω",
+      "metrics": [
+        {"path": "minimum.ohm", "label": "最小阻抗", "unit": "Ω", "min": 45},
+        {"path": "maximum.ohm", "label": "最大阻抗", "unit": "Ω", "max": 55},
+        {"path": "worst.ns", "label": "最差点往返时间", "unit": "ns"},
+        {"path": "violations", "label": "超限点数"}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",

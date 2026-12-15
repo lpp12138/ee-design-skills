@@ -60,6 +60,12 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [夹具去嵌入示例](ee-rf/references/deembed.md) 支持单侧夹具、双侧夹具和 2xThru 参考线。教程附公开 VNA 扫频数据的复现步骤，分别检查夹具拆分偏差、器件回代残差和测量误差放大倍数。
 
+## 用 TDR 定位阻抗变化
+
+[从 VNA 反射数据到时域阻抗](ee-rf/references/tdr.md) 支持 Touchstone、直流点处理、时间窗和距离估算。下图为合成阶梯线，绿色带是示例 50 Ω ±5 Ω 容差，连续超限区间约为 88–183 mm。教程另有公开实测数据的复跑步骤。
+
+![阶梯线时域反射与超限区间](ee-rf/assets/step.svg)
+
 ## 运行 openEMS 电磁仿真
 
 [自由空间条带偶极子教程](ee-rf/references/fdtd.md) 演示从三维网格、集总端口到复数 Touchstone 文件和单频远场方向图的流程。需要 openEMS 与 Octave 接口。默认 make test 检查后处理，GitHub Actions 另设 openems 任务在 Debian 容器中实际求解两种网格，并用 scikit-rf 回读结果。
@@ -78,7 +84,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 4 项满足、8 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 4 项满足、9 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 

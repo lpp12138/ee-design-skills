@@ -1,0 +1,48 @@
+# 用 VNA 反射数据定位阻抗变化
+
+## 先确定时间零点
+
+画出校准面、转接头、连接器、走线、过孔和远端负载，标注各段长度与传播速度。先选定低通扫频范围、点数和步进，再校准。保存包含相位的复数 S11 或 S22，并记录端口参考阻抗。双端口数据中另一端按其参考阻抗匹配。若校准面在电缆末端，连接器和测试夹具也会产生反射。需要把零点移到板端时，先[去除夹具](deembed.md)，避免再扣一次夹具延时。
+
+## 频域数据如何变成阶跃
+
+1. **检查低频覆盖。** [scikit-rf 的阶跃响应说明](https://scikit-rf.readthedocs.io/en/latest/skrf/generated/skrf.network.Network.step_response.html) 要求均匀频率间隔并补至直流。优先采集 Δf、2Δf、…、NΔf。直流反射系数应为实数，已知直流端口等效电阻时可用 `Γ(0) = (Rdc − Z0) / (Rdc + Z0)`。直流值填零意味着假设直流匹配。没有直流证据时记录外推假设，改变假设复算，检查平台和基线是否敏感。仅有带通频段或隔直器件缺少低频模型时，可用带通冲激定位反射，避免据此给出绝对阻抗。
+2. **检查窗函数。** 对复数反射谱加窗，利用共轭对称补出负频率，逆变换得到冲激响应，沿时间积分得到阶跃反射系数 ρ。窗函数应保留直流增益。减弱高频截断引起的旁瓣通常会展宽边沿。保持参考面与频段不变，比较不同窗下的位置、幅值和振铃。
+3. **换算表观阻抗。** 对实数正参考阻抗使用 `Zapp = Z0 × (1 + ρ) / (1 − ρ)`。例如 50 Ω 系统中 ρ = 0.2 对应 75 Ω。ρ 接近 1 时换算对微小误差极敏感。强反射后的多次往返、损耗、色散及邻近反射重叠都会改变后续平台，需结合叠层、结构位置和反向测量复核。
+
+## 区分距离、范围和分辨率
+
+- **位置。** 反射时间包含往返，均匀线段距参考面的单程距离为 `d = vp × t / 2`。例如速度因子 0.60、回波延迟 1 ns，对应约 90 mm。多种介质串接时按各段往返延时相加。用已知长度的直通试片标定传播速度，保留速度估计误差。
+- **范围。** 频率步进 Δf 决定时域重复周期 `1 / Δf`。若显示窗以零为中心，正时间只占半个周期。减小频率步进后重测，随周期移动的结构可能是混叠。远端衰减还会进一步限制可见范围。
+- **分辨率。** 有效带宽与窗函数共同决定 10%–90% 阶跃上升时间 tr。相近幅度的两个反射需要约 `vp × tr / 2` 的间距才能区分。频谱补零只加密显示采样。对图上相邻的异常点，先查[Keysight 时域分辨率与混叠说明](https://helpfiles.keysight.com/csg/e5080a/time/timedomain.htm)，再决定扩大带宽还是缩小步进。
+
+复测时参照 [scikit-rf 微带线测量与仿真案例](https://scikit-rf.readthedocs.io/en/latest/examples/networktheory/Time%20domain%20reflectometry%2C%20measurement%20vs%20simulation.html)，在同一参考面、相同频段和窗口下对照直通线与待测线。记录异常位置区间、幅值、对应板上结构以及改变窗口或端口后是否仍能复现。
+
+## 复跑合成阶梯线
+
+从 ee-rf 目录运行。示例故意设置一个 75 Ω 区段，预期退出码为 1。
+
+```sh
+uv run scripts/tdr.py assets/step.s1p --start-ns 0 --stop-ns 4 \
+  --vf 0.6 --target-ohm 50 --tolerance-ohm 5 --csv trace.csv --svg trace.svg
+```
+
+![合成阶梯线的表观阻抗、往返时间与估计单程距离](../assets/step.svg)
+
+[输入数据](../assets/step.s1p) 为无损 50 Ω–75 Ω–50 Ω 结构。到第一个界面和通过中段的往返延时各为 1 ns。设 d = exp(−j2πf × 1 ns)，界面反射系数 r = 0.2，合成 S11 为 d × r × (1 − d) / (1 − r²d)。从直流到 12.8 GHz 每隔 100 MHz 取一点。实际段落的理论起止距离在给定速度假设下约为 90 和 180 mm。
+
+- Hamming 窗下，计算得到约 75.08 Ω 的峰值。按 55 Ω 上限检测到的连续异常区间约为 0.976–2.029 ns，对应 87.8–182.5 mm。峰值位置约为 98 mm。定位界面时还要看边沿和平台，阈值交点随带宽和判据变化。
+- --port 从 1 开始，默认读取 S11。默认目标为该端口的参考阻抗。--window 可选 hamming、hann、rect，rect 表示不加权。只取非负时间，--stop-ns 必须小于重复周期的一半，窗内至少有两个采样点。仅当给定 --vf 才输出距离。
+- CSV 记录时间、反射系数、表观阻抗和估计距离。excursions 按方向分组连续越限点，在相邻点之间按反射系数线性插值求阈值交点。start_clipped 或 stop_clipped 为真表示相应边界仅是观测范围，完整异常区间未知。若窗内 |ρ| ≥ 1，需复核直流值、强反射和振铃，工具不输出有限正阻抗结果。
+- 返回 0 表示窗内采样满足容差或未指定容差（unrated），1 表示至少一个采样超限，2 表示输入或计算错误。项目计划可使用工具名 tdr 读取 maximum.ohm、minimum.ohm、worst.ns、max_deviation_ohm 等字段。仅在确有异常时才存在相应的 excursions 列表项。
+
+## 复跑公开实测阶梯微带线
+
+从 [scikit-rf 的 measurement 目录](https://github.com/scikit-rf/scikit-rf/tree/master/doc/source/examples/networktheory/tdr_measurement_vs_simulation/measurement) 选择 P1-MSL_Stepped_140-P2.s2p。原始数据从 1 MHz 开始，频率步进 1 MHz，最高 10 GHz。按原教程选择直流外推、Hamming 窗和零补点数 0。第三方数据未放入仓库。
+
+```sh
+uv run scripts/tdr.py P1-MSL_Stepped_140-P2.s2p --port 1 --extrapolate \
+  --start-ns 0 --stop-ns 2 --csv measured.csv --svg measured.svg
+```
+
+--extrapolate 调用 scikit-rf 的 extrapolate_to_dc(kind="linear")。若有已知直流值则改用 --dc-gamma 加实数值。仅允许在缺少一个直流点时使用其中一项。原样例外推 Γ(0) 约 0.00212。所选时间窗包含 41 个点，最低约 24.74 Ω（0.80 ns），最高约 65.90 Ω（1.05 ns）。逐点与原教程相同处理流程比对，时间与阻抗一致。这是对软件处理流程的复核，不能直接把表观阻抗极值当作各段的截面阻抗。
