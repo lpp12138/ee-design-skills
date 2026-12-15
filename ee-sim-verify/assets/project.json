@@ -781,14 +781,18 @@
       "tool": "choke",
       "args": ["../../ee-power-emi/assets/choke.json"],
       "evidence": "合成双通道直通相量、耦合绕组四端口网络、45 Ω 和 55 Ω 负载",
-      "source": "三个示例频点各线目标 52 dBµV，预留 2 dB",
+      "source": "三个示例频点各线目标 52 dBµV，预留 2 dB，按原端接评级，50/50 Ω 和 55/45 Ω 用于敏感性分析",
       "metrics": [
         {"path": "worst.margin_db", "label": "最小裕量", "unit": "dB", "min": 0},
         {"path": "worst.hz", "label": "最差频点", "unit": "Hz"},
         {"path": "worst.line", "label": "最差线路"},
         {"path": "worst.plus_dbuv", "label": "正线", "unit": "dBµV"},
         {"path": "worst.minus_dbuv", "label": "负线", "unit": "dBµV"},
-        {"path": "worst.cm_from_dm_dbuv", "label": "直通差模对输出共模的贡献", "unit": "dBµV"}
+        {"path": "worst.cm_from_dm_dbuv", "label": "直通差模对输出共模的贡献", "unit": "dBµV"},
+        {"path": "envelope_worst.case", "label": "最差端接"},
+        {"path": "envelope_worst.margin_db", "label": "跨端接最小裕量", "unit": "dB"},
+        {"path": "envelope_worst.hz", "label": "最差端接频点", "unit": "Hz"},
+        {"path": "envelope_worst.line", "label": "最差端接线路"}
       ]
     },
     {

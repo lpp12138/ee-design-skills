@@ -129,6 +129,9 @@ class ProjectTests(unittest.TestCase):
         self.assertAlmostEqual(choke["metrics"][0]["margin"], -3.58016778)
         self.assertEqual(choke["metrics"][2]["value"], "plus")
         self.assertAlmostEqual(choke["metrics"][5]["value"], 32.74715757)
+        self.assertEqual(choke["metrics"][6]["value"], "reversed")
+        self.assertAlmostEqual(choke["metrics"][7]["value"], -4.91591609)
+        self.assertFalse(choke["metrics"][7]["rated"])
         dm = by_id["EMI-03"]
         self.assertEqual(dm["status"], "outside")
         self.assertAlmostEqual(dm["metrics"][0]["margin"], -28.05169479)
