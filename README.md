@@ -42,10 +42,11 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 运行 openEMS 电磁仿真
 
-[自由空间条带偶极子教程](ee-rf/references/fdtd.md) 演示从三维网格、集总端口到复数 Touchstone 文件的流程。需要 openEMS 与 Octave 接口。默认 make test 检查后处理，GitHub Actions 另设 openems 任务在 Debian 容器中实际求解两种网格，并用 scikit-rf 回读结果。
+[自由空间条带偶极子教程](ee-rf/references/fdtd.md) 演示从三维网格、集总端口到复数 Touchstone 文件和单频远场方向图的流程。需要 openEMS 与 Octave 接口。默认 make test 检查后处理，GitHub Actions 另设 openems 任务在 Debian 容器中实际求解两种网格，并用 scikit-rf 回读结果。
 
 ```sh
-python3 ee-rf/scripts/dipole.py dipole.s1p --length-mm 60 --cell-mm 3
+python3 ee-rf/scripts/dipole.py dipole.s1p --length-mm 60 --cell-mm 3 --far-hz 2.2e9
+python3 ee-rf/scripts/pattern.py dipole.csv
 uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 ```
 

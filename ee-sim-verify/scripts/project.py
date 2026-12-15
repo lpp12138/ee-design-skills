@@ -12,7 +12,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = {
-    "check": "ee-sim-verify", "match": "ee-rf", "delay": "ee-pcb-layout",
+    "check": "ee-sim-verify", "match": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
     "pdn": "ee-power-emi", "prescan": "ee-power-emi", "rail": "ee-power-emi",
     "loop": "ee-power-emi",
@@ -52,7 +52,7 @@ def metric(data, spec):
 def classify(tool, data, code, metrics):
     if tool == "pdn":
         status = data["cases"][data["worst_case"]]["status"]
-    elif tool in ("fft", "match"):
+    elif tool in ("fft", "match", "pattern"):
         status = "unrated"
     elif tool == "adc":
         status = data["deterministic_status"]

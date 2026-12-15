@@ -18,7 +18,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | delay、impedance | 分层路径 CSV 或截面参数 JSON |
 | loop、rail、pdn、prescan | 环路扫频、示波器波形、PDN 工况或接收机扫频 |
 | adc、fft | SAR 参数或单音采样数据 |
-| match | 单端口复数数据和匹配候选 |
+| match、pattern | 单端口复数数据和匹配候选，或完整球面方向性 CSV |
 
 metrics 选择要展示的数字，path 用点分隔嵌套字段，例如 worst.hz。含点的层名用数组形式 ["layers","F.Cu","current","margin_ohm"]，列表索引从零开始。unit 仅标注单位，不换算。min 和 max 是可选的附加闭区间限值。某项原本没有限值时，可以这样对观测值评级。已有工具判据同时保留，不能用宽松的附加限值覆盖原始超限。展示值按七位有效数字格式化，判定使用原始精度。
 

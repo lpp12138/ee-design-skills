@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from scripts.dipole import summarize
+from scripts.dipole import far_field, summarize
 
 
 class DipoleTests(unittest.TestCase):
@@ -20,6 +20,18 @@ class DipoleTests(unittest.TestCase):
             self.assertAlmostEqual(result["resistance_at_min_ohm"], 25)
             self.assertAlmostEqual(result["reactance_at_min_ohm"], -25)
             self.assertAlmostEqual(result["minimum_db"], -6.9897, places=4)
+
+    def test_power_reference_planes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            power = Path(tmp, "power.dat")
+            power.write_text("10 8 5 2")
+            report = far_field(power, 2.2e9)
+            self.assertEqual(report["radiation_efficiency"], .625)
+            self.assertEqual(report["total_efficiency"], .5)
+            self.assertAlmostEqual(report["peak_realized_gain_dbi"], 0)
+            power.write_text("10 0 5 2")
+            with self.assertRaises(ValueError):
+                far_field(power, 2.2e9)
 
     def test_interrupted_trace(self):
         with tempfile.TemporaryDirectory() as tmp:

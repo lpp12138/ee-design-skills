@@ -59,6 +59,11 @@ jobs:
               python3 /repo/ee-rf/scripts/dipole.py /out/mesh-$cell.s1p --cell-mm "$cell" --far-hz 2.2e9 > /out/mesh-$cell.json
               cat /out/mesh-$cell.json
             done'
+      - name: Integrate the full angular grid independently
+        run: |
+          for cell in 4 3; do
+            python3 ee-rf/scripts/pattern.py "$RUNNER_TEMP/fdtd/mesh-$cell.csv" > "$RUNNER_TEMP/fdtd/pattern-$cell.json"
+          done
       - name: Compare the two sampled minima
         run: |
           cd "$RUNNER_TEMP/fdtd"
@@ -66,7 +71,13 @@ jobs:
           import json
           from pathlib import Path
           a, b = [json.loads(Path(f"mesh-{step}.json").read_text()) for step in (4, 3)]
-          for row in (a, b):
+          for cell, row in zip((4, 3), (a, b)):
+              pattern = json.loads(Path(f"pattern-{cell}.json").read_text())
+              print(pattern)
+              assert abs(pattern["mean_directivity"]-1) < .1
+              assert abs(pattern["peak_theta_deg"]-90) <= 10
+              assert pattern["axial_suppression_db"] > 15
+              assert abs(pattern["inferred_peak_dbi"]-row["far_field"]["peak_directivity_dbi"]) < .5
               assert not row["at_edge"] and row["minimum_db"] < -5, row
               assert row["maximum_db"] < 0.1, row
               far = row["far_field"]

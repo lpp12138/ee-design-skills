@@ -7,7 +7,7 @@ description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈
 
 先画出实际的信号路径，标出每段的端口、目标阻抗和测量面。只处理板上可控的部分。按型号和封装核对原厂设计，入口见 [厂商指南与应用边界](references/vendors.md)。使用 scripts/match.py 比较 S1P 理想匹配候选或排查实测异常时读 [测量与仿真](references/lab.md)。
 
-需要运行 openEMS 条带偶极子示例或评估网格误差时，按 [FDTD 模型与验证](references/fdtd.md) 生成 S1P，核对端口与几何边界。
+需要运行 openEMS 条带偶极子示例或评估网格误差时，按 [FDTD 模型与验证](references/fdtd.md) 生成 S1P 和单频三维方向图，使用 scripts/pattern.py 复核球面积分并区分辐射效率和总效率。
 
 ## 选择审查路线
 
