@@ -1,0 +1,26 @@
+* Balanced 1 V incident waves, reversed polarity on minus leg
+Vp srcp 0 dc 0 ac 2
+Vn srcn 0 dc 0 ac 2 180
+Rp srcp p 50
+Rn srcn n 50
+Tp p 0 a 0 z0=50 td=100p
+Tn n 0 b 0 z0=50 td=124p
+* Matched T attenuators, |S21| = 0.9 and 0.8
+Ra1 a x {50*0.1/1.9}
+Ra2 x 0 {100*0.9/(1-0.9*0.9)}
+Ra3 x op {50*0.1/1.9}
+Rb1 b y {50*0.2/1.8}
+Rb2 y 0 {100*0.8/(1-0.8*0.8)}
+Rb3 y on {50*0.2/1.8}
+Rlp op 0 50
+Rln on 0 50
+.control
+set wr_singlescale
+set numdgt=15
+ac lin 11 0 5gig
+let dd = (v(op)-v(on))/2
+let cd = (v(op)+v(on))/2
+wrdata skew.dat dd cd
+quit
+.endc
+.end

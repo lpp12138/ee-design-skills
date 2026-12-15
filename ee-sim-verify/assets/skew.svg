@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="362" viewBox="0 0 760 362" font-family="Helvetica,Arial,sans-serif" font-size="14" fill="#153856">
+<title>Simulated SCD21 before and after adding 24 ps to the positive leg</title>
+<rect width="760" height="362" rx="12" fill="#f6f9fc"/>
+<text x="28" y="33" font-size="18" font-weight="bold">SCD21 (dB)</text>
+<text x="391" y="33" fill="#0062a5" font-weight="bold">Original</text>
+<text x="481" y="33" fill="#007b61" font-weight="bold">+24 ps on P</text>
+<text x="618" y="33" fill="#ac4317">−20 dB limit</text>
+<rect x="60" y="60" width="660" height="240" fill="#fff"/>
+<rect x="60" y="60" width="660" height="144" fill="#fff2e7"/>
+<text x="49" y="113.0" text-anchor="end">-10</text><path d="M60 108.0H720" stroke="#d8e3ea"/>
+<text x="49" y="161.0" text-anchor="end">-15</text><path d="M60 156.0H720" stroke="#d8e3ea"/>
+<text x="49" y="209.0" text-anchor="end">-20</text><path d="M60 204.0H720" stroke="#d8e3ea"/>
+<text x="49" y="257.0" text-anchor="end">-25</text><path d="M60 252.0H720" stroke="#d8e3ea"/>
+<text x="49" y="305.0" text-anchor="end">-30</text><path d="M60 300.0H720" stroke="#d8e3ea"/>
+<path d="M60 60V300" stroke="#d8e3ea"/><text x="60" y="321" text-anchor="middle">0</text>
+<path d="M192 60V300" stroke="#d8e3ea"/><text x="192" y="321" text-anchor="middle">1</text>
+<path d="M324 60V300" stroke="#d8e3ea"/><text x="324" y="321" text-anchor="middle">2</text>
+<path d="M456 60V300" stroke="#d8e3ea"/><text x="456" y="321" text-anchor="middle">3</text>
+<path d="M588 60V300" stroke="#d8e3ea"/><text x="588" y="321" text-anchor="middle">4</text>
+<path d="M720 60V300" stroke="#d8e3ea"/><text x="720" y="321" text-anchor="middle">5</text>
+<text x="390" y="346" text-anchor="middle">Frequency (GHz)</text><path d="M60 204H720" stroke="#ac4317" stroke-dasharray="5 4"/>
+<circle cx="60" cy="261.80" r="3.6" fill="#007b61"/>
+<circle cx="126" cy="261.80" r="3.6" fill="#007b61"/>
+<circle cx="192" cy="261.80" r="3.6" fill="#007b61"/>
+<circle cx="258" cy="261.80" r="3.6" fill="#007b61"/>
+<circle cx="324" cy="261.80" r="3.6" fill="#007b61"/>
+<circle cx="390" cy="261.80" r="3.6" fill="#007b61"/>
+<circle cx="456" cy="261.80" r="3.6" fill="#007b61"/>
+<circle cx="522" cy="261.80" r="3.6" fill="#007b61"/>
+<circle cx="588" cy="261.80" r="3.6" fill="#007b61"/>
+<circle cx="654" cy="261.80" r="3.6" fill="#007b61"/>
+<circle cx="720" cy="261.80" r="3.6" fill="#007b61"/>
+<polyline points="60,261.80 126,261.80 192,261.80 258,261.80 324,261.80 390,261.80 456,261.80 522,261.80 588,261.80 654,261.80 720,261.80" fill="none" stroke="#007b61" stroke-width="2.4"/>
+<circle cx="60" cy="261.80" r="3.6" fill="#0062a5"/>
+<circle cx="126" cy="247.50" r="3.6" fill="#0062a5"/>
+<circle cx="192" cy="221.42" r="3.6" fill="#0062a5"/>
+<circle cx="258" cy="197.56" r="3.6" fill="#0062a5"/>
+<circle cx="324" cy="177.79" r="3.6" fill="#0062a5"/>
+<circle cx="390" cy="161.40" r="3.6" fill="#0062a5"/>
+<circle cx="456" cy="147.56" r="3.6" fill="#0062a5"/>
+<circle cx="522" cy="135.68" r="3.6" fill="#0062a5"/>
+<circle cx="588" cy="125.31" r="3.6" fill="#0062a5"/>
+<circle cx="654" cy="116.15" r="3.6" fill="#0062a5"/>
+<circle cx="720" cy="107.97" r="3.6" fill="#0062a5"/>
+<polyline points="60,261.80 126,247.50 192,221.42 258,197.56 324,177.79 390,161.40 456,147.56 522,135.68 588,125.31 654,116.15 720,107.97" fill="none" stroke="#0062a5" stroke-width="2.4"/>
+</svg>

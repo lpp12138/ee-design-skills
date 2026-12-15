@@ -56,3 +56,5 @@ uv run scripts/check.py rf assets/pair.s4p --parameter SCD21 --ports 1 2 3 4 --l
 --complex-trace 同时输出复数、包裹相位和相邻频点的区间群延时。区间中点 mid_hz 和孔径 aperture_hz 单独列出。按 [Keysight 8712ES/8714ES 手册](https://www.keysight.com/ci/en/assets/9018-40023/user-manuals/9018-40023.pdf#page=119)，近似群延时为相位变化量（度）取负后除以 360 倍频率差（Hz）。示例 SDD21 在每个 100 MHz 间隔内相位下降 90°，得到 2.5 ns。该估计不会参与幅度限值判定。
 
 相位差用相邻复数比值的主值，恰好 180° 或任一端达到显示底限时区间值为 null。更大的真实相位变化可能折叠成看似合理的主值。根据最大预估延时选择足够小的频率步进，再把步进减半复测。检查夹具延时和仪器噪底，尤其避开深陷波处的群延时解读。
+
+若需判断差转共模主要来自幅度差还是相位差，参见[偏斜与幅度不平衡](skew.md)。
