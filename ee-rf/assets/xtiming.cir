@@ -1,0 +1,44 @@
+Threshold shifts with quiet, delayed and inverted-phase aggressors
+.subckt pair src data d
+Rsource src a 35
+Rthrough b 0 75
+Rvictim c data 35
+Rreceive d 0 10k
+Ca a 0 1p
+Cb b 0 3p
+Cc c 0 1p
+Cd d 0 3p
+* Modal voltages and currents are sums and differences of physical waves.
+Ea a auxa en 0 .5
+Eauxa auxa 0 onear 0 .5
+Ec c auxc en 0 .5
+Eauxc auxc 0 onear 0 -.5
+Eb b auxb ef 0 .5
+Eauxb auxb 0 ofar 0 .5
+Ed d auxd ef 0 .5
+Eauxd auxd 0 ofar 0 -.5
+Fea 0 en Ea 1
+Fec 0 en Ec 1
+Foa 0 onear Ea 1
+Foc 0 onear Ec -1
+Feb 0 ef Eb 1
+Fed 0 ef Ed 1
+Fob 0 ofar Eb 1
+Fod 0 ofar Ed -1
+Te en 0 ef 0 z0=55 td=80p
+To onear 0 ofar 0 z0=45 td=76p
+.ends
+Vdata data 0 PULSE(0 1.2 0 800p 800p 1200p 4n)
+Vlate late 0 PULSE(0 2 290p 800p 800p 1200p 4n)
+Vearly early 0 PULSE(0 2 2270p 800p 800p 1200p 4n)
+Xbase 0 data ref pair
+Xlate late data ld pair
+Xearly early data ed pair
+.control
+set wr_singlescale
+set numdgt=15
+tran 1p 20n 16n 1p
+wrdata xtiming.dat v(ref) v(ld) v(ed)
+quit
+.endc
+.end

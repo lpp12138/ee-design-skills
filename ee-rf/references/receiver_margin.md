@@ -53,3 +53,5 @@ done
 - [整板计划](../../ee-sim-verify/assets/project.json) 的 RF-12 用仓库自带的 5 GHz 文件，原端接高电平裕量约 −4.76 mV。与上面的 50 GHz 结果比较，峰值与越界时长均随带宽变化。两种结果都是合成网络计算。
 
 [独立 ngspice 网表](../assets/receiver_margin.cir) 用受控源连接物理端口和两条模态传输线，在物理端口接入不对称 RC 负载。运行 `python3 -m unittest discover -s ee-rf -p test_edge.py`，核对第五个周期的四端电压及窗口内两种裕量。每个端口对照的波形 RMS 误差要求小于 0.05 mV。
+
+当受扰线也翻转时，按[动态串扰](xtiming.md)扫描两线相位，比较接收端过阈偏移与时间预算。

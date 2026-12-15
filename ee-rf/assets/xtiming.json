@@ -1,0 +1,14 @@
+{
+  "network": "modal.s4p",
+  "ports": [1, 2, 3, 4],
+  "ohm": [35, 75, 35, 10000],
+  "pf": [1, 3, 1, 3],
+  "fundamental_hz": 250000000,
+  "aggressor": {"volts": 2, "rise_ps": 800, "duty": 0.5},
+  "victim": {"volts": 1.2, "rise_ps": 800, "duty": 0.5},
+  "threshold_mv": 600,
+  "phase_steps": 80,
+  "max_advance_ps": 5,
+  "max_delay_ps": 5,
+  "max_delta_ps": 2
+}

@@ -14,12 +14,12 @@ import numpy as np
 from single_ended import load_network
 
 
-def loaded(s, z, r, pf, freq):
-    # Each port has a shunt admittance. Port 0 also has a Norton drive Vs/Rs.
+def loaded(s, z, r, pf, freq, port=0):
+    # Each port has a shunt admittance. The selected port also has a Norton drive Vs/Rs.
     admittance = 1/r + 2j*np.pi*freq[:, None]*np.asarray(pf)*1e-12
     gamma = (1-z*admittance)/(1+z*admittance)
     drive = np.zeros((len(s), 4, 1), complex)
-    drive[:, 0, 0] = math.sqrt(z[0])/r[0]/(1+z[0]*admittance[:, 0])
+    drive[:, port, 0] = math.sqrt(z[port])/r[port]/(1+z[port]*admittance[:, port])
     a = np.linalg.solve(np.eye(4)-gamma[:, :, None]*s, drive)
     return (a+s@a)[:, :, 0]*np.sqrt(z)
 
@@ -69,6 +69,27 @@ def duration(values, limit, step):
     return interval_time(np.arange(len(values)+1)*step, np.r_[values, values[0]], limit)
 
 
+def harmonic_grid(net, fundamental):
+    ratio = net.f[-1]/fundamental
+    count = round(ratio) if math.isclose(ratio, round(ratio), rel_tol=1e-10) else math.floor(ratio)
+    if not 2 <= count < len(net.f):
+        raise ValueError("Sweep must cover at least two harmonics and contain every harmonic")
+    k = np.arange(count+1)
+    freq = k*fundamental
+    idx = np.searchsorted(net.f, freq).clip(max=len(net.f)-1)
+    idx -= (abs(net.f[idx-1]-freq) < abs(net.f[idx]-freq)).astype(int)
+    if not np.allclose(net.f[idx], freq, rtol=1e-10, atol=0):
+        raise ValueError("Missing harmonic samples, sweep at multiples of the pulse frequency")
+    return k, freq, idx
+
+
+def trapezoid(k, volts, duty, rise_ps, period):
+    # Convolve a rectangle with a unit-area ramp kernel. t=0 starts the rising edge.
+    ramp = rise_ps/period
+    return (volts*1000*duty*np.sinc(k*duty)*np.sinc(k*ramp)
+            *np.exp(-1j*np.pi*k*(duty+ramp)))
+
+
 def analyze(args):
     net = load_network(args.file)
     if net.nports != 4 or sorted(args.ports) != [1,2,3,4]:
@@ -90,23 +111,12 @@ def analyze(args):
     width = args.duty*period
     if not 0 < args.duty < 1 or args.rise_ps > min(width, period-width):
         raise ValueError("Rise and fall must fit inside the high and low intervals")
-    ratio = net.f[-1]/fundamental
-    count = round(ratio) if math.isclose(ratio, round(ratio), rel_tol=1e-10) else math.floor(ratio)
-    if not 2 <= count < len(net.f):
-        raise ValueError("Sweep must cover at least two harmonics and contain every harmonic")
-    k = np.arange(count+1)
-    freq = k*fundamental
-    idx = np.searchsorted(net.f, freq).clip(max=len(net.f)-1)
-    idx -= (abs(net.f[idx-1]-freq) < abs(net.f[idx]-freq)).astype(int)
-    if not np.allclose(net.f[idx], freq, rtol=1e-10, atol=0):
-        raise ValueError("Missing harmonic samples, sweep at multiples of the pulse frequency")
+    k, freq, idx = harmonic_grid(net, fundamental)
+    count = len(k)-1
     order = np.array(args.ports)-1
     z = net.z0[0,order].real
     response = loaded(net.s[idx][:,order][:,:,order], z, r, args.pf, freq)
-    # Convolve a rectangle with a unit-area ramp kernel. t=0 starts the rising edge.
-    ramp = args.rise_ps/period
-    source = (args.volts*1000*args.duty*np.sinc(k*args.duty)*np.sinc(k*ramp)
-              *np.exp(-1j*np.pi*k*(args.duty+ramp)))
+    source = trapezoid(k, args.volts, args.duty, args.rise_ps, period)
     modes = source[:,None]*np.column_stack((np.ones(len(k)), response))
     n = 1 << (max(2048, 32*count)-1).bit_length()
     full = np.fft.irfft(modes, n=n, axis=0, norm="forward")

@@ -1,6 +1,6 @@
 ---
 name: ee-rf
-description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 VNA、单端四端口串扰 NEXT/FEXT、时域串扰尖峰、探头负载与接收器噪声裕量、Touchstone 多端口无源性、互易性、S11、TDR 时域反射与阻抗异常定位、接收机双音互调、压缩余量、级联噪声系数与灵敏度、放大器小信号稳定性、换能功率增益、S2P 双端口级联插损、回波损耗、夹具去嵌入与 2xThru、Smith 圆图与匹配网络，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题、openEMS 偶极子全波仿真。
+description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 VNA、单端四端口串扰 NEXT/FEXT、时域串扰尖峰、动态串扰过阈偏移、探头负载与接收器噪声裕量、Touchstone 多端口无源性、互易性、S11、TDR 时域反射与阻抗异常定位、接收机双音互调、压缩余量、级联噪声系数与灵敏度、放大器小信号稳定性、换能功率增益、S2P 双端口级联插损、回波损耗、夹具去嵌入与 2xThru、Smith 圆图与匹配网络，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题、openEMS 偶极子全波仿真。
 ---
 
 # 射频布局、匹配与验证
@@ -11,7 +11,7 @@ description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈
 
 按 [双向串扰测量](references/coupling.md) 运行 scripts/coupling.py，核对端口和驱动方向，分开报告耦合峰值、最差裕量与频点覆盖。用 scripts/modal_line.py 生成偶模和奇模参数已知的对照网络。
 
-按 [受扰线时域电压](references/edge.md) 运行 scripts/edge.py，核对周期、开路激励、端接和带宽收敛，报告正负峰、越限时长与采样值。按 [接收器裕量](references/receiver_margin.md) 核对实际端接电容、探头影响及采样窗口内的高低电平。
+按 [受扰线时域电压](references/edge.md) 运行 scripts/edge.py，核对周期、开路激励、端接和带宽收敛，报告正负峰、越限时长与采样值。按 [接收器裕量](references/receiver_margin.md) 核对实际端接电容、探头影响及采样窗口内的高低电平。两线都翻转时按 [动态串扰](references/xtiming.md) 运行 scripts/xtiming.py，对比静止干扰源基线，扫描相对相位，核对过阈提前、推迟和多次穿越。
 
 对无源连接器、线缆、滤波器和去嵌后的互连，按 [多端口无源性检查](references/passivity.md) 运行 scripts/passivity.py，比较逐端口功率、最坏相干激励与容差。按器件特性决定是否约束互易和无损。
 

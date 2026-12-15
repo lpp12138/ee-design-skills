@@ -41,3 +41,5 @@ uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk.kicad_p
 取得仿真或实测 S4P 后，按[双向串扰测量指南](../../ee-rf/references/coupling.md)检查频变限值，记录端口方向和最差裕量。
 
 从版图提取或测得四端口 S 参数后，可按[接收器噪声裕量](../../ee-rf/references/receiver_margin.md)分别复算两种受扰状态与探头负载。几何筛查结果本身不提供耦合系数。
+
+若两线同时翻转，按[动态串扰时序](../../ee-rf/references/xtiming.md)核对接收端边沿提前和推迟，结合实际采样时钟的相对变化判断影响。
