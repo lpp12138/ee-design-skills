@@ -44,3 +44,32 @@ jobs:
             kicad-cli pcb export stats --format json -o "$RUNNER_TEMP/stats.json" "$board"
             python3 -m json.tool "$RUNNER_TEMP/stats.json"
           fi
+
+  openems:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Compute two meshes with the Debian openEMS and Octave packages
+        run: |
+          mkdir -p "$RUNNER_TEMP/fdtd"
+          docker run --rm -v "$PWD:/repo:ro" -v "$RUNNER_TEMP/fdtd:/out" debian:bookworm-slim sh -ec '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 openems octave-openems
+            for cell in 4 3; do
+              python3 /repo/ee-rf/scripts/dipole.py /out/mesh-$cell.s1p --cell-mm "$cell" > /out/mesh-$cell.json
+              cat /out/mesh-$cell.json
+            done'
+      - name: Compare the two sampled minima
+        run: |
+          cd "$RUNNER_TEMP/fdtd"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          a, b = [json.loads(Path(f"mesh-{step}.json").read_text()) for step in (4, 3)]
+          for row in (a, b):
+              assert not row["at_edge"] and row["minimum_db"] < -5, row
+              assert row["maximum_db"] < 0.1, row
+          delta = abs(a["minimum_hz"]/b["minimum_hz"]-1)
+          print("Relative frequency shift", delta)
+          assert delta < 0.1
+          PY
