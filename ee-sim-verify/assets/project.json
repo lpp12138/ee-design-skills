@@ -199,6 +199,20 @@
       ]
     },
     {
+      "id": "RF-05",
+      "name": "实际端接下的换能功率增益",
+      "tool": "transducer",
+      "args": ["../../ee-rf/assets/amplifier.s2p", "--source", "../../ee-rf/assets/source.s1p",
+               "--load", "../../ee-rf/assets/antenna.s1p", "--lo", "9e8", "--available-dbm", "-30", "--min-gain-db", "6"],
+      "evidence": "合成源、放大器和天线，50 Ω 参考，900 MHz 至 2.4 GHz 三个频点，源可用功率 −30 dBm",
+      "source": "示例要求换能功率增益至少 6 dB，稳定性另见 RF-04",
+      "metrics": [
+        {"path": "minimum_gain_db", "label": "最低换能增益", "unit": "dB", "min": 6},
+        {"path": "at_hz", "label": "对应频率", "unit": "Hz"},
+        {"path": "minimum_delivered_dbm", "label": "最低负载功率", "unit": "dBm"}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",
