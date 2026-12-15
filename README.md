@@ -8,7 +8,7 @@
 | [ee-power-emi](ee-power-emi/SKILL.md) | Buck 热回路在哪里？加输入滤波器后为何振荡？ | [设计依据](ee-power-emi/references/design.md) · [阻尼实验与预扫](ee-power-emi/references/lab.md) |
 | [ee-rf](ee-rf/SKILL.md) | 模组净空如何留？装壳后 S11 改善但距离下降怎么办？ | [参考设计](ee-rf/references/vendors.md) · [VNA 与 OTA](ee-rf/references/lab.md) |
 | [ee-analog-precision](ee-analog-precision/SKILL.md) | ADC 切换通道后首个采样偏高，如何区分建立误差和干扰？ | [误差预算与对照实验](ee-analog-precision/references/bench.md) |
-| [ee-sim-verify](ee-sim-verify/SKILL.md) | 如何用网表、Touchstone、扫描数据做量化复查？ | [命令、文件格式与工具选择](ee-sim-verify/references/tools.md) |
+| [ee-sim-verify](ee-sim-verify/SKILL.md) | 如何用网表、双端口 Touchstone、扫描数据做量化复查？ | [命令、文件格式与工具选择](ee-sim-verify/references/tools.md) |
 
 ## 安装
 
@@ -39,6 +39,22 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 回归测试覆盖传输线、PDN、RC 建立、输入滤波阻尼、S11、频段越界与 EMI 超限。最后一条命令的示例网络在约 11.09 MHz 出现约 0.487 Ω 峰值。没有产品阈值时返回 unrated。make clean 仅清理仓库的 Python 测试缓存。仿真临时文件在每次正常运行结束时自动清理。
 
 示例采用理想模型和合成数据。KiCad、Cadence 和 openEMS 部分提供接入步骤，需另备工具及工程数据。实际设计还需板厂叠层、器件模型和测量证据。
+
+## 快速检查设计裕量
+
+以下三个例子分别检查端到端偏差、ADC 建立预算和正向传输。均从仓库根目录运行，输出 JSON。示例特意保留负裕量，退出码为 1。逐条执行即可看到具体原因。
+
+```sh
+python3 ee-pcb-layout/scripts/delay.py ee-pcb-layout/assets/delay.csv --limit-ps 10 --reserve-ps 4
+python3 ee-analog-precision/scripts/adc.py --bits 12 --span-v 1 --r-ohm 1000 --c-pf 100 --acq-ns 1000 --bound-uv 80
+uv run ee-sim-verify/scripts/check.py rf ee-sim-verify/assets/forward.s2p --parameter S21 --lower -3
+```
+
+| 示例 | 最差结果 | 进一步验证 |
+| --- | --- | --- |
+| 跨层布线 | 封装与板级合计偏差 7 ps，剩余 −1 ps | 对照 PCB 单独约束，确认封装是否已计入 |
+| SAR ADC | 确定性误差约 125.4 µV，剩余 −3.33 µV | 复核实际采集窗和开关电容模型 |
+| 双端口 | 200 MHz 时 S21 约 −6.02 dB，剩余 −3.02 dB | 核对校准平面和端口方向，在低谷附近加密扫频 |
 
 ## 许可
 

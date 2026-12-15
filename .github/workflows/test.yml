@@ -1,0 +1,21 @@
+name: Engineering examples
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  examples:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v10
+      - name: Install ngspice
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get update
+            sudo apt-get install -y ngspice
+          else
+            brew install ngspice
+          fi
+      - run: make test
