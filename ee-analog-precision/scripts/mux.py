@@ -1,0 +1,139 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["numpy", "scipy"]
+# ///
+"""Solve periodic multiplexed SAR charge sharing and per-channel RC recovery."""
+import argparse
+from collections import Counter
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+from scipy.linalg import expm
+
+
+def number(x, positive=False):
+    if type(x) not in (int, float) or not math.isfinite(x) or x < 0 or (positive and not x):
+        raise ValueError(f"Expected a finite {'positive' if positive else 'nonnegative'} number: {x}")
+    return x
+
+
+def step_matrix(channels, slot, ron, sample, conversion):
+    # State: one pin voltage per channel, hold voltage, constant 1.
+    # Units: ns, pF, kohm. All pins except the selected one recover independently.
+    n = len(channels)
+    chosen = slot["channel"]
+    if chosen not in channels or type(slot.get("discard", False)) is not bool:
+        raise ValueError("Expected a known channel and boolean discard")
+    acq = number(slot["acquire_ns"], True)
+    matrix = np.eye(n+2)
+    for i, (name, (target, r, c)) in enumerate(channels.items()):
+        if name == chosen:
+            if c:
+                dynamics = np.array([[-(1/r+1/ron)/c, 1/(ron*c)],
+                                     [1/(ron*sample), -1/(ron*sample)]])
+                transfer = expm(acq*dynamics)
+            else:
+                alpha = math.exp(-acq/((r+ron)*sample))
+                transfer = np.array([[0, alpha*r/(r+ron)], [0, alpha]])
+            for row, (a, b) in zip((i, n), transfer):
+                matrix[row, i], matrix[row, n] = a, b
+                matrix[row, -1] = (1-a-b)*target
+        else:
+            alpha = math.exp(-acq/(r*c)) if c else 0
+            matrix[i, i], matrix[i, -1] = alpha, (1-alpha)*target
+    recovery = np.eye(n+2)
+    for i, (target, r, c) in enumerate(channels.values()):
+        alpha = math.exp(-conversion/(r*c)) if c else 0
+        recovery[i, i], recovery[i, -1] = alpha, (1-alpha)*target
+    return matrix, recovery
+
+
+def scan(slots, channels, ron, sample, conversion, hold, lsb, limit):
+    if not isinstance(slots, list) or not slots:
+        raise ValueError("Expected nonempty scan")
+    transforms = [step_matrix(channels, s, ron, sample, conversion) for s in slots]
+    period = sum(s["acquire_ns"]+conversion for s in slots)
+    counts = Counter(s["channel"] for s in slots if not s.get("discard"))
+    if not counts:
+        raise ValueError("At least one conversion must be retained")
+    cycle = np.eye(len(channels)+2)
+    for track, recover in transforms:
+        cycle = recover @ track @ cycle
+    initial = np.array([*[v for v, r, c in channels.values()], hold, 1.])
+    fixed = np.linalg.solve(np.eye(len(initial)-1)-cycle[:-1, :-1], cycle[:-1, -1])
+    steady = np.r_[fixed, 1.]
+    residual = float(np.max(np.abs(cycle @ steady-steady)))
+    if not np.isfinite(steady).all() or residual > 1e-6*lsb:
+        raise ValueError("Periodic boundary did not close within 1e-6 LSB")
+    rows = []
+    elapsed = 0.
+    for i, (slot, (track, recover)) in enumerate(zip(slots, transforms)):
+        name = slot["channel"]
+        elapsed += slot["acquire_ns"]
+        prev = float(steady[-2])
+        steady, initial = track @ steady, track @ initial
+        target = channels[name][0]
+        error = float(steady[-2])-target
+        startup = float(initial[-2])-target
+        rows.append(dict(slot=i+1, channel=name, sample_ns=elapsed, discard=slot.get("discard", False),
+                         prior_hold_v=prev, sample_v=float(steady[-2]), target_v=target,
+                         error_uv=error*1e6, error_lsb=error/lsb, first_scan_error_lsb=startup/lsb))
+        elapsed += conversion
+        steady, initial = recover @ steady, recover @ initial
+    kept = [row for row in rows if not row["discard"]]
+    worst = max(kept, key=lambda r: abs(r["error_lsb"]))
+    magnitude = abs(worst["error_lsb"])
+    first = max(abs(r["first_scan_error_lsb"]) for r in kept)
+    return dict(period_ns=period, retained_sps={k: v*1e9/period for k, v in counts.items()},
+                periodic_residual_v=residual, worst_slot=worst["slot"], worst_channel=worst["channel"],
+                max_abs_lsb=magnitude, first_scan_max_abs_lsb=first, margin_lsb=limit-magnitude,
+                passed=magnitude <= limit, slots=rows)
+
+
+def analyze(cfg, include_startup=False):
+    bits = cfg["bits"]
+    if type(bits) is not int or bits < 1:
+        raise ValueError("Expected positive integer ADC resolution")
+    span = number(cfg["span_v"], True)
+    lsb = math.ldexp(span, -bits)
+    limit = number(cfg["budget_lsb"])
+    ron = number(cfg["switch_ohm"], True)/1000
+    sample = number(cfg["sample_pf"], True)
+    conversion = number(cfg["conversion_ns"])
+    hold = number(cfg["initial_hold_v"])
+    channels = {k: (number(v["voltage_v"]), number(v["source_ohm"], True)/1000, number(v["shunt_pf"]))
+                for k, v in cfg["channels"].items()}
+    if hold > span or any(v > span for v, r, c in channels.values()):
+        raise ValueError("Expected unipolar voltages within ADC span")
+    scans = {k: scan(slots, channels, ron, sample, conversion, hold, lsb, limit)
+             for k, slots in cfg["scans"].items()}
+    if not scans:
+        raise ValueError("Expected at least one scan")
+    for row in scans.values():
+        row["first_scan_passed"] = row["first_scan_max_abs_lsb"] <= limit
+        row["periodic_passed"] = row["passed"]
+        if include_startup:
+            row["passed"] = row["passed"] and row["first_scan_passed"]
+            row["margin_lsb"] = limit-max(row["max_abs_lsb"], row["first_scan_max_abs_lsb"])
+    failed = [name for name, row in scans.items() if not row["passed"]]
+    return dict(include_startup=include_startup, lsb_uv=lsb*1e6, budget_lsb=limit, scans=scans, failed=failed,
+                sampled_status="over" if failed else "within")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("config", type=Path)
+    p.add_argument("--include-startup", action="store_true", help="Also require the first scan to pass")
+    args = p.parse_args()
+    try:
+        report = analyze(json.loads(args.config.read_text(encoding="utf-8-sig")), args.include_startup)
+        print(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False))
+        return int(bool(report["failed"]))
+    except (ValueError, KeyError, TypeError, AttributeError, ArithmeticError, OSError, np.linalg.LinAlgError) as exc:
+        p.error(str(exc))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

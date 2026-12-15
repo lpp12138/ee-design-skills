@@ -1,0 +1,30 @@
+Dual-channel SAR, two consecutive conversions on each input
+Va srca 0 0.2
+Vb srcb 0 3
+Ra srca a 1k
+Rb srcb b 1.5k
+Ca a 0 220p
+Cb b 0 150p
+Ch hold 0 20p
+.ic v(hold)=0.2 v(a)=0.2 v(b)=3
+.model muxsw sw(ron=100 roff=1e15 vt=0.5 vh=0)
+V1 gate1 0 pulse(0 1 0 10p 10p 999.99n 8u)
+V2 gate2 0 pulse(0 1 2u 10p 10p 999.99n 8u)
+V3 gate3 0 pulse(0 1 4u 10p 10p 999.99n 8u)
+V4 gate4 0 pulse(0 1 6u 10p 10p 999.99n 8u)
+S1 a hold gate1 0 muxsw
+S2 a hold gate2 0 muxsw
+S3 b hold gate3 0 muxsw
+S4 b hold gate4 0 muxsw
+.options reltol=1e-7 abstol=1e-14 vntol=1e-10
+.control
+set numdgt=14
+tran 1n 32u 0 1n uic
+meas tran a1 find v(hold) at=25.5u
+meas tran a2 find v(hold) at=27.5u
+meas tran b1 find v(hold) at=29.5u
+meas tran b2 find v(hold) at=31.5u
+print a1 a2 b1 b2
+quit
+.endc
+.end

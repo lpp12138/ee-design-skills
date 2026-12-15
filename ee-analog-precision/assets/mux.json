@@ -1,0 +1,29 @@
+{
+  "bits": 14,
+  "span_v": 4.096,
+  "budget_lsb": 0.5,
+  "sample_pf": 20,
+  "switch_ohm": 100,
+  "initial_hold_v": 0.2,
+  "conversion_ns": 1000,
+  "channels": {
+    "A": {"voltage_v": 0.2, "source_ohm": 1000, "shunt_pf": 220},
+    "B": {"voltage_v": 3, "source_ohm": 1500, "shunt_pf": 150}
+  },
+  "scans": {
+    "alternate": [
+      {"channel": "A", "acquire_ns": 1000},
+      {"channel": "B", "acquire_ns": 1000}
+    ],
+    "discard_first": [
+      {"channel": "A", "acquire_ns": 1000, "discard": true},
+      {"channel": "A", "acquire_ns": 1000},
+      {"channel": "B", "acquire_ns": 1000, "discard": true},
+      {"channel": "B", "acquire_ns": 1000}
+    ],
+    "longer": [
+      {"channel": "A", "acquire_ns": 2200},
+      {"channel": "B", "acquire_ns": 2200}
+    ]
+  }
+}

@@ -1,6 +1,6 @@
 ---
 name: ee-analog-precision
-description: 设计或诊断精密模拟前端、SAR ADC 驱动、运放容性负载、分流电阻电流检测、宽带噪声折叠与混叠、采样噪声、漂移、ADC 码密度、DNL、INL、缺码、相干单音 FFT、SNR、SINAD、THD、SFDR 和 ENOB。适用于分析读数随 PWM、通道切换或源阻抗变化的问题。
+description: 设计或诊断精密模拟前端、SAR ADC 驱动、多通道切换与残余电荷、运放容性负载、分流电阻电流检测、宽带噪声折叠与混叠、采样噪声、漂移、ADC 码密度、DNL、INL、缺码、相干单音 FFT、SNR、SINAD、THD、SFDR 和 ENOB。适用于分析读数随 PWM、通道切换或源阻抗变化的问题。
 ---
 
 先画传感器、激励、回路、放大器、滤波、ADC、基准到数字码的链路。标出实际共模、差模极值、供电、温度、采样时间、MUX 顺序和输出带宽。缺失值保留符号，给出能缩小范围的测量。
@@ -13,6 +13,8 @@ description: 设计或诊断精密模拟前端、SAR ADC 驱动、运放容性�
 分析同相驱动器时按 [带内噪声预算](references/noise.md) 运行 scripts/noise.py。核对两路电流噪声、反馈网络和源阻抗，分别报告 ADC 引脚噪声、主要方差来源及积分加密变化。
 
 比较采样率或抗混叠滤波时按 [采样后带内噪声](references/aliasing.md) 运行 scripts/aliasing.py，区分模拟谱上限、实际采样率和数字目标带，分别报告直接项与折叠项。
+
+共用采样电容的多路 SAR 按 [通道切换与电荷恢复](references/mux.md) 运行 scripts/mux.py，核对首轮与周期稳态，比较丢首样和延长采集的误差、有效更新率。
 
 对于单极点 SAR 采样链路，按 [预算脚本用例](references/bench.md#用脚本分配确定性误差预算) 运行 `python3 scripts/adc.py`，报告最短采集时间、确定性裕量和独立 RMS 噪声。
 
