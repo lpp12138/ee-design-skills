@@ -57,7 +57,8 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | blockers | 双音配置和接收机链路，计算带内三阶互调、压缩余量和所需回退量 |
 | receiver | 接收机链路 JSON，可附通道响应 CSV，比较不同级联顺序的噪声与灵敏度 |
 | transducer | S2P 和可选的源、负载 S1P，核对换能功率增益和负载吸收功率 |
-| edge | [四端口时域串扰](../../ee-rf/references/edge.md)，按周期梯形脉冲与电阻端接计算受扰线峰值、越限时长和带宽对照误差 |
+| edge | [四端口时域串扰](../../ee-rf/references/edge.md)，按周期梯形脉冲与并联 RC 端接计算受扰线峰值、静态电平裕量和越限时长 |
+| xtiming | [动态串扰](../../ee-rf/references/xtiming.md)，扫描两线相位差，对比上升沿与下降沿的过阈偏移和时间预算 |
 | coupling | [双向串扰](../../ee-rf/references/coupling.md)，S4P、频变限值 CSV、端口顺序和可选最大扫频间隔，汇总 NEXT/FEXT 裕量及超限频点 |
 | passivity | [多端口 Touchstone](../../ee-rf/references/passivity.md)，检查相干最大功率比，可选互易和无损误差上限 |
 | stability | 放大器 S2P，检查带内外无条件稳定判据、双向 μ 裕量和最差端接 |
@@ -163,7 +164,7 @@ python3 ee-sim-verify/scripts/retest.py reports/grid-a.json --align-with reports
 - required_hz 和 max_gap_hz 可只用其一。最大间隔只检查相邻点，至少需要两个原始点。要保证两端覆盖，显式列出带边。tolerance_hz 为匹配必测点时允许的绝对频差，默认 0。每个原始点最多匹配一个不同的目标频率。
 - JSON 的 coverage.hz 记录实际分析频率。级联、去嵌入和换能增益的 interpolated_hz 分别记录各级或各输入插值的频率。只要任一输入在该处做了插值，该点就不能满足直接采样要求，也不能用来缩短原始点间隔。direct_count 只反映提供给工具的数据，无法识别仪器内部处理或上游已完成的插值。
 - missing_hz 列出未命中的目标，excess_gaps 列出过大的相邻间隔。已知超限保留，另注覆盖不全。仅有覆盖缺口时判定证据不足。报告对比会检查完整频率序列、插值位置与 sweep 条件，任何变化都会停止对该项计算改善量，即使两版极值相近。
-- 支持 check 的 rf 和 emi 模式、skew、edge、match、cascade、deembed、passivity、stability、transducer、coupling、prescan、modes、insertion、interaction、norton 和 choke。modes 和 prescan 使用可评估频点，norton 使用通过独立验证的点，choke 使用参与预测的点。通用 SPICE 结果的横轴可能是时间，不能直接套用此规则。
+- 支持 check 的 rf 和 emi 模式、skew、edge、xtiming、match、cascade、deembed、passivity、stability、transducer、coupling、prescan、modes、insertion、interaction、norton 和 choke。modes 和 prescan 使用可评估频点，norton 使用通过独立验证的点，choke 使用参与预测的点。通用 SPICE 结果的横轴可能是时间，不能直接套用此规则。
 
 ### 复现一次漏测
 

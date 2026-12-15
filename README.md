@@ -112,6 +112,8 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [差分对偏斜诊断](ee-sim-verify/references/skew.md) 将共模转换分解为幅度和相位两项。合成通道中正腿快 24 ps，虚拟补齐后最差 SCD21 从 −10.00 dB 降到 −26.02 dB。报告保留原始超限。
 
+[动态串扰](ee-rf/references/xtiming.md) 在两线同时翻转时扫描相对相位，估算接收端过阈时刻的提前和推迟，保留多次过阈与漏边沿的工况。
+
 [时域串扰](ee-rf/references/edge.md) 用四端口 S 参数和四个并联 RC 端接生成周期波形，给出接收端正负峰、采样电压和越限时长。按[接收器噪声裕量](ee-rf/references/receiver_margin.md) 对照 ngspice 瞬态仿真，检查采样窗口、探头电容和带宽对结果的影响。
 
 [双向串扰分析](ee-rf/references/coupling.md) 支持四端口 Touchstone 与频变限值。合成样例的 NEXT 峰值在 3.25 GHz，最差裕量却在 3 GHz。可用偶模、奇模参数生成 S4P，并用 ngspice 复算。
@@ -148,7 +150,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、49 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、50 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 [扫频覆盖示例](ee-sim-verify/references/project.md#检查扫频覆盖) 展示了相同频段、点数和最大间隔如何漏掉 100 MHz 陷波。可用 sweep 指定必测点，查看各级插值位置和复测区间。用 [retest.py 生成复测清单](ee-sim-verify/references/project.md#从报告生成复测清单)，可为两版的各级输入分别补齐直接采样点。
 

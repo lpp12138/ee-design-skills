@@ -495,6 +495,21 @@
       ]
     },
     {
+      "id": "RF-13",
+      "name": "两线翻转时的接收端过阈偏移",
+      "tool": "xtiming",
+      "args": ["../../ee-rf/assets/xtiming.json"],
+      "evidence": "合成四端口互连，受扰线摆幅 1.2 V，判定阈值 600 mV，80 个相对相位",
+      "source": "演示要求上升沿和下降沿分别最多提前或推迟 5 ps，半带宽对照偏移差不超过 2 ps",
+      "metrics": [
+        {"path": "earliest.shift_ps", "label": "最早偏移", "unit": "ps", "min": -5},
+        {"path": "latest.shift_ps", "label": "最晚偏移", "unit": "ps", "max": 5},
+        {"path": "worst.phase_ps", "label": "最差相对延时", "unit": "ps"},
+        {"path": "worst.edge", "label": "最差边沿"},
+        {"path": "max_delta_ps", "label": "半带宽对照偏移差", "unit": "ps"}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",
