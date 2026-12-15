@@ -160,6 +160,8 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 
 ```sh
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board --jobs 4 --progress
+# 仅复跑馈线匹配与共模扼流圈检查，自动补齐上游
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --only RF-16 --only EMI-07 --out reports/selected
 ```
 
 [采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、58 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。

@@ -22,6 +22,21 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json \
 
 在检查期间按 Ctrl-C 会停止调度并终止正在运行的检查，退出码为 130。此时保留原报告并清理临时目录。已经写出的自定义导出文件不会回滚。最终写报告时，Markdown 和 JSON 各自独立替换。
 
+## 只复跑需要的检查
+
+调整馈线或共模扼流圈后，可以从当前计划里点选检查。下面第一条命令同时复跑 RF-16 和 EMI-07，自动加入 RF-15 的负载还原与 EMI-06 的噪声源提取。第二条命令复跑上次局部报告中仍有问题的检查。示例含超限数据，命令可返回 1。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --only RF-16 --only EMI-07 -j 2 --out reports/selected
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --rerun-from reports/selected.json --out reports/recheck
+```
+
+- `--only` 可重复。与 `--rerun-from` 合用时取并集，按计划顺序出报告。每项只跑一次。
+- 旧报告只提供编号和判定。超限、证据不足、未评级、执行异常的项目会使用当前计划里的数据路径、模型和判据重新计算。上游按当前 `input_from` 重新运行。旧报告未覆盖的项目不会自动加入。
+- 编号已移除时会列出无法匹配的编号。没有待复跑项且没点选其他检查时停止，返回 2，不写空报告。需要整板结论时去掉两个筛选参数。输出前缀与旧报告分开。
+- JSON 的 `scope` 列出计划总数 `total`、选中的 `requested`、自动补齐的 `dependencies` 和未运行的 `omitted`。退出码和统计仅针对执行的项目，包含自动补齐项。未筛选的报告沿用原格式。
+- `compare.py` 会把任一侧明确跳过的编号列为“本次未对比”。两边都只跑同一子集时仍提示复核，若无执行异常或超限则返回 3。完整报告间的真实增删仍会单独标记。
+
 ## 写一条检查
 
 每条检查用唯一字符串 id。name 为报告标题，evidence 写数据来源、板版次、测量面、工况和仪器或模型版本，source 写规格编号、版本、条款和判据。args 是命令行参数的字符串数组。不要把管道、重定向或程序名写进 args。工具和对应脚本同名。
