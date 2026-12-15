@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="292" viewBox="0 0 760 292" font-family="Helvetica,Arial,sans-serif" font-size="15" fill="#18354d">
+<title>Continuous parallel length across segmented traces on F.Cu</title>
+<rect width="760" height="292" rx="12" fill="#f4f7fa"/>
+<rect x="168.8" y="90" width="422.4" height="61" fill="#ffe5be"/>
+<text x="34" y="34" font-weight="bold">F.Cu</text>
+<text x="380" y="41" text-anchor="middle" font-size="18" font-weight="bold" fill="#99430a">13.2 mm parallel  /  8 mm limit</text>
+<path d="M168.8 62H591.2 M168.8 53V90 M591.2 53V90" stroke="#99430a"/>
+<path d="M60 110H700" stroke="#125baa" stroke-width="6.4"/>
+<path d="M60 238L168.8 129.2H591.2L700 238" stroke="#00766a" stroke-width="6.4" fill="none"/>
+<g fill="white" stroke-width="3">
+<g stroke="#125baa"><circle cx="284" cy="110" r="5"/><circle cx="508" cy="110" r="5"/></g>
+<circle cx="380" cy="129.2" r="5" stroke="#00766a"/>
+</g>
+<text x="60" y="93" fill="#125baa" font-weight="bold">CLK</text>
+<text x="40" y="265" fill="#00766a" font-weight="bold">SENSE</text>
+<g text-anchor="middle">
+<text x="169" y="177">X 13.4</text><text x="591" y="177">X 26.6</text>
+<text x="380" y="203" font-weight="bold">0.4 mm edge gap</text>
+<text x="380" y="226">0.6 mm pitch − 0.2 mm trace width</text>
+<circle cx="307" cy="260" r="5" stroke="#18354d" stroke-width="2" fill="white"/>
+<text x="393" y="265">Segment boundary</text>
+</g>
+</svg>

@@ -1,0 +1,82 @@
+import json
+import math
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent
+EXAMPLE = (ROOT/"assets/crosstalk.kicad_pcb").read_text()
+
+
+def segment(net, start, end, width=.2, layer="F.Cu"):
+    return f'(segment (start {start}) (end {end}) (width {width}) (layer "{layer}") (net "{net}"))'
+
+
+def board(*tracks):
+    return "(kicad_pcb "+" ".join(tracks)+")"
+
+
+class CrosstalkTests(unittest.TestCase):
+    def solve(self, text, code=0, gap=.5, limit=8, nets=("CLK",)):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)/"test.kicad_pcb"
+            source.write_text(text)
+            cmd = ["uv", "run", ROOT/"scripts/crosstalk.py", source, "--victim", "SENSE",
+                   "--gap-below-mm", str(gap), "--max-parallel-mm", str(limit)]
+            for name in nets:
+                cmd.extend(["--aggressor", name])
+            proc = subprocess.run(cmd, cwd=tmp, text=True, capture_output=True)
+            self.assertEqual(source.read_text(), text)
+            self.assertEqual(proc.returncode, code, proc.stderr or proc.stdout)
+            self.assertNotIn("Traceback", proc.stderr)
+            if code != 2:
+                return json.loads(proc.stdout)
+
+    def test_segmented_and_opposite(self):
+        result = self.solve(EXAMPLE, 1)
+        self.assertEqual(result["violations"], 1)
+        run, = result["runs"]
+        self.assertAlmostEqual(run["length_mm"], 13.2)
+        self.assertAlmostEqual(run["min_gap_mm"], .4)
+        self.assertEqual(run["victim_mm"], [[13.4, 10.6], [26.6, 10.6]])
+        self.assertEqual(self.solve(EXAMPLE, gap=.4)["runs"], [])
+        self.assertEqual(self.solve(EXAMPLE, limit=13.2)["violations"], 0)
+
+    def test_diagonal_and_vertical(self):
+        data = board(segment("SENSE", "-2 -2", "8 8"), segment("CLK", "6 6.6", "0 .6"),
+                     segment("SENSE", "20 0", "20 12"), segment("B", "20.55 11", "20.55 1"))
+        vertical, diag = self.solve(data, 1, nets=("B","CLK"))["runs"]
+        self.assertAlmostEqual(vertical["length_mm"], 10)
+        self.assertAlmostEqual(diag["length_mm"], 6*math.sqrt(2))
+        self.assertAlmostEqual(diag["min_gap_mm"], .6/math.sqrt(2)-.2)
+        self.assertEqual(diag["victim_mm"][0], [.3,.3])
+
+    def test_breaks_and_duplicate_copper(self):
+        source = segment("CLK", "0 0", "5 0")
+        base = [source, source, segment("SENSE", "0 .65", "14 .65"),
+                segment("CLK", "7 0", "14 0")]
+        runs = self.solve(board(*base))["runs"]
+        self.assertEqual([r["length_mm"] for r in runs], [7,5])
+        narrow = segment("CLK", "5 0", "7 0", .1)
+        self.assertEqual(self.solve(board(*base,narrow))["runs"], runs)
+        wide = segment("CLK", "5 0", "7 0", .3)
+        merged, = self.solve(board(*base,wide), 1)["runs"]
+        self.assertAlmostEqual(merged["min_gap_mm"], .4)
+        self.assertEqual(merged["length_mm"], 14)
+
+    def test_layer_net_and_offset_boundaries(self):
+        data = board(segment("SENSE", "0 0", "20 0"), segment("CLK", "0 .55", "5 .55"),
+                     segment("CLK", "5 .6", "10 .6"), segment("B", "10 .6", "15 .6"),
+                     segment("B", "0 .6", "20 .6", layer="B.Cu"), segment("B", "2 -3", "2 3"),
+                     segment("CLK", "20 .6", "30 .6"))
+        self.assertEqual([r["length_mm"] for r in self.solve(data, nets=("B","CLK"))["runs"]], [5]*3)
+
+    def test_partial_and_invalid(self):
+        arc = '(arc (start 1 1) (mid 2 2) (end 3 1) (net "CLK") (layer "F.Cu"))'
+        data = board(arc, segment("SENSE", "0 0", "10 0"), segment("CLK", "0 .5", "10 .5"))
+        self.assertTrue(self.solve(data, 1)["incomplete"])
+        self.assertEqual(len(self.solve(data, 3, limit=11)["skipped_arcs"]), 1)
+        self.assertEqual(self.solve(EXAMPLE, 3, nets=("absent",))["missing_straight_nets"], ["absent"])
+        self.solve(EXAMPLE, 2, nets=("SENSE",))
+        self.solve(EXAMPLE, 2, limit=-1)
