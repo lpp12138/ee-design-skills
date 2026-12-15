@@ -320,6 +320,19 @@
       ]
     },
     {
+      "id": "ADC-04",
+      "name": "同相放大器噪声预算",
+      "tool": "noise",
+      "args": ["../../ee-analog-precision/assets/noise.json"],
+      "evidence": "合成 300 K 单极点运放，1 Hz 至 1 MHz，比较 100 Ω 和 10 kΩ，16 位 4.096 V 满量程",
+      "source": "示例要求驱动级输出噪声不超过 0.25 LSB RMS，不含 ADC 自身噪声",
+      "metrics": [
+        {"path": "cases.buffered.output_rms_lsb", "label": "低阻源", "unit": "LSB", "max": 0.25},
+        {"path": "cases.sensor.output_rms_lsb", "label": "高阻源", "unit": "LSB", "max": 0.25},
+        {"path": "cases.sensor.signal_enbw_hz", "label": "高阻源带内等效噪声带宽", "unit": "Hz"}
+      ]
+    },
+    {
       "id": "BUS-01",
       "name": "I²C 快速模式上升时间",
       "tool": "i2c",
