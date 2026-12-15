@@ -46,5 +46,25 @@ python3 scripts/i2c.py assets/i2c.json --scope assets/i2c.csv --vdd 3.3
 - design 下的 nominal_min_ohm 和 nominal_max_ohm 为考虑容差后的**标称并联等效阻值**窗口。feasible 表示存在满足所列约束的阻值，status 表示所选装配的结果。若窗口为空，检查灌电流与上升时间是否冲突。超出表列电容时也会标为不可行，具体例外需另行评估。
 - [网表](../assets/i2c.cir) 固定为 SDA 示例的两个 4935 Ω 与 140 pF。修改 JSON 不会改动网表。预测与仿真均为 292.7 ns，二者共享理想 RC 假设。
 - [CSV](../assets/i2c.csv) 使用递增秒数 time_s 和两列电压 scl_v、sda_v。--vdd 填入捕获时的实际供电。每个完整边沿按门限两侧样本线性插值，worst_ns 和 fastest_ns 分别记录最慢和最快时间，at_s 和 fastest_at_s 定位对应边沿的起始门限。示例 SDA 上升最慢 350 ns。优先核实探头、负载清单和电阻实装值。
-- 两门限之间没有内部样本时计入 coarse_count，截断或折返计入 incomplete_count。缺少完整边沿或有上述情况时保留 incomplete 标志。max_gap_ns 为已解析边沿内最大的采样间隔，仅一个内部样本仍可能有显著插值误差。工具不解码协议，不检查 SCL 频率、起停和建立保持时间。
+- 两门限之间没有内部样本时计入 coarse_count，截断或折返计入 incomplete_count。缺少完整边沿或有上述情况时保留 incomplete 标志。max_gap_ns 为已解析边沿内最大的采样间隔，仅一个内部样本仍可能有显著插值误差。默认只检查边沿。需要 SCL 时序时另加 --clock。工具不解码协议，起停和建立保持时间仍需单独验证。
 - 退出码 0 表示所选检查范围内满足要求，1 表示已发现超限，2 表示输入或执行错误，3 表示未发现超限但采样证据不足。省略 --scope 和 --vdd 时只评估设计参数。
+
+## 检查时钟脉宽与最快周期
+
+抓取包含连续读写的 SCL、SDA。保留完整脉冲和高低平台，避免拼接分段采集。用以下命令分析[合成时钟样例](../assets/i2c-clock.csv)，预期退出码为 1。
+
+```sh
+python3 scripts/i2c.py assets/i2c.json --scope assets/i2c-clock.csv --vdd 3.3 --clock
+```
+
+按 [NXP UM10204 表 11 和图 38](https://www.nxp.com/docs/en/user-guide/UM10204.pdf#page=45) 分别计算。clock 中各项的 minimum_ns 是实测最短时间，limit_ns 是对应下限，at_s 是该项最短区间的起点。
+
+| 项目 | 起点到终点 | 示例最短 | Fm 下限 |
+| --- | --- | ---: | ---: |
+| high | 上升 70% 到下降 70% | 500 ns | 600 ns |
+| low | 下降 30% 到上升 30% | 1700 ns | 1300 ns |
+| period | 相邻两次下降 30% | 2500 ns | 2500 ns |
+
+三个下降沿的 30% 交点分别在 1.2、3.7、6.4 µs，得到 2.5 和 2.7 µs 两个周期。clock.max_hz 为最短周期的倒数，恰好 400 kHz。回到示波器的 3.1–3.6 µs 窗口，检查第二个高电平。它比要求短 100 ns。应结合控制器的高低计数配置、时钟源和实测上升时间分析。
+
+至少需要两个完整下降沿及中间的上升沿才能计算周期。采样过粗或边沿折返会中断计时，interruptions 计数增加，前后片段不会合成周期。已确认的超限仍保留。长时间空闲和时钟拉伸可能延长所量区间，此检查没有识别事务边界，也不能从平均频率推断逐个脉冲合格。

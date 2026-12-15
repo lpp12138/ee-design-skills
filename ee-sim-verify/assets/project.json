@@ -86,6 +86,20 @@
       ]
     },
     {
+      "id": "BUS-02",
+      "name": "I²C 快速模式时钟",
+      "tool": "i2c",
+      "args": ["../../ee-pcb-layout/assets/i2c.json", "--scope", "../../ee-pcb-layout/assets/i2c-clock.csv", "--vdd", "3.3", "--clock"],
+      "evidence": "独立合成波形，两段完整 SCL 周期，三次高电平",
+      "source": "NXP UM10204 Rev. 7 表 11 与图 38，Fm 时钟上限及高低时间下限",
+      "metrics": [
+        {"path": "clock.max_hz", "unit": "Hz", "label": "最快时钟", "max": 400000},
+        {"path": "clock.high.minimum_ns", "unit": "ns", "label": "最短高电平", "min": 600},
+        {"path": "clock.low.minimum_ns", "unit": "ns", "label": "最短低电平", "min": 1300},
+        {"path": "clock.high.at_s", "unit": "s", "label": "最短高电平起点"}
+      ]
+    },
+    {
       "id": "EMI-01",
       "name": "辐射预扫复测筛选",
       "tool": "prescan",
