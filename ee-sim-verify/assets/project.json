@@ -243,6 +243,22 @@
       ]
     },
     {
+      "id": "SI-02",
+      "name": "差分通道偏斜与幅度不平衡",
+      "tool": "skew",
+      "args": ["skew.s4p", "--ports", "1", "2", "3", "4", "--bound-ps", "100", "--max-scd-db", "-20", "--trim-ps", "12", "--trim-ps", "24", "--trim-ps", "36"],
+      "evidence": "独立合成四端口，单端 50 Ω，直流至 5 GHz，步进 500 MHz，偏斜绝对值预估上界 100 ps",
+      "source": "仅用原始 SCD21 判定 −20 dB 上限，虚拟延迟仅用于灵敏度分析",
+      "metrics": [
+        {"path": "max_scd_db", "label": "原始最差 SCD21", "unit": "dB", "max": -20},
+        {"path": "min_sdd21_db", "label": "最低 SDD21", "unit": "dB"},
+        {"path": "min_skew_ps", "label": "最小偏斜", "unit": "ps"},
+        {"path": "max_skew_ps", "label": "最大偏斜", "unit": "ps"},
+        {"path": "best.trim_ps", "label": "候选补偿", "unit": "ps"},
+        {"path": "best.max_scd_db", "label": "补偿估算 SCD21", "unit": "dB"}
+      ]
+    },
+    {
       "id": "RF-01",
       "name": "射频馈线与滤波器级联",
       "tool": "cascade",

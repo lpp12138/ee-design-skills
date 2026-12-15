@@ -14,6 +14,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 
 | tool | 输入与用途 |
 | --- | --- |
+| skew | [差分对偏斜](skew.md)，S4P、极性、偏斜先验与 SCD21 上限，按原始测量判定并对比虚拟补偿 |
 | check | 首个参数为 spice、rf 或 emi，随后是网表、Touchstone 或已修正 CSV |
 | crosstalk | KiCad 板文件、受扰网络、干扰网络、铜边净距筛选值和允许的连续并行长度，见 [串扰筛查](../../ee-pcb-layout/references/crosstalk.md) |
 | stubs | KiCad 板文件和铜层深度 JSON，按两侧未用孔段估计首次陷波下界，见 [残桩示例](../../ee-pcb-layout/references/stubs.md) |
