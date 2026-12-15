@@ -586,6 +586,21 @@
       ]
     },
     {
+      "id": "TERM-01",
+      "name": "点对点走线源端匹配",
+      "tool": "termination",
+      "args": ["../../ee-pcb-layout/assets/termination.json"],
+      "evidence": "1 Gb/s 合成波形，已装 0 Ω，3 组驱动与走线参数，候选阻值公差 ±1%，无钳位线性模型",
+      "source": "接收端示例范围 −0.16 至 1.36 V，建立与保持窗口内按 0.36 V 和 0.84 V 判定",
+      "metrics": [
+        {"path": "installed.min_rx_v", "label": "最低接收电压", "unit": "V", "min": -0.16},
+        {"path": "installed.max_rx_v", "label": "最高接收电压", "unit": "V", "max": 1.36},
+        {"path": "installed.aperture_margin_v", "label": "窗口电压裕量", "unit": "V", "min": 0},
+        {"path": "recommended.series_ohm", "label": "候选串联电阻", "unit": "Ω"},
+        {"path": "recommended.margin_v", "label": "候选最差裕量", "unit": "V"}
+      ]
+    },
+    {
       "id": "EYE-01",
       "name": "接收端 NRZ 眼图",
       "tool": "eye",
