@@ -1,0 +1,12 @@
+Ideal high-Z receiver with 2pF load, 1V driver
+Vin in 0 pulse(0 1 1n 300p 300p 50n 100n)
+Rdriver in near 15
+Tline near 0 far 0 Z0=50 TD=1n
+Cload far 0 2p
+.control
+set wr_singlescale
+tran 5p 20n
+wrdata trace.dat v(far)
+quit
+.endc
+.end

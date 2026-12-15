@@ -1,0 +1,11 @@
+Ideal 1 V step through 1k into 100p, t=1ns..2ns
+Vin in 0 pulse(0 1 1n 1n 1n 5u 10u)
+Rsrc in adc 1k
+Cload adc 0 100p
+.control
+set wr_singlescale
+tran 1n 2u
+wrdata trace.dat v(adc)
+quit
+.endc
+.end
