@@ -1,0 +1,19 @@
+{
+  "frequency_hz": 16000000,
+  "rated_load_pf": 12,
+  "shunt_pf": 2.5,
+  "motional_ff": 8,
+  "esr_max_ohm": 70,
+  "gm_min_ms": 3.5,
+  "pin_a_pf": [2, 3],
+  "pin_b_pf": [1.5, 2.5],
+  "mutual_pf": [0.3, 0.7],
+  "cap_tolerance_pct": 5,
+  "candidates_pf": [15, 18, 20, 21, 22, 24, 27],
+  "installed_pf": 22,
+  "initial_ppm": 10,
+  "temperature_ppm": 10,
+  "aging_ppm": 3,
+  "limit_ppm": 45,
+  "min_gain": 5
+}

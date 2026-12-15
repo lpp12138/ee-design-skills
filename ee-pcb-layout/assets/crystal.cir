@@ -1,0 +1,31 @@
+Lossless loaded quartz antiresonance and linearized Pierce port
+.param f=16Meg cm=8f c0=2.5p cl=12p
+.param fs='f/sqrt(1+cm/(c0+cl))' lm='1/((6.283185307179586*fs)^2*cm)'
+.param ca=26.1p cb=25.6p cross=0.7p
+Vdrive a b dc 0 ac 1
+Ca a 0 {ca}
+Cb b 0 {cb}
+Cc a b {cross}
+Csh a b {c0}
+Lm a mid {lm}
+Cm mid b {cm}
+Ra a 0 1e15
+Rb b 0 1e15
+Rmid mid 0 1e15
+Iport y x dc 0 ac 1
+C1 x 0 {ca}
+C2 y 0 {cb}
+Cp x y {c0+cross}
+Gamp y 0 x 0 1u
+Rx x 0 1e15
+Ry y 0 1e15
+.control
+set numdgt=14
+ac lin 3001 15.998Meg 16.001Meg
+let susceptance=imag(-i(vdrive))
+let resistance=real(v(x)-v(y))
+set wr_singlescale
+wrdata quartz.dat susceptance resistance
+quit
+.endc
+.end

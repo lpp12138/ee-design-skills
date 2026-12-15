@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="440" viewBox="0 0 760 440"><rect width="760" height="440" fill="#fafbfc"/><g font-family="Arial,sans-serif" fill="#183249">
+<text x="26" y="35" text-anchor="start" fill="#183249" font-size="22">16 MHz Pierce oscillator    /    Load capacitor sweep</text>
+<text x="26" y="72" text-anchor="start" fill="#183249" font-size="14">Each (pF)</text>
+<text x="332" y="72" text-anchor="middle" fill="#183249" font-size="14">Frequency error (ppm)</text>
+<text x="605" y="72" text-anchor="middle" fill="#183249" font-size="14">Minimum gm / gmcrit</text>
+<text x="58" y="116" text-anchor="middle" fill="#183249" font-size="15">15</text>
+<path d="M353.66084770866485 111L496.2780132888513 111" stroke="#c1582d" stroke-width="4"/>
+<path d="M353.66084770866485 105L353.66084770866485 117" stroke="#c1582d" stroke-width="2"/>
+<path d="M496.2780132888513 105L496.2780132888513 117" stroke="#c1582d" stroke-width="2"/>
+<circle cx="695.2998772145775" cy="111" r="5" fill="#08795e"/>
+<text x="704.2998772145775" y="116" text-anchor="start" fill="#08795e" font-size="13">7.98</text>
+<text x="58" y="154" text-anchor="middle" fill="#183249" font-size="15">18</text>
+<path d="M299.5505986965245 149L431.52653216856703 149" stroke="#c1582d" stroke-width="4"/>
+<path d="M299.5505986965245 143L299.5505986965245 155" stroke="#c1582d" stroke-width="2"/>
+<path d="M431.52653216856703 143L431.52653216856703 155" stroke="#c1582d" stroke-width="2"/>
+<circle cx="637.7995744732167" cy="149" r="5" fill="#08795e"/>
+<text x="646.7995744732167" y="154" text-anchor="start" fill="#08795e" font-size="13">6.29</text>
+<text x="58" y="192" text-anchor="middle" fill="#183249" font-size="15">20</text>
+<path d="M269.76019069558413 187L396.14337544532157 187" stroke="#c1582d" stroke-width="4"/>
+<path d="M269.76019069558413 181L269.76019069558413 193" stroke="#c1582d" stroke-width="2"/>
+<path d="M396.14337544532157 181L396.14337544532157 193" stroke="#c1582d" stroke-width="2"/>
+<circle cx="609.0595036676592" cy="187" r="5" fill="#08795e"/>
+<text x="618.0595036676592" y="192" text-anchor="start" fill="#08795e" font-size="13">5.44</text>
+<rect x="16" y="207" width="726" height="36" rx="5" fill="#d9f3e9"/>
+<text x="58" y="230" text-anchor="middle" fill="#183249" font-size="15">21</text>
+<path d="M256.36913992749845 225L380.2992591203848 225" stroke="#08795e" stroke-width="4"/>
+<path d="M256.36913992749845 219L256.36913992749845 231" stroke="#08795e" stroke-width="2"/>
+<path d="M380.2992591203848 219L380.2992591203848 231" stroke="#08795e" stroke-width="2"/>
+<circle cx="596.8155936551599" cy="225" r="5" fill="#08795e"/>
+<text x="605.8155936551599" y="230" text-anchor="start" fill="#08795e" font-size="13">5.08</text>
+<text x="58" y="268" text-anchor="middle" fill="#183249" font-size="15">22</text>
+<text x="82" y="268" text-anchor="start" fill="#183249" font-size="12">installed</text>
+<path d="M243.85021849266423 263L365.52103180250504 263" stroke="#c1582d" stroke-width="4"/>
+<path d="M243.85021849266423 257L243.85021849266423 269" stroke="#c1582d" stroke-width="2"/>
+<path d="M365.52103180250504 257L365.52103180250504 269" stroke="#c1582d" stroke-width="2"/>
+<circle cx="585.7478058693838" cy="263" r="5" fill="#c1582d"/>
+<text x="594.7478058693838" y="268" text-anchor="start" fill="#c1582d" font-size="13">4.76</text>
+<text x="58" y="306" text-anchor="middle" fill="#183249" font-size="15">24</text>
+<path d="M221.10876141801555 301L338.75905907428745 301" stroke="#c1582d" stroke-width="4"/>
+<path d="M221.10876141801555 295L221.10876141801555 307" stroke="#c1582d" stroke-width="2"/>
+<path d="M338.75905907428745 295L338.75905907428745 307" stroke="#c1582d" stroke-width="2"/>
+<circle cx="566.5787563983388" cy="301" r="5" fill="#c1582d"/>
+<text x="575.5787563983388" y="306" text-anchor="start" fill="#c1582d" font-size="13">4.19</text>
+<text x="58" y="344" text-anchor="middle" fill="#183249" font-size="15">27</text>
+<path d="M191.77282811911368 339L304.3952038867183 339" stroke="#c1582d" stroke-width="4"/>
+<path d="M191.77282811911368 333L191.77282811911368 345" stroke="#c1582d" stroke-width="2"/>
+<path d="M304.3952038867183 333L304.3952038867183 345" stroke="#c1582d" stroke-width="2"/>
+<circle cx="543.6353278538377" cy="339" r="5" fill="#c1582d"/>
+<text x="552.6353278538377" y="344" text-anchor="start" fill="#c1582d" font-size="13">3.52</text>
+<path d="M252.5 86L252.5 360" stroke="#91a5b2" stroke-width="1"/>
+<text x="252.5" y="379" text-anchor="middle" fill="#183249" font-size="13">-45</text>
+<path d="M320.0 86L320.0 360" stroke="#91a5b2" stroke-width="1"/>
+<text x="320.0" y="379" text-anchor="middle" fill="#183249" font-size="13">0</text>
+<path d="M387.5 86L387.5 360" stroke="#91a5b2" stroke-width="1"/>
+<text x="387.5" y="379" text-anchor="middle" fill="#183249" font-size="13">45</text>
+<path d="M594 86L594 360" stroke="#91a5b2" stroke-width="1"/>
+<text x="594" y="379" text-anchor="middle" fill="#183249" font-size="13">5</text>
+<text x="26" y="415" text-anchor="start" fill="#183249" font-size="14">Bounds include ±23 ppm fixed error.   Green row meets both example limits.</text>
+</g></svg>
