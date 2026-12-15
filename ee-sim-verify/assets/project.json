@@ -571,6 +571,21 @@
       ]
     },
     {
+      "id": "ADC-08",
+      "name": "采样时钟相噪与孔径抖动",
+      "tool": "jitter",
+      "args": ["../../ee-analog-precision/assets/jitter.json"],
+      "evidence": "独立合成相噪曲线，125 MS/s，偏移积分 1 kHz 至 20 MHz，孔径 100 fs 和缓冲器 65 fs",
+      "source": "10 MHz 和 180 MHz 正弦输入均要求合成信噪比至少 75 dB，离散边带另列",
+      "metrics": [
+        {"path": "clock_fs", "label": "时钟源抖动", "unit": "fs"},
+        {"path": "total_fs", "label": "合成抖动", "unit": "fs"},
+        {"path": "cases.baseband.combined_snr_db", "label": "10 MHz 信噪比", "unit": "dB", "min": 75},
+        {"path": "cases.if.combined_snr_db", "label": "180 MHz 信噪比", "unit": "dB", "min": 75},
+        {"path": "cases.if.clock_allowance_fs", "label": "180 MHz 时钟源预算", "unit": "fs"}
+      ]
+    },
+    {
       "id": "BUS-01",
       "name": "I²C 快速模式上升时间",
       "tool": "i2c",

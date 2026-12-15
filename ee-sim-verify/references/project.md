@@ -15,6 +15,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | tool | 输入与用途 |
 | --- | --- |
 | skew | [差分对偏斜](skew.md)，S4P、极性、偏斜先验与 SCD21 上限，按原始测量判定并对比虚拟补偿 |
+| jitter | [时钟相噪与抖动](../../ee-analog-precision/references/jitter.md)，单边带相噪 CSV、独立抖动与多输入频率 SNR 目标 |
 | psrr | [ADC 供电杂散](../../ee-analog-precision/references/psrr.md)，纹波谱线、PSRR 或边带响应和可选的多负载 PDN 报告 |
 | burst | [多负载瞬态](../../ee-power-emi/references/burst.md)，复用 RLC 网络，扫描脉冲时延与抖动窗口，对照 ngspice 直接仿真 |
 | transfer | [多负载转移阻抗](../../ee-power-emi/references/transfer.md)，RLC 网络或多端口 Touchstone、负载相位与各端口预算 |
