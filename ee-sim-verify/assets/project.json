@@ -477,6 +477,24 @@
       ]
     },
     {
+      "id": "RF-12",
+      "name": "静态受扰线在采样窗口内的逻辑裕量",
+      "tool": "edge",
+      "args": ["../../ee-rf/assets/modal.s4p", "--ports", "1", "2", "3", "4", "--ohm", "35", "75", "35", "10000",
+               "--pf", "1", "3", "1", "3", "--volts", "2", "--rise-ps", "800", "--fundamental-hz", "250e6",
+               "--max-mv", "50", "--max-delta-mv", "2", "--receiver", "far",
+               "--levels-mv", "290", "300", "800", "810", "--window-ps", "100", "1200"],
+      "sweep": {"required_hz": [0, 5e9], "max_gap_hz": 250e6},
+      "evidence": "合成耦合线，远端 10 kΩ 并联 3 pF，静态低、高分别为 290 和 810 mV",
+      "source": "示例 VIL 300 mV、VIH 800 mV，100 至 1200 ps 内核对两种状态，全周期另查 50 mV 峰值",
+      "metrics": [
+        {"path": "receiver.low_margin_mv", "label": "低电平裕量", "unit": "mV", "min": 0},
+        {"path": "receiver.high_margin_mv", "label": "高电平裕量", "unit": "mV", "min": 0},
+        {"path": "receiver.high_violation_ps", "label": "高电平越界时长", "unit": "ps"},
+        {"path": "margin_mv", "label": "全周期峰值裕量", "unit": "mV", "min": 0}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",
