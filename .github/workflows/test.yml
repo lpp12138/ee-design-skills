@@ -63,6 +63,25 @@ jobs:
           assert nets["DM"]["status"] == "within"
           PYTHON
 
+      - name: Verify via spans and both internal copper planes after KiCad refill
+        run: |
+          board=ee-pcb-layout/assets/vias.kicad_pcb
+          kicad-cli pcb drc --exit-code-violations --refill-zones --save-board --format json -o "$RUNNER_TEMP/vias.json" "$board" || status=$?
+          python3 -m json.tool "$RUNNER_TEMP/vias.json"
+          test "${status:-0}" -eq 0
+          "$RUNNER_TEMP/board-tools/bin/uv" run ee-pcb-layout/scripts/stitch.py "$board" --net DP --net DM --transition F.Cu In1.Cu B.Cu In2.Cu --reference-net GND --max-mm 1.5 > "$RUNNER_TEMP/stitch.json" || rc=$?
+          cat "$RUNNER_TEMP/stitch.json"
+          test "${rc:-0}" -eq 1
+          python3 - "$RUNNER_TEMP/stitch.json" <<'PYTHON'
+          import json, sys
+          with open(sys.argv[1]) as f:
+              result = json.load(f)
+          assert not result["incomplete"]
+          rows = {r["net"]: r for r in result["transitions"]}
+          assert abs(rows["DP"]["best_qualified_mm"]-1.2) < 1e-6
+          assert rows["DM"]["status"] == "over"
+          PYTHON
+
   openems:
     runs-on: ubuntu-latest
     steps:
