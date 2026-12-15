@@ -42,11 +42,12 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 快速检查设计裕量
 
-以下三个例子分别检查端到端偏差、ADC 建立预算和正向传输。均从仓库根目录运行，输出 JSON。示例特意保留负裕量，退出码为 1。逐条执行即可看到具体原因。
+以下四个例子分别检查端到端偏差、ADC 建立预算、PDN 降容和正向传输。均从仓库根目录运行，输出 JSON。示例特意保留负裕量，退出码为 1。逐条执行即可看到具体原因。
 
 ```sh
 python3 ee-pcb-layout/scripts/delay.py ee-pcb-layout/assets/delay.csv --limit-ps 10 --reserve-ps 4
 python3 ee-analog-precision/scripts/adc.py --bits 12 --span-v 1 --r-ohm 1000 --c-pf 100 --acq-ns 1000 --bound-uv 80
+python3 ee-power-emi/scripts/pdn.py ee-power-emi/assets/pdn.csv --droop-mv 50 --step-a 0.1
 uv run ee-sim-verify/scripts/check.py rf ee-sim-verify/assets/forward.s2p --parameter S21 --lower -3
 ```
 
@@ -54,6 +55,7 @@ uv run ee-sim-verify/scripts/check.py rf ee-sim-verify/assets/forward.s2p --para
 | --- | --- | --- |
 | 跨层布线 | 封装与板级合计偏差 7 ps，剩余 −1 ps | 对照 PCB 单独约束，确认封装是否已计入 |
 | SAR ADC | 确定性误差约 125.4 µV，剩余 −3.33 µV | 复核实际采集窗和开关电容模型 |
+| PDN 降容 | 标称 0.487 Ω，假设偏压下 0.799 Ω，超过 0.5 Ω | 对照器件曲线并加密扫频 |
 | 双端口 | 200 MHz 时 S21 约 −6.02 dB，剩余 −3.02 dB | 核对校准平面和端口方向，在低谷附近加密扫频 |
 
 ## 许可
