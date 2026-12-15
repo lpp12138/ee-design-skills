@@ -56,3 +56,5 @@ python3 ee-pcb-layout/scripts/eye.py reports/placement/p3/r0_c1_lo/eye.json
 - 在该算例中，将 step_ps 改为 0.7、warmup_patterns 改为 2，全部位置和阻值组合的最差裕量变化不超过 0.16 mV。另用理想开路的首波公式检查分段网表。接近边界的设计仍需用实际叠层、焊盘寄生和 IBIS 驱动及钳位模型重新验证。
 
 以上为无损线合成算例。移动电阻可能改变换层、总长和相邻耦合，实际改板后需要重新提取走线。另见 [TI 阻抗匹配课程的串联电阻位置对照](https://www.ti.com/content/dam/videos/external-videos/en-us/9/3816841626001/6307564100112.mp4/subassets/pcb-trace-impedance-matching-presentation-quiz.pdf#page=12)。
+
+布线完成后，可从 [KiCad 板文件](series-route.md) 按焊盘和各层传播参数重算两段延时。

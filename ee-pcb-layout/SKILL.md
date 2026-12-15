@@ -21,7 +21,7 @@ description: 规划或审查 PCB 布局布线、层叠与阻抗、KiCad 多负�
 
 已有实测或提取的两端口时按 [通道眼图](references/channel.md) 运行 scripts/channel.py。记录参考面与 DC 来源，核对端接和频率网格，比较截短频带对接收电压的影响。
 
-评估单驱动单接收走线时按 [源端串联匹配](references/termination.md) 运行 scripts/termination.py。固定接收参考，按驱动与线参数、电阻公差扫描，分别检查接收端峰值和采样窗口。若电阻与驱动引脚之间有走线，按 [电阻放置](references/placement.md) 运行 scripts/placement.py，保留前段延时，比较只改位置和同时改阻值的结果。
+评估单驱动单接收走线时按 [源端串联匹配](references/termination.md) 运行 scripts/termination.py。固定接收参考，按驱动与线参数、电阻公差扫描，分别检查接收端峰值和采样窗口。若电阻与驱动引脚之间有走线，按 [电阻放置](references/placement.md) 运行 scripts/placement.py，保留前段延时，比较只改位置和同时改阻值的结果。存在 KiCad 板文件时按 [串联电阻走线提取](references/series-route.md) 运行 scripts/series_route.py，核对收发焊盘与电阻两端网络，再用逐层线长与过孔延时复算。
 
 采集到转发时钟时按 [源同步接收时序](references/strobe.md) 运行 scripts/strobe.py。逐位检查多条数据线，分开报告最差建立、保持和电压裕量，再核查公共采样延迟与通道偏斜。
 

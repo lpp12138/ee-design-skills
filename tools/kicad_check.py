@@ -74,6 +74,16 @@ def check_board(directory, name):
         drop = result["loads"]["TP3"]["drop_mv"]
         ok = result["worst_load"] == "TP3" and abs(drop-14.0100366) < 1e-6 and len(result["edges"]) == 6
         metrics = dict(drop_mv=drop, worst=result["worst_load"], edges=len(result["edges"]))
+    elif name == "placement":
+        result = solve("series_route", PCB/"assets/series-route.json")
+        original_result = json.loads(run(directory, "uv", "run", PCB/"scripts/series_route.py",
+                                         original, PCB/"assets/series-route.json", expected=1))
+        delays = result["delays"]["nominal"]
+        margin = result["installed"]["margin_v"]
+        ok = (result == original_result and delays["lead"]["total_ps"] == 90
+              and delays["post"]["total_ps"] == 230 and abs(margin+.25991)<.003)
+        metrics = dict(lead_ps=delays["lead"]["total_ps"], post_ps=delays["post"]["total_ps"],
+                       margin_v=margin, same_after_save=result==original_result)
     elif name == "bridge":
         result = solve("bridge", PCB/"assets/bridge.json", "--drc", report, expected=0)
         amps = [v["current_a"] for v in result["vias"]]
@@ -97,7 +107,7 @@ def main():
         directory = Path(tmp)
         for asset in ("fp-lib-table", "Fixture.pretty"):
             (directory/asset).symlink_to(PCB/"assets"/asset)
-        for name in ("pair", "split", "vias", "crosstalk", "stubs", "supply", "bridge"):
+        for name in ("pair", "split", "vias", "crosstalk", "stubs", "supply", "bridge", "placement"):
             try:
                 results[name] = check_board(directory, name)
             except (OSError, ValueError, KeyError, TypeError) as exc:

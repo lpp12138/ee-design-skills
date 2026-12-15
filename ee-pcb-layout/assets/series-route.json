@@ -1,0 +1,12 @@
+{
+  "termination": "placement-line.json",
+  "driver": ["U1","1"],
+  "entry": ["R1","1"],
+  "exit": ["R1","2"],
+  "receiver": ["U2","1"],
+  "corners": {
+    "nominal": {"ps_per_mm":{"F.Cu":6,"B.Cu":6.5}, "via_ps":{"F.Cu/B.Cu":10}},
+    "fast": {"ps_per_mm":{"F.Cu":5.4,"B.Cu":6}, "via_ps":{"F.Cu/B.Cu":8}},
+    "slow": {"ps_per_mm":{"F.Cu":6.8,"B.Cu":7.2}, "via_ps":{"F.Cu/B.Cu":12}}
+  }
+}
