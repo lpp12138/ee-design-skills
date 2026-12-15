@@ -1,0 +1,39 @@
+# 在本地验证仓库
+
+从仓库根目录运行。所有命令都只在本机或指定的本地虚拟机中执行，不会提交、推送或启动 GitHub Actions。首次运行 uv 可能需要联网下载 Python 包。
+
+| 命令 | 执行范围 |
+| --- | --- |
+| `make test` | Python 回归、ngspice 电路和项目报告。需要 Python 3、uv、ngspice |
+| `python3 tools/kicad_check.py` | 使用 KiCad CLI 和 uv 做原生 DRC、重铺与求解复核 |
+| `python3 tools/openems_check.py` | 使用 octave-cli、CSXCAD、openEMS 和 uv 运行双网格电磁仿真 |
+| `make verify` | 顺序执行以上各组。设置 VERIFY_LIMA 时增加 Linux 回归，并把电磁仿真放在本机虚拟机中执行 |
+
+## 一次运行并保存结果
+
+```sh
+make verify > /tmp/ee-verify.json
+```
+
+进度与回归日志写入标准错误。JSON 的 checks 分组记录结果，status 为 passed、failed 或 missing。任一组失败时总状态为 failed，其次为 missing，只有全部通过才返回 passed。某组失败或缺少工具时仍尝试其他组。需要精确区分退出码时直接运行 `python3 -B tools/local_check.py`，0 表示通过，1 表示失败，3 表示缺少工具。make 会将非零状态汇总为自身的错误码。
+
+### KiCad
+
+推荐使用带 `pcb drc --refill-zones --save-board` 的 KiCad 10。kicad-cli 不在 PATH 时，用 KICAD_CLI 指定其绝对路径。脚本只将待处理的测试板放入临时目录，并链接仓库的 Fixture.pretty 与 fp-lib-table。即使 DRC 生成项目状态文件，也不会写回源板目录。
+
+检查 pair 的 DRC，复核 split 缺口和压降、vias 的换层回流、supply 的多负载压降及 bridge 的过孔分流。示例中的设计超限属于预期结果，脚本同时核对工具退出码和数值范围。
+
+### 本机 Linux 或本地虚拟机
+
+Debian 12 的 octave-openems 包提供示例所需的 Octave 接口。检查 `octave-cli -qfH --eval 'pkg load csxcad; pkg load openems;'` 和 `openEMS` 是否可用。验证会运行 4 mm、3 mm 两个网格，检查谐振偏移、方向图积分、效率和 scikit-rf 回读。仿真输出位于临时目录。
+
+如果 macOS 上没有 Octave 接口，可以使用一台已运行的本地 Lima Linux 实例。将**当前仓库**只读挂载到虚拟机 /repo。请先确认来宾系统的 PATH 中有 make、python3、uv、ngspice、octave-cli 和 openEMS。主机仍需 make test 的工具及 KiCad。
+
+```sh
+limactl shell --workdir /repo field -- ls tools
+VERIFY_LIMA=field make verify > /tmp/ee-verify.json
+```
+
+将 field 换成实际实例名。脚本不会自动创建、启动、关闭或修改虚拟机。主机和来宾读取同一份代码。来宾的 uv 缓存位于其本地环境。make clean 只清理仓库内生成的 Python 缓存。
+
+这组检查复现仓库示例的主要工程判据。工具版本、架构与操作系统可能不同，结果不等同于远端运行记录，也不能证明目标板的实测表现。
