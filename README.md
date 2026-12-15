@@ -110,7 +110,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 7 项满足、19 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 8 项满足、19 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
@@ -128,6 +128,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 
 - [ADC 码密度](ee-analog-precision/references/histogram.md) 从斜坡或正弦采样估算 DNL、端点 INL 与缺码候选，支持原始码流和汇总计数。
 - [ADC 单音 FFT](ee-analog-precision/references/fft.md) 规划相干采样频率，从码流计算 SNR、SINAD、THD、SFDR 和 ENOB，并列出折叠后的谐波位置。
+- [RC 阻尼选型](ee-power-emi/references/damping.md) 交叉检查有效容值、阻抗间隔、支路纹波和电阻功耗。16 个合成组合中有 3 个在两个工况下都满足示例预算。
 - [输入滤波器阻抗交互](ee-power-emi/references/interaction.md) 比较源侧与变换器的复阻抗，定位最小间隔和最大端口扰动增益。示例 RC 阻尼将峰值增益从 14.67 dB 降至 0.75 dB。
 - [环路扫频与 ngspice 网表](ee-power-emi/references/loop.md) 提取所有增益与相位交越，区分多次交越、扫频不足和已观察到的裕量不足。
 - [示波器 CSV](ee-power-emi/references/rail.md) 分开报告瞬态跌落、过冲、最后一次入带后的保持时长和稳态纹波。

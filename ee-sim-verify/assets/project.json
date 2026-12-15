@@ -40,6 +40,19 @@
       ]
     },
     {
+      "id": "PWR-04",
+      "name": "输入阻尼 RC 选型",
+      "tool": "damping",
+      "args": ["../../ee-power-emi/assets/damping.json"],
+      "evidence": "复用 PWR-03 未阻尼阻抗，16 个标称组合，两组有效容值与寄生参数，10 kHz 和 100 kHz 电流激励",
+      "source": "至少一组同时满足 16 dB 阻抗间隔、0.8 最小距离、60 mW 电阻和 0.45 A 电容纹波预算",
+      "metrics": [
+        {"path": "evaluated", "label": "候选总数"},
+        {"path": "feasible", "label": "跨工况达标数", "min": 1},
+        {"path": "unresolved", "label": "待补测数"}
+      ]
+    },
+    {
       "id": "PDN-01",
       "name": "去耦网络目标阻抗",
       "tool": "pdn",

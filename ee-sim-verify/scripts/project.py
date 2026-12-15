@@ -24,6 +24,7 @@ TOOLS = {
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
     "histogram": "ee-analog-precision",
     "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "modes": "ee-power-emi", "rail": "ee-power-emi",
+    "damping": "ee-power-emi",
     "interaction": "ee-power-emi", "loop": "ee-power-emi",
 }
 LABELS = {"within": "满足", "outside": "超限", "incomplete": "证据不足",
