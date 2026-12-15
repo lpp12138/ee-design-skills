@@ -14,7 +14,7 @@ description: 设计或诊断精密模拟前端、SAR ADC 驱动、多通道切�
 
 比较采样率或抗混叠滤波时按 [采样后带内噪声](references/aliasing.md) 运行 scripts/aliasing.py，区分模拟谱上限、实际采样率和数字目标带，分别报告直接项与折叠项。
 
-共用采样电容的多路 SAR 按 [通道切换与电荷恢复](references/mux.md) 运行 scripts/mux.py，核对首轮与周期稳态，比较丢首样和延长采集的误差、有效更新率。
+共用采样电容的多路 SAR 按 [通道切换与电荷恢复](references/mux.md) 运行 scripts/mux.py，用 --startup-scans 检查连续多轮与周期稳态，按实测初值复核预热轮数，比较丢首样和延长采集的误差、有效更新率。
 
 对于单极点 SAR 采样链路，按 [预算脚本用例](references/bench.md#用脚本分配确定性误差预算) 运行 `python3 scripts/adc.py`，报告最短采集时间、确定性裕量和独立 RMS 噪声。
 

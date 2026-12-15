@@ -1,0 +1,24 @@
+ADC startup, retained A and dummy B, 2.39 us scan
+Va srca 0 0.2
+Vb srcb 0 3
+Ra srca a 900
+Rb srcb b 100k
+Cb b 0 100p
+Ch hold 0 20p
+.ic v(hold)=0.2 v(b)=3
+.model muxsw sw(ron=100 roff=1e15 vt=0.5 vh=0)
+V1 gate1 0 pulse(0 1 0 10p 10p 189.99n 2.39u)
+V2 gate2 0 pulse(0 1 1.19u 10p 10p 199.99n 2.39u)
+S1 a hold gate1 0 muxsw
+S2 b hold gate2 0 muxsw
+.options reltol=1e-8 abstol=1e-14 vntol=1e-10
+.control
+set numdgt=14
+tran 0.5n 13u 0 0.5n uic
+meas tran a2 find v(hold) at=3.08u
+meas tran a5 find v(hold) at=10.25u
+meas tran a6 find v(hold) at=12.64u
+print a2 a5 a6
+quit
+.endc
+.end

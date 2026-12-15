@@ -39,7 +39,7 @@ ngspice -n -b ee-analog-precision/assets/mux.cir
 
 [示例配置](../assets/mux.json)为单极性 14 位、4.096 V 跨度，1 LSB 为 250 µV。sample_pf 为共用采样电容，switch_ohm 为选通电阻。转换期间所有开关断开 conversion_ns，包含空闲时间。各通道用 voltage_v、source_ohm、shunt_pf 描述。shunt_pf 为零时，采样电容按 (Rs + Ron) × Ch 的单极点响应建立。每个采集窗长 acquire_ns，discard 为 true 的转换只从误差统计与有效吞吐量中剔除。
 
-脚本对每次采集求双电容微分方程的矩阵指数，转换期间分别计算各通道自由恢复。将整轮变化写成 x下一轮 = M x本轮 + b，解 (I − M)x = b 得周期稳态起点。periodic_residual_v 为复跑一轮后的最大状态偏差。首轮则从配置中的 initial_hold_v 和各外部电容已充至自身源电压的条件开始。该初值并不涵盖电源爬升。
+脚本对每次采集求双电容微分方程的矩阵指数，转换期间分别计算各通道自由恢复。将整轮变化写成 x下一轮 = M x本轮 + b，解 (I − M)x = b 得周期稳态起点。periodic_residual_v 为复跑一轮后的最大状态偏差。首轮则从配置中的 initial_hold_v 和各通道外部电容初值开始。可在有对地电容的通道指定 initial_pin_v，范围为零至 span_v，默认已充至自身源电压。该初值并不涵盖电源爬升。
 
 | 扫描方案 | 采集窗 | 每路保留速率 | 首轮最大误差 | 周期稳态最大误差 |
 | --- | ---: | ---: | ---: | ---: |
@@ -50,5 +50,28 @@ ngspice -n -b ee-analog-precision/assets/mux.cir
 示例要求建立误差不超过 0.5 LSB。加长采集的方案比丢首样多保留 25% 的读数，丢首样方案的建立裕量更大。应分别核对器件可选的时间档位、转换流水线和应用最低更新率。
 
 - slots 按顺序列出每次采集结束时刻、稳态上次保持电压、稳态采样电压、有符号误差和首轮误差。worst_slot 从 1 开始，定位稳态最差保留样本。retained_sps 按各路每周期保留的次数计算平均值，不保证相邻样本等间隔。
-- 默认只按周期稳态评级。--include-startup 加入首轮判据，margin_lsb 采用两者中较差的裕量。脚本不保证中间过渡轮次的最坏值。所有扫描通过返回 0，任一扫描超限返回 1，配置错误或无法求得周期状态返回 2。
+- 默认只按周期稳态评级。--include-startup 加入首轮判据，margin_lsb 采用两者中较差的裕量。要覆盖中间过渡轮次，按下节指定检查窗口。所有扫描通过返回 0，任一扫描超限返回 1，配置错误或无法求得周期状态返回 2。
 - [ngspice 对照网表](../assets/mux.cir)用受控开关连接采样电容，在第四轮转换的保持阶段读取四个电压。B 路两个样本约为 2.993359 V 和 2.999983 V。该对照验证线性电荷转移模型。器件对采样电容的实际处理需查手册，参见 [TI SPRACV0A 附录 A](https://www.ti.com/lit/an/spracv0a/spracv0a.pdf#page=37)。
+
+## 首轮和稳态都通过，何时开始取数？
+
+[启动示例](../assets/mux-startup.json)保留 A，丢弃 B。A 的输入为 0.2 V，采样电容初值也是 0.2 V，第一轮 A 没有建立误差。B 的 100 pF 电容初始充至 3 V，经 100 kΩ 补电，恢复时间常数 10 µs。每轮只需 2.39 µs，B 的电容逐轮失去部分电荷，传回 A 的残留也随之变化。可对照 [TI SPRACV0A 第 2.5 节](https://www.ti.com/lit/an/spracv0a/spracv0a.pdf#page=9) 理解重复采样和恢复的关系。
+
+| A 的转换轮次 | 1 | 2 | 3 | 4 | 5 | 6 | 周期稳态 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 误差 / LSB | 0 | 0.701 | 0.610 | 0.551 | 0.512 | 0.486 | 0.436 |
+
+按 0.5 LSB 预算，前 8 轮中第 2 至 5 轮超限。先完整运行 5 轮需 11.95 µs，再采集 190 ns，第一笔保留数据在 12.14 µs 完成采集。转换完成和读出还需要额外时间。
+
+```sh
+# 预期退出 1，第 2 轮出现峰值
+uv run ee-analog-precision/scripts/mux.py ee-analog-precision/assets/mux-startup.json --startup-scans 8
+# 预期退出 0，复核第 6 至 21 轮和周期稳态
+uv run ee-analog-precision/scripts/mux.py ee-analog-precision/assets/mux-startup.json --warmup-scans 5 --startup-scans 16
+# 独立读取第 2、5、6 轮 A 在保持阶段的电压
+ngspice -n -b ee-analog-precision/assets/mux-startup.cir
+```
+
+- 指定 `--startup-scans N` 或正数 `--warmup-scans K` 时自动启用启动评级。先执行 K 轮，再检查 N 轮，默认 K 为 0、N 为 1。预热期间所有通道按原序采样，静置等待相同时长会得到不同的电容电压。预热只增加启动延迟，连续运行的平均采样率不变。
+- `startup` 给出窗口内绝对误差最大的保留样本、有符号误差、从 1 开始的绝对轮号和从启动计的采集结束时间。first_failed_scan 与 last_failed_scan 是首末超限轮次，两者之间可能有合格样本。first_scan_passed 始终描述物理第一轮。
+- `passing_suffix_start_scan` 是从该轮到窗口末尾全都通过且周期稳态也通过时的最早窗口内轮号。没有这样的轮次返回 null。它只适用于给定初值和检查窗口。应扩大窗口检查更慢的恢复过程，并在源阻抗、初始电压和温度的实际范围内重复测量。

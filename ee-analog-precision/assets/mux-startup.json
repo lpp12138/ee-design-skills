@@ -1,0 +1,34 @@
+{
+  "bits": 14,
+  "span_v": 4.096,
+  "budget_lsb": 0.5,
+  "sample_pf": 20,
+  "switch_ohm": 100,
+  "initial_hold_v": 0.2,
+  "conversion_ns": 1000,
+  "channels": {
+    "A": {
+      "voltage_v": 0.2,
+      "source_ohm": 900,
+      "shunt_pf": 0
+    },
+    "B": {
+      "voltage_v": 3,
+      "source_ohm": 100000,
+      "shunt_pf": 100
+    }
+  },
+  "scans": {
+    "probe": [
+      {
+        "channel": "A",
+        "acquire_ns": 190
+      },
+      {
+        "channel": "B",
+        "acquire_ns": 200,
+        "discard": true
+      }
+    ]
+  }
+}
