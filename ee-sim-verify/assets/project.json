@@ -586,6 +586,21 @@
       ]
     },
     {
+      "id": "EYE-04",
+      "name": "差分发送端延迟选档",
+      "tool": "deskew",
+      "args": ["../../ee-pcb-layout/assets/deskew.json"],
+      "evidence": "沿用合成四端口，三组驱动和延迟参数，七个离散档位，已装 P0",
+      "source": "按 differential.json 的差分、共模、单腿限值判定已装档位，候选档位单列",
+      "metrics": [
+        {"path": "installed.bounds.aperture.margin_v", "label": "最小差分裕量", "unit": "V", "min": 0},
+        {"path": "installed.bounds.common.margin_v", "label": "最小共模裕量", "unit": "V", "min": 0},
+        {"path": "installed.bounds.pins.margin_v", "label": "最小单腿裕量", "unit": "V", "min": 0},
+        {"path": "recommended.code", "label": "候选档位"},
+        {"path": "recommended.margin_v", "label": "候选最差裕量", "unit": "V"}
+      ]
+    },
+    {
       "id": "EYE-03",
       "name": "差分通道采样与共模电压",
       "tool": "channel",
