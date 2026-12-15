@@ -557,6 +557,20 @@
       ]
     },
     {
+      "id": "ADC-07",
+      "name": "电源纹波与采样杂散",
+      "tool": "psrr",
+      "args": ["../../ee-analog-precision/assets/psrr.json"],
+      "evidence": "假设交流抑制和相位，16 位、4.096 V 量程、1 MS/s，保留直流至 200 kHz",
+      "source": "单条杂散峰值 30 µV，含直流的总有效值 25 µV，按同一折叠频率进行相干合并",
+      "metrics": [
+        {"path": "worst_alias_hz", "label": "最强折叠频率", "unit": "Hz"},
+        {"path": "upper_spur_uv", "label": "最大谱线峰值上界", "unit": "µV"},
+        {"path": "upper_rms_uv", "label": "带内有效值上界", "unit": "µV"},
+        {"path": "upper_rms_lsb", "label": "输入等效有效值上界", "unit": "LSB"}
+      ]
+    },
+    {
       "id": "BUS-01",
       "name": "I²C 快速模式上升时间",
       "tool": "i2c",

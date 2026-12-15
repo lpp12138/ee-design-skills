@@ -128,7 +128,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 10 项满足、33 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 10 项满足、34 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
@@ -153,6 +153,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 ## 分析仪器导出的数据
 
 - [多路 SAR 切换](ee-analog-precision/references/mux.md) 对比交替采样、丢首样和延长采集窗的误差与有效采样率，定位启动后中间轮次超限，估算预热时间并用 ngspice 复核。
+- [ADC 电源纹波与调制边带](ee-analog-precision/references/psrr.md) 支持读入多负载电源报告，合并同频混叠项。示例中两条约 20 µV 的谱线在采样后同相叠加，超过 30 µV 预算。
 - [宽带噪声折叠](ee-analog-precision/references/aliasing.md) 从驱动级模型或单边噪声密度 CSV 计算采样后的带内噪声，分开报告原始通带与各镜像的贡献。
 - [运放噪声预算](ee-analog-precision/references/noise.md) 按频率积分电阻热噪声和运放电压、电流噪声，用 ngspice 复核白噪声。示例比较两种源阻抗对应的 ADC 输入 RMS 码数。
 - [ADC 码密度](ee-analog-precision/references/histogram.md) 从斜坡或正弦采样估算 DNL、端点 INL 与缺码候选，支持原始码流和汇总计数。
