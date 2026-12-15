@@ -1,6 +1,8 @@
 """Compare two project.py JSON reports by stable check ID and metric path."""
 import argparse
 from collections import Counter
+import csv
+import io
 import json
 import math
 from pathlib import Path
@@ -41,7 +43,7 @@ def definition(spec):
         else:
             raise ValueError(f'{spec["id"]}: input index {i} refers to a numeric argument')
     return dict(tool=spec.get("tool"), source=spec.get("source"), args=args,
-                routes=spec.get("routes"))
+                routes=spec.get("routes"), input_from=spec.get("input_from"))
 
 
 def observations(row):
@@ -66,7 +68,23 @@ def difference(before, after):
     return None
 
 
-def compare_one(key, old, new):
+def upstream(row, rows):
+    ref = row["spec"].get("input_from")
+    if ref is None:
+        return {}
+    parent = rows.get(ref)
+    if not parent or parent["status"] == "error" or parent["incomplete"]:
+        return None
+    limits = {path: (m["unit"], m["lower"], m["upper"])
+              for path, m in observations(parent).items()}
+    grid = None
+    if "export_csv" in parent:
+        samples = csv.DictReader(io.StringIO(parent["export_csv"]))
+        grid = [(float(r["hz"]), r.get("status", "ok")) for r in samples]
+    return dict(definition=definition(parent["spec"]), limits=limits, grid=grid)
+
+
+def compare_one(key, old, new, before, after):
     def summary(row):
         if row is None:
             return None
@@ -82,7 +100,10 @@ def compare_one(key, old, new):
     left, right = definition(old["spec"]), definition(new["spec"])
     changed = entry["changes"]
     changed.extend(name for name in left if left[name] != right[name])
-    if "error" in (a, b):
+    source_a, source_b = upstream(old, before), upstream(new, after)
+    if source_a != source_b:
+        changed.append("upstream")
+    if "error" in (a, b) or source_a is None or source_b is None:
         entry["change"] = "unknown"
         return entry
     m1, m2 = observations(old), observations(new)
@@ -99,6 +120,9 @@ def compare_one(key, old, new):
         entry["metrics"].append(item)
     if changed:
         entry["change"] = "changed"
+        return entry
+    if old["incomplete"] or new["incomplete"]:
+        entry["change"] = "unknown"
         return entry
     for item in entry["metrics"]:
         first, last = item["before"], item["after"]
@@ -118,7 +142,7 @@ def compare_one(key, old, new):
 
 def compare(before, after):
     left, right = index(before), index(after)
-    rows = [compare_one(key, left.get(key), right.get(key))
+    rows = [compare_one(key, left.get(key), right.get(key), left, right)
             for key in dict.fromkeys([*left, *right])]
     counts = Counter(row["change"] for row in rows)
     statuses = {row["status"] for row in right.values()}

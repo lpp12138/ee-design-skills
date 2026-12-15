@@ -107,3 +107,39 @@ class CompareTests(unittest.TestCase):
         self.assertIn("numeric", self.run_diff(a, b, 2))
         a["results"] *= 2
         self.assertIn("duplicate", self.run_diff(a, b, 2))
+
+    def test_upstream_changes_and_missing_coverage(self):
+        a, b = self.pair()
+        for report in (a, b):
+            parent = copy.deepcopy(b["results"][0])
+            parent["spec"].update(id="fit", tool="norton", args=["source.csv", "--coupled"], input_indices=[0])
+            parent["export_csv"] = "hz,status,v1_re_v\n800000,ok,1.2\n"
+            report["results"].append(parent)
+            report["results"][0]["spec"]["input_from"] = "fit"
+        b["results"][1]["spec"]["args"][0] = "new.csv"
+        self.assertEqual(self.run_diff(a, b, 0)["results"][0]["change"], "resolved")
+        b["results"][1]["export_csv"] = "hz,status,v1_re_v\n800000,ok,0.1\n"
+        self.assertEqual(self.run_diff(a, b, 0)["results"][0]["change"], "resolved")
+        for change in ("args", "limit", "grid", "missing", "partial"):
+            candidate = copy.deepcopy(b)
+            parent = candidate["results"][1]
+            if change == "args":
+                parent["spec"]["args"].pop()
+            if change == "limit":
+                parent["metrics"][0]["upper"] = 100
+            if change == "grid":
+                parent["export_csv"] = "hz,status,v1_re_v\n900000,ok,0.1\n"
+            if change == "missing":
+                candidate["results"].pop()
+            if change == "partial":
+                parent["incomplete"] = True
+            row = self.run_diff(a, candidate, 3)["results"][0]
+            self.assertEqual(row["change"], "changed" if change in ("args", "limit", "grid") else "unknown")
+            for metric in row["metrics"]:
+                self.assertNotIn("crossing", metric)
+                self.assertNotIn("value_delta", metric)
+
+    def test_partial_outside_is_not_resolved(self):
+        a, b = self.pair()
+        a["results"][0]["incomplete"] = True
+        self.assertEqual(self.run_diff(a, b, 3)["results"][0]["change"], "unknown")
