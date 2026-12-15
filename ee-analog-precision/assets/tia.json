@@ -1,0 +1,21 @@
+{
+  "rf_ohm": 100000,
+  "dc_gain": 100000,
+  "gbw_hz": 20000000,
+  "input_pf": 5,
+  "diode_pf": [10, 25, 40],
+  "feedback_stray_pf": [0.15, 0.35],
+  "tolerance_pct": 5,
+  "installed_pf": 0.5,
+  "candidates_pf": [0, 1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 4.7],
+  "temperature_k": 300,
+  "en_nv_sqrt_hz": 5,
+  "in_pa_sqrt_hz": 0.2,
+  "dark_na": 2,
+  "photo_ua": 1,
+  "band_hz": [10, 500000],
+  "min_phase_deg": 55,
+  "max_peak_db": 1,
+  "min_bandwidth_hz": 600000,
+  "max_noise_uv": 70
+}

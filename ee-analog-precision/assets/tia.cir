@@ -1,0 +1,42 @@
+Photodiode TIA, 40 pF junction, 5 pF input, total feedback 2.24 pF
+.temp 26.85
+Itest 0 inv dc 0 ac 1
+Cdiode inv 0 40p
+Cin inv 0 5p
+Rf inv out 100k
+Cf inv out 2.24p
+* Noiseless dominant pole and output buffer
+Gamp 0 state plus inv 1
+Gdc state 0 state 0 10u
+Cint state 0 7.957747154594767n
+Eout out 0 state 0 1
+* Independent white noise sources derived from 1 kohm thermal noise
+.param vn=sqrt(4*1.380649e-23*300*1000)
+Rn1 n1 0 1k
+Rn2 n2 0 1k
+Rn3 n3 0 1k
+Een plus 0 n1 0 {5e-9/vn}
+Gin inv 0 n2 0 {0.2e-12/vn}
+Gshot inv 0 n3 0 {sqrt(2*1.602176634e-19*1.002e-6)/vn}
+* Separate loop injection with the feedback network terminated at AC ground
+Vopen err 0 dc 0 ac 1
+Gopen 0 pole err 0 1
+Gleak pole 0 pole 0 10u
+Cpole pole 0 7.957747154594767n
+Edrive drive 0 pole 0 1
+Rfb drive fb 100k
+Cfb drive fb 2.24p
+Ctotal fb 0 45p
+.control
+set numdgt=15
+set wr_singlescale
+ac dec 1000 1k 100Meg
+let z=mag(v(out))
+let gain=db(v(fb))
+let pm=180+180/pi*cph(v(fb))
+wrdata ac.dat z gain pm
+noise v(out) Itest dec 1000 10 500k
+print onoise_total
+quit
+.endc
+.end
