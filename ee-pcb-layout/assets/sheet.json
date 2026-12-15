@@ -1,0 +1,12 @@
+{
+  "net": "GND",
+  "layer": "B.Cu",
+  "copper_um": 35,
+  "copper_c": 70,
+  "step_mm": 0.2,
+  "tolerance_mv": 0.02,
+  "source": [9, 9, 10, 17],
+  "loads": {
+    "right": {"box": [20, 9, 21, 17], "current_a": 2, "max_drop_mv": 1.6}
+  }
+}
