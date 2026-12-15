@@ -776,6 +776,20 @@
       ]
     },
     {
+      "id": "EMI-05",
+      "name": "双线噪声源模型的独立负载验证",
+      "tool": "norton",
+      "args": ["../../ee-power-emi/assets/norton.csv", "--reference", "ref", "--min-spread-uv", "2", "--max-error-uv", "1"],
+      "evidence": "独立合成算例，三组电阻端接拟合，另用 RC 端接复核，逐项取整至 0.1 µV",
+      "source": "演示要求每个模态电压离散度至少 2 µV，三个频点每线复电压误差不超过 1 µV",
+      "metrics": [
+        {"path": "worst.error_uv", "label": "最大预测误差", "unit": "µV", "max": 1},
+        {"path": "accepted", "label": "通过验证的频点数", "min": 3},
+        {"path": "worst.hz", "label": "最大误差频点", "unit": "Hz"},
+        {"path": "worst.line", "label": "最大误差线路"}
+      ]
+    },
+    {
       "id": "EMI-04",
       "name": "共模扼流圈逐线噪声裕量",
       "tool": "choke",
