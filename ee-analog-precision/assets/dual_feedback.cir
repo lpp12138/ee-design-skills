@@ -1,0 +1,25 @@
+Remote DC and local AC feedback, loop opened before the two gain stages
+Vtest in 0 dc 0 ac 1
+Gfirst 0 a in 0 1
+Rfirst a 0 100k
+Cfirst a 0 15.91549430919n
+Gsecond 0 b a 0 1m
+Rsecond b 0 1k
+Csecond b 0 3.978873577297p
+Ebuf src 0 b 0 1
+Ro src pin 50
+Riso pin load 47
+Cload load 0 470p
+Rload load 0 10k
+Rf load sense 10k
+Cf pin sense 10p
+.control
+set wr_singlescale
+set numdgt=14
+ac dec 2000 10k 100Meg
+let gain=db(v(sense))
+let pm=180+180/pi*cph(v(sense))
+wrdata dual.dat gain pm
+quit
+.endc
+.end

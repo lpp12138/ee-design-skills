@@ -43,6 +43,9 @@ def deck(cfg, iso, pf):
     pin = "out" if iso else "load"
     sense = pin if cfg["feedback"]=="pin" else "load"
     series = f"Riso out load {iso}" if iso else ""
+    if cfg["feedback"] == "dual":
+        sense = "sense"
+        series += f"\nRf load sense {cfg['rf_ohm']}\nCf {pin} sense {cfg['cf_pf']*1e-12}"
     stop = cfg["max_settle_ns"]+cfg["hold_ns"]
     step = cfg["step_ns"]*1e-9
     return f"""Small signal follower, 10 mV ramp
@@ -91,7 +94,7 @@ def transient(cfg, netlist, final, iso):
     return max(0.,100*(max(ratio)-1)), max(0.,100*(max(pin)-1)), settled
 
 
-def analyze(cfg):
+def analyze(cfg, loop_model=loop):
     for key in ("min_phase_deg","settle_band_pct","max_settle_ns","hold_ns","rise_ns","step_ns"):
         checked(cfg[key],True)
     for key in ("max_overshoot_pct","max_dc_error_pct"):
@@ -107,7 +110,7 @@ def analyze(cfg):
     for iso in options:
         cases = []
         for pf in loads:
-            row = loop(cfg,iso,pf)
+            row = loop_model(cfg,iso,pf)
             over = pin_over = settled = None
             if row["stable"]:
                 over,pin_over,settled = transient(cfg,deck(cfg,iso,pf),row["final_gain"],iso)

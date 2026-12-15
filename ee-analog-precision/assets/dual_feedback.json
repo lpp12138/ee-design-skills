@@ -1,0 +1,20 @@
+{
+  "dc_gain": 100000,
+  "gbw_hz": 10000000,
+  "second_pole_hz": 40000000,
+  "output_ohm": 50,
+  "load_ohm": 10000,
+  "loads_pf": [470, 1000, 1500],
+  "iso_ohm": 47,
+  "rf_ohm": 10000,
+  "installed_cf_pf": 10,
+  "candidates_cf_pf": [4.7, 22, 33, 47, 68, 100],
+  "min_phase_deg": 50,
+  "max_overshoot_pct": 10,
+  "max_dc_error_pct": 0.01,
+  "settle_band_pct": 0.1,
+  "max_settle_ns": 3500,
+  "hold_ns": 1800,
+  "rise_ns": 2,
+  "step_ns": 1
+}
