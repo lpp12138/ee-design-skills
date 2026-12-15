@@ -1,0 +1,37 @@
+Filter impedance alternatives and isolated incremental converter input
+* Use 1 A AC injections looking into the source with its voltage AC-shorted.
+.subckt filter p
+Rline 0 a 40m
+Lf a p 2.2u
+Resr p b 8m
+Cf b 0 10u
+.ends filter
+Xbase bare filter
+Xrc damp filter
+Rd damp d 470m
+Cd d 0 47u
+Ibase 0 bare DC 0 AC 1
+Irc 0 damp DC 0 AC 1
+* Illustrative small-signal input admittance -0.2 S / (1 + s*1.6 us).
+* Vsense drives the isolated converter. Current entering it is -i(Vsense).
+Vsense vin 0 DC 0 AC 1
+Ebuf x 0 vin 0 1
+Rbw x y 1k
+Cbw y 0 1.6n
+Gneg vin 0 y 0 -0.2
+.control
+set wr_singlescale
+set wr_vecnames
+set numdgt=15
+ac dec 300 100 1Meg
+let zin = -1 / i(Vsense)
+let zin_re = real(zin)
+let zin_im = imag(zin)
+let bare_re = real(v(bare))
+let bare_im = imag(v(bare))
+let damped_re = real(v(damp))
+let damped_im = imag(v(damp))
+wrdata trace.dat zin_re zin_im bare_re bare_im damped_re damped_im
+quit
+.endc
+.end
