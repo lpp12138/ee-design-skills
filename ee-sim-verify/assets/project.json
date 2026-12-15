@@ -776,6 +776,20 @@
       ]
     },
     {
+      "id": "EMI-06",
+      "name": "非对称双线噪声源的模式转换",
+      "tool": "norton",
+      "args": ["../../ee-power-emi/assets/norton_mixed.csv", "--reference", "ref", "--coupled", "--min-spread-uv", "2", "--max-error-uv", "1"],
+      "evidence": "合成非互易源，四组端接拟合，RC 端接独立验证，电压量化步长 1 nV",
+      "source": "三个频点最弱方向离散度至少 2 µV，最大复电压误差 1 µV。独立模态结果仅供对照",
+      "metrics": [
+        {"path": "worst.error_uv", "label": "耦合模型最大误差", "unit": "µV", "max": 1},
+        {"path": "diagonal_worst_uv", "label": "独立模态最大误差", "unit": "µV"},
+        {"path": "min_joint_spread_uv", "label": "最弱方向最小离散度", "unit": "µV", "min": 2},
+        {"path": "accepted", "label": "通过验证的频点数", "min": 3}
+      ]
+    },
+    {
       "id": "EMI-05",
       "name": "双线噪声源模型的独立负载验证",
       "tool": "norton",
