@@ -1,0 +1,41 @@
+* Local return pairs. Positive current draws power from the rail.
+Rsrc 0 a 7m
+Lsrc a v 2.5n
+Rret 0 b 3m
+Lret b g 1.5n
+Rb v c 19m
+Lb c d 0.85n
+Cb d g 20u
+Rpc v e 4m
+Lpc e cpu_v 0.7n
+Rgc g f 2m
+Lgc f cpu_g 0.4n
+Rpa v h 8m
+Lpa h adc_v 1.1n
+Rga g j 3m
+Lga j adc_g 0.5n
+Rc cpu_v k 5m
+Lc k l 0.25n
+Cc l cpu_g 4.7u
+Ra adc_v m 15m
+La m n 0.45n
+Ca n adc_g 1u
+Icpu cpu_v cpu_g dc 0 ac 0.6
+Iadc adc_v adc_g dc 0 ac 0.08 150
+.control
+set wr_singlescale
+set numdgt=16
+ac lin 200 100k 20meg
+wrdata combined.dat v(cpu_v,cpu_g) v(adc_v,adc_g)
+alter @icpu[acmag] = 1
+alter @iadc[acmag] = 0
+ac lin 200 100k 20meg
+wrdata cpu.dat v(cpu_g,cpu_v) v(adc_g,adc_v)
+alter @icpu[acmag] = 0
+alter @iadc[acmag] = 1
+alter @iadc[acphase] = 0
+ac lin 200 100k 20meg
+wrdata adc.dat v(cpu_g,cpu_v) v(adc_g,adc_v)
+quit
+.endc
+.end

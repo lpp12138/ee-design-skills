@@ -1,0 +1,18 @@
+{
+  "ports": {
+    "cpu": {"pins": ["cpu_v", "cpu_g"], "peak_a": 0.6, "phase_deg": 0, "limit_mv": 70},
+    "adc": {"pins": ["adc_v", "adc_g"], "peak_a": 0.08, "phase_deg": 150, "limit_mv": 10}
+  },
+  "lo_hz": 100000, "hi_hz": 20000000, "samples": 200,
+  "branches": [
+    {"pins": ["0", "v"], "r_mohm": 7, "l_nh": 2.5},
+    {"pins": ["0", "g"], "r_mohm": 3, "l_nh": 1.5},
+    {"pins": ["v", "g"], "r_mohm": 19, "l_nh": 0.85, "c_uf": 20},
+    {"pins": ["v", "cpu_v"], "r_mohm": 4, "l_nh": 0.7},
+    {"pins": ["g", "cpu_g"], "r_mohm": 2, "l_nh": 0.4},
+    {"pins": ["v", "adc_v"], "r_mohm": 8, "l_nh": 1.1},
+    {"pins": ["g", "adc_g"], "r_mohm": 3, "l_nh": 0.5},
+    {"pins": ["cpu_v", "cpu_g"], "r_mohm": 5, "l_nh": 0.25, "c_uf": 4.7},
+    {"pins": ["adc_v", "adc_g"], "r_mohm": 15, "l_nh": 0.45, "c_uf": 1}
+  ]
+}
