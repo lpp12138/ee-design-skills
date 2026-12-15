@@ -1,0 +1,22 @@
+{
+  "band_hz": [1, 1000000],
+  "temperature_k": 300,
+  "gbw_hz": 10000000,
+  "rf_ohm": 9000,
+  "rg_ohm": 1000,
+  "cf_pf": 47,
+  "output_r_ohm": 100,
+  "output_c_nf": 100,
+  "voltage_nv_sqrt_hz": 5,
+  "voltage_corner_hz": 100,
+  "plus_pa_sqrt_hz": 1,
+  "minus_pa_sqrt_hz": 1,
+  "current_corner_hz": 50,
+  "adc_span_v": 4.096,
+  "adc_bits": 16,
+  "max_rms_lsb": 0.25,
+  "sources": {
+    "buffered": {"rs_ohm": 100, "cs_pf": 100},
+    "sensor": {"rs_ohm": 10000, "cs_pf": 100}
+  }
+}

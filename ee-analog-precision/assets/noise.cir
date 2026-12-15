@@ -1,0 +1,30 @@
+Non-inverting driver at 300 K, 10 kohm sensor, white noise only
+.temp 26.85
+Vsig src 0 dc 0 ac 1
+Rs src plus 10k
+Cs plus 0 100p
+Rg minus 0 1k
+Rf amp minus 9k
+Cf amp minus 47p
+* Independent white noise generators scaled from three 1 kohm resistors
+.param vn=sqrt(4*1.380649e-23*300*1000)
+Rn1 n1 0 1k
+Rn2 n2 0 1k
+Rn3 n3 0 1k
+Een input plus n1 0 {5e-9/vn}
+Gip plus 0 n2 0 {1e-12/vn}
+Gim minus 0 n3 0 {1e-12/vn}
+* Dominant pole with 10 MHz unity gain, ideal buffered output
+Gamp 0 state input minus 1
+Cint state 0 15.9154943091895n
+Gdc state 0 state 0 1e-12
+Eamp amp 0 state 0 1
+Ro amp out 100
+Co out 0 100n
+.control
+set numdgt=15
+noise v(out) Vsig dec 300 1 1Meg
+print onoise_total
+quit
+.endc
+.end
