@@ -1,0 +1,18 @@
+Two capacitor branches driven by 1 A AC at the trace's two tones
+Itest 0 rail dc 0 ac 1
+* Give the floating rail a DC reference.
+Rdc rail 0 1T
+Lbulk rail b 3n
+Rbulk b bc 5m
+Cbulk bc 0 10u
+Llocal rail l 0.1n
+Rlocal l lc 4m
+Clocal lc 0 1u
+.control
+set wr_singlescale
+set numdgt=15
+ac lin 3 1meg 3meg
+wrdata cap_share.dat mag(v(rail)) mag(i(Lbulk)) mag(i(Llocal)) mag(i(Lbulk)+i(Llocal))
+quit
+.endc
+.end

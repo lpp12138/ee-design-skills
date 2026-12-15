@@ -1,0 +1,19 @@
+{
+  "population": {"bulk": 1, "local": 1},
+  "cases": {
+    "nominal": {"bias_v": 3.3, "c_scale": 1, "esr_scale": 1, "mount_scale": 1},
+    "short_return": {"bias_v": 3.3, "c_scale": 1, "esr_scale": 1, "mount_scale": 0.25}
+  },
+  "banks": {
+    "bulk": {
+      "esr_mohm": 5, "esl_nh": 0.8, "mount_nh": 1.2, "shared_nh": 1,
+      "bias_curve_v_uf": [[0, 15], [3.3, 10], [5, 8]],
+      "max_part_rms_a": 2, "max_part_loss_mw": 25
+    },
+    "local": {
+      "esr_mohm": 4, "esl_nh": 0.05, "mount_nh": 0.05, "shared_nh": 0,
+      "bias_curve_v_uf": [[0, 1.5], [3.3, 1], [5, 0.8]],
+      "max_part_rms_a": 1, "max_part_loss_mw": 6
+    }
+  }
+}
