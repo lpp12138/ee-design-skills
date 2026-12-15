@@ -1,6 +1,6 @@
 ---
 name: ee-power-emi
-description: 设计或审查 DC/DC 电源布局、PDN 去耦、MLCC 直流偏压降容与反谐振、压降与瞬态，设计开关节点 RC 吸收支路，测量开关能量与探头时延，排查开关噪声、纹波、磁珠和输入滤波振荡、环路增益、波特图和相位裕量、LISN 共模与差模分离、传导及辐射发射问题。用于 power integrity、EMI/EMC 发射预检和仿真实测关联。
+description: 设计或审查 DC/DC 电源布局、PDN 去耦、VNA 双端口并联直通低阻抗测量、MLCC 直流偏压降容与反谐振、压降与瞬态，设计开关节点 RC 吸收支路，测量开关能量与探头时延，排查开关噪声、纹波、磁珠和输入滤波振荡、环路增益、波特图和相位裕量、LISN 共模与差模分离、传导及辐射发射问题。用于 power integrity、EMI/EMC 发射预检和仿真实测关联。
 ---
 
 # 开关电源、供电网络与干扰定位
@@ -8,7 +8,7 @@ description: 设计或审查 DC/DC 电源布局、PDN 去耦、MLCC 直流偏压
 按问题选择分支。若已有工程，先从原理图、BOM、铜层、叠层、芯片手册和测试记录提取证据。只有网表时可推导电流路径，无法确认物理环路面积。审查默认保留原板，用户要求修改时再按指定范围编辑并比较修改前后。
 
 1. 标出电源树、并发负载、工作模式、输入范围、开关频率与边沿。记录测点、地参考、规格来源及板版次。缺少数值时先给符号推导或标明假设的范围扫描。
-2. 新设计或改板按 [设计与预算](references/design.md) 画换流路径，计算 DC 与 AC 余量，按 [去耦组合筛选](references/decap.md) 运行 scripts/decap.py，区分独立安装电感与共用路径，核对跨工况选型和加电容后的反谐振峰。用 scripts/pdn.py 比较不同有效电容工况，再按 [阻抗峰与负载脉冲](references/pulse.md) 运行 scripts/pulse.py，用相同支路表核对加载跌落和卸载过冲。分别报告扫频目标与瞬态预算，检查步长收敛、热和布局。用实际器件对应封装的手册与评估板校对，不套用其他型号的电容值和分地方式。
+2. 新设计或改板按 [设计与预算](references/design.md) 画换流路径，计算 DC 与 AC 余量，按 [去耦组合筛选](references/decap.md) 运行 scripts/decap.py，区分独立安装电感与共用路径，核对跨工况选型和加电容后的反谐振峰。按 [并联直通测量](references/shunt.md) 运行 scripts/shunt.py，对比 S2P 与同工况支路模型，核对复数误差范围、拓扑残差和测量参考面。用 scripts/pdn.py 比较不同有效电容工况，再按 [阻抗峰与负载脉冲](references/pulse.md) 运行 scripts/pulse.py，用相同支路表核对加载跌落和卸载过冲。分别报告扫频目标与瞬态预算，检查步长收敛、热和布局。用实际器件对应封装的手册与评估板校对，不套用其他型号的电容值和分地方式。
 3. 对环路增益扫频或 ngspice 网表，先按 [环路响应与裕量](references/loop.md) 确认通道极性，再用 scripts/loop.py 复核全部交越。示波器 CSV 按 [电源时域分析](references/rail.md) 分开检查阶跃建立和稳态纹波。双通道 LISN 同步波形按 [传导干扰分离](references/modes.md) 运行 scripts/modes.py，检查测量链相对增益、相位和残余泄漏。接收机 CSV 按 [EMI 预扫与复测](references/prescan.md) 应用校准表和分段限值，保留未评级点。纹波、振荡或频谱异常按 [实验与滤波](references/lab.md) 先复核测量，再构造“噪声源 → 耦合路径 → 受扰端”假设。输入滤波器与变换器按 [复阻抗交互](references/interaction.md) 运行 scripts/interaction.py，分别报告最小阻抗间隔和最接近 −1 的频点，核对电流方向和待加密区间。按 [RC 阻尼选型](references/damping.md) 运行 scripts/damping.py，跨工况核对有效容值、电阻耗散和电容纹波。仅比较源侧阻抗峰可运行 [ngspice 对照网表](assets/filter.cir)。
 4. 开关边沿高频振铃按 [开关节点吸收支路](references/snubber.md) 记录并联已知电容前后的振铃频率，运行 scripts/snubber.py。已有示波器 CSV 时按 [波形提取与选窗](references/ringing.md) 运行 scripts/ringing.py，复核单模拟合残差和衰减率一致性，再筛选吸收支路。核对探头负载、拟合误差、双边超调与电阻功耗，再做 EMI 对照。用 [工作点与公差扫描](references/snubber-corners.md) 核对同一标称组合的最小电压及功耗裕量，分别记录两半周期的电阻脉冲能量。
 5. 对同步采集的 VDS、ID 按 [开关能量与时延](references/switching.md) 运行 scripts/switching.py，核对电流极性、固定积分窗、通道延迟和采样覆盖。分开报告器件端口净能量与吸收电阻发热。

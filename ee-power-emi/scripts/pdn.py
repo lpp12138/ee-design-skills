@@ -40,11 +40,15 @@ def read_cases(path):
     return cases
 
 
-def impedance(branches, f):
+def complex_impedance(branches, f):
     w = 2*math.pi*f
     admittance = sum(n / complex(r, w*l - (1/(w*c) if c else 0))
                      for n, r, l, c in branches.values())
-    return abs(1/admittance)
+    return 1/admittance
+
+
+def impedance(branches, f):
+    return abs(complex_impedance(branches, f))
 
 
 def sweep(branches, frequencies, target):

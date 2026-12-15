@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="380" viewBox="0 0 760 380" font-family="Helvetica,Arial,sans-serif" font-size="14" fill="#153856">
+<title>PDN shunt-through simulation with a 25 pH series lead. Error bars cross the limit at 44 and 44.5 MHz.</title>
+<rect width="760" height="380" rx="12" fill="#f6f9fc"/>
+<text x="26" y="34" font-size="18" font-weight="bold">|Z| (mΩ)</text>
+<text x="168" y="34" fill="#007b61" font-weight="bold">RLC model</text>
+<text x="310" y="34" fill="#0062a5" font-weight="bold">S2P +25 pH</text>
+<text x="457" y="34" fill="#a15b00" font-weight="bold">Uncertain</text>
+<text x="594" y="34" fill="#b52d32" font-weight="bold">Above limit</text>
+<rect x="60" y="58" width="660" height="252" fill="white"/>
+<rect x="60" y="58" width="660" height="84" fill="#fff4f4"/>
+<text x="48" y="315.0" text-anchor="end">34</text><path d="M60 310.0H720" stroke="#d8e3ea"/>
+<text x="48" y="273.0" text-anchor="end">38</text><path d="M60 268.0H720" stroke="#d8e3ea"/>
+<text x="48" y="231.0" text-anchor="end">42</text><path d="M60 226.0H720" stroke="#d8e3ea"/>
+<text x="48" y="189.0" text-anchor="end">46</text><path d="M60 184.0H720" stroke="#d8e3ea"/>
+<text x="48" y="147.0" text-anchor="end">50</text><path d="M60 142.0H720" stroke="#d8e3ea"/>
+<text x="48" y="105.0" text-anchor="end">54</text><path d="M60 100.0H720" stroke="#d8e3ea"/>
+<text x="48" y="63.0" text-anchor="end">58</text><path d="M60 58.0H720" stroke="#d8e3ea"/>
+<path d="M60 58V310" stroke="#d8e3ea"/><text x="60" y="332" text-anchor="middle">40</text>
+<path d="M126 58V310" stroke="#d8e3ea"/><text x="126" y="332" text-anchor="middle">41</text>
+<path d="M192 58V310" stroke="#d8e3ea"/><text x="192" y="332" text-anchor="middle">42</text>
+<path d="M258 58V310" stroke="#d8e3ea"/><text x="258" y="332" text-anchor="middle">43</text>
+<path d="M324 58V310" stroke="#d8e3ea"/><text x="324" y="332" text-anchor="middle">44</text>
+<path d="M390 58V310" stroke="#d8e3ea"/><text x="390" y="332" text-anchor="middle">45</text>
+<path d="M456 58V310" stroke="#d8e3ea"/><text x="456" y="332" text-anchor="middle">46</text>
+<path d="M522 58V310" stroke="#d8e3ea"/><text x="522" y="332" text-anchor="middle">47</text>
+<path d="M588 58V310" stroke="#d8e3ea"/><text x="588" y="332" text-anchor="middle">48</text>
+<path d="M654 58V310" stroke="#d8e3ea"/><text x="654" y="332" text-anchor="middle">49</text>
+<path d="M720 58V310" stroke="#d8e3ea"/><text x="720" y="332" text-anchor="middle">50</text>
+<text x="390" y="362" text-anchor="middle">Frequency (MHz)</text><path d="M60 142H720" stroke="#b52d32" stroke-dasharray="6 3"/><text x="76" y="130" fill="#b52d32">50 mΩ limit</text>
+<polyline points="60.0,260.9 93.0,255.7 126.0,250.4 159.0,245.2 192.0,240.0 225.0,234.8 258.0,229.5 291.0,224.3 324.0,219.1 357.0,213.9 390.0,208.7 423.0,203.4 456.0,198.2 489.0,193.0 522.0,187.8 555.0,182.6 588.0,177.4 621.0,172.2 654.0,167.0 687.0,161.8 720.0,156.6" stroke="#007b61" fill="none" stroke-width="2.5"/>
+<polyline points="60.0,195.0 93.0,188.9 126.0,182.9 159.0,176.8 192.0,170.8 225.0,164.7 258.0,158.7 291.0,152.6 324.0,146.6 357.0,140.5 390.0,134.5 423.0,128.4 456.0,122.4 489.0,116.4 522.0,110.3 555.0,104.3 588.0,98.3 621.0,92.2 654.0,86.2 687.0,80.2 720.0,74.1" stroke="#0062a5" fill="none" stroke-width="2.5"/>
+<path d="M60 189.7V200.2 M56 189.7h8 M56 200.2h8" stroke="#0062a5" stroke-width="1.6"/><circle cx="60" cy="195.0" r="3.2" fill="#0062a5"/>
+<path d="M93 183.7V194.2 M89 183.7h8 M89 194.2h8" stroke="#0062a5" stroke-width="1.6"/><circle cx="93" cy="188.9" r="3.2" fill="#0062a5"/>
+<path d="M126 177.6V188.1 M122 177.6h8 M122 188.1h8" stroke="#0062a5" stroke-width="1.6"/><circle cx="126" cy="182.9" r="3.2" fill="#0062a5"/>
+<path d="M159 171.6V182.1 M155 171.6h8 M155 182.1h8" stroke="#0062a5" stroke-width="1.6"/><circle cx="159" cy="176.8" r="3.2" fill="#0062a5"/>
+<path d="M192 165.5V176.0 M188 165.5h8 M188 176.0h8" stroke="#0062a5" stroke-width="1.6"/><circle cx="192" cy="170.8" r="3.2" fill="#0062a5"/>
+<path d="M225 159.5V170.0 M221 159.5h8 M221 170.0h8" stroke="#0062a5" stroke-width="1.6"/><circle cx="225" cy="164.7" r="3.2" fill="#0062a5"/>
+<path d="M258 153.4V163.9 M254 153.4h8 M254 163.9h8" stroke="#0062a5" stroke-width="1.6"/><circle cx="258" cy="158.7" r="3.2" fill="#0062a5"/>
+<path d="M291 147.4V157.9 M287 147.4h8 M287 157.9h8" stroke="#0062a5" stroke-width="1.6"/><circle cx="291" cy="152.6" r="3.2" fill="#0062a5"/>
+<path d="M324 141.3V151.8 M320 141.3h8 M320 151.8h8" stroke="#b97700" stroke-width="1.6"/><circle cx="324" cy="146.6" r="3.2" fill="#b97700"/>
+<path d="M357 135.3V145.8 M353 135.3h8 M353 145.8h8" stroke="#b97700" stroke-width="1.6"/><circle cx="357" cy="140.5" r="3.2" fill="#b97700"/>
+<path d="M390 129.2V139.7 M386 129.2h8 M386 139.7h8" stroke="#b52d32" stroke-width="1.6"/><circle cx="390" cy="134.5" r="3.2" fill="#b52d32"/>
+<path d="M423 123.2V133.7 M419 123.2h8 M419 133.7h8" stroke="#b52d32" stroke-width="1.6"/><circle cx="423" cy="128.4" r="3.2" fill="#b52d32"/>
+<path d="M456 117.1V127.6 M452 117.1h8 M452 127.6h8" stroke="#b52d32" stroke-width="1.6"/><circle cx="456" cy="122.4" r="3.2" fill="#b52d32"/>
+<path d="M489 111.1V121.6 M485 111.1h8 M485 121.6h8" stroke="#b52d32" stroke-width="1.6"/><circle cx="489" cy="116.4" r="3.2" fill="#b52d32"/>
+<path d="M522 105.1V115.6 M518 105.1h8 M518 115.6h8" stroke="#b52d32" stroke-width="1.6"/><circle cx="522" cy="110.3" r="3.2" fill="#b52d32"/>
+<path d="M555 99.0V109.5 M551 99.0h8 M551 109.5h8" stroke="#b52d32" stroke-width="1.6"/><circle cx="555" cy="104.3" r="3.2" fill="#b52d32"/>
+<path d="M588 93.0V103.5 M584 93.0h8 M584 103.5h8" stroke="#b52d32" stroke-width="1.6"/><circle cx="588" cy="98.3" r="3.2" fill="#b52d32"/>
+<path d="M621 87.0V97.5 M617 87.0h8 M617 97.5h8" stroke="#b52d32" stroke-width="1.6"/><circle cx="621" cy="92.2" r="3.2" fill="#b52d32"/>
+<path d="M654 80.9V91.4 M650 80.9h8 M650 91.4h8" stroke="#b52d32" stroke-width="1.6"/><circle cx="654" cy="86.2" r="3.2" fill="#b52d32"/>
+<path d="M687 74.9V85.4 M683 74.9h8 M683 85.4h8" stroke="#b52d32" stroke-width="1.6"/><circle cx="687" cy="80.2" r="3.2" fill="#b52d32"/>
+<path d="M720 68.9V79.4 M716 68.9h8 M716 79.4h8" stroke="#b52d32" stroke-width="1.6"/><circle cx="720" cy="74.1" r="3.2" fill="#b52d32"/>
+</svg>

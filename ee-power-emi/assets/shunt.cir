@@ -1,0 +1,21 @@
+* Equivalent low_c bank, driven as a two-port shunt with a 25 pH common lead
+Vsource src 0 dc 0 ac 2
+Rsource src port 50
+Rreceiver port 0 50
+Llead port bus 25p
+Rf bus f 10m
+Lf f 0 5n
+Rb bus b 9.375m
+Lb b bc 0.87n
+Cb bc 0 19.2u
+Rm bus m 1.875m
+Lm m mc 0.198n
+Cm mc 0 4.032u
+.control
+set wr_singlescale
+set numdgt=16
+ac lin 100 500k 50meg
+wrdata shunt.dat v(port)
+quit
+.endc
+.end
