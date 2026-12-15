@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="420" viewBox="0 0 760 420" font-family="sans-serif" font-size="13" fill="#162d42"><title>Turn-on and turn-off energy versus residual current channel deskew</title><rect width="760" height="420" fill="white"/>
+<text x="12" y="22" text-anchor="start" fill="#162d42">Energy (nJ)</text>
+<rect x="241" y="12" width="11" height="11" fill="#066886"/>
+<text x="258" y="22" text-anchor="start" fill="#162d42">Turn-on</text>
+<rect x="350" y="12" width="11" height="11" fill="#b4501e"/>
+<text x="367" y="22" text-anchor="start" fill="#162d42">Turn-off</text>
+<text x="717" y="22" text-anchor="end" fill="#922849">33 nJ limit at 1 MHz</text>
+<text x="41" y="346" text-anchor="end" fill="#162d42">0</text>
+<text x="41" y="276" text-anchor="end" fill="#162d42">10</text>
+<text x="41" y="206" text-anchor="end" fill="#162d42">20</text>
+<text x="41" y="136" text-anchor="end" fill="#162d42">30</text>
+<text x="41" y="66" text-anchor="end" fill="#162d42">40</text>
+<text x="205" y="49" text-anchor="middle" fill="#162d42">1.5 ns edge</text>
+<rect x="54" y="341" width="305" height="1" fill="#cbd7dd"/>
+<rect x="54" y="271" width="305" height="1" fill="#cbd7dd"/>
+<rect x="54" y="201" width="305" height="1" fill="#cbd7dd"/>
+<rect x="54" y="131" width="305" height="1" fill="#cbd7dd"/>
+<rect x="54" y="61" width="305" height="1" fill="#cbd7dd"/>
+<rect x="67" y="328.5555555555531" width="38" height="12.444444444446919" fill="#066886"/>
+<rect x="67" y="232.1111111110959" width="38" height="96.44444444445719" fill="#b4501e"/>
+<text x="86" y="219.1111111110959" text-anchor="middle" fill="#162d42">15.56</text>
+<text x="86" y="363" text-anchor="middle" fill="#162d42">-0.5</text>
+<rect x="127" y="316.69444444443934" width="38" height="24.30555555556063" fill="#066886"/>
+<rect x="127" y="250.38888888887487" width="38" height="66.30555555556445" fill="#b4501e"/>
+<text x="146" y="237.38888888887487" text-anchor="middle" fill="#162d42">12.94</text>
+<text x="146" y="363" text-anchor="middle" fill="#162d42">-0.25</text>
+<rect x="187" y="298.99999999999255" width="38" height="42.00000000000743" fill="#066886"/>
+<rect x="187" y="256.9999999999878" width="38" height="42.000000000004796" fill="#b4501e"/>
+<text x="206" y="243.99999999998778" text-anchor="middle" fill="#162d42">12.00</text>
+<text x="206" y="363" text-anchor="middle" fill="#162d42">0</text>
+<rect x="247" y="274.69444444443263" width="38" height="66.30555555556737" fill="#066886"/>
+<rect x="247" y="250.38888888887368" width="38" height="24.305555555558954" fill="#b4501e"/>
+<text x="266" y="237.38888888887368" text-anchor="middle" fill="#162d42">12.94</text>
+<text x="266" y="363" text-anchor="middle" fill="#162d42">0.25</text>
+<rect x="307" y="244.5555555555394" width="38" height="96.44444444446061" fill="#066886"/>
+<rect x="307" y="232.1111111110934" width="38" height="12.444444444445994" fill="#b4501e"/>
+<text x="326" y="219.1111111110934" text-anchor="middle" fill="#162d42">15.56</text>
+<text x="326" y="363" text-anchor="middle" fill="#162d42">0.5</text>
+<path d="M54 110h305" stroke="#922849" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="561" y="49" text-anchor="middle" fill="#162d42">4 ns edge</text>
+<rect x="410" y="341" width="305" height="1" fill="#cbd7dd"/>
+<rect x="410" y="271" width="305" height="1" fill="#cbd7dd"/>
+<rect x="410" y="201" width="305" height="1" fill="#cbd7dd"/>
+<rect x="410" y="131" width="305" height="1" fill="#cbd7dd"/>
+<rect x="410" y="61" width="305" height="1" fill="#cbd7dd"/>
+<rect x="423" y="265.96875000000006" width="38" height="75.03124999999996" fill="#066886"/>
+<rect x="423" y="106.93750000000352" width="38" height="159.03124999999653" fill="#b4501e"/>
+<text x="442" y="93.93750000000352" text-anchor="middle" fill="#162d42">33.44</text>
+<text x="442" y="363" text-anchor="middle" fill="#162d42">-0.5</text>
+<rect x="483" y="248.71484375000006" width="38" height="92.28515624999996" fill="#066886"/>
+<rect x="483" y="114.42968750000318" width="38" height="134.28515624999687" fill="#b4501e"/>
+<text x="502" y="101.42968750000318" text-anchor="middle" fill="#162d42">32.37</text>
+<text x="502" y="363" text-anchor="middle" fill="#162d42">-0.25</text>
+<rect x="543" y="229.00000000000006" width="38" height="111.99999999999996" fill="#066886"/>
+<rect x="543" y="117.0000000000029" width="38" height="111.99999999999716" fill="#b4501e"/>
+<text x="562" y="104.0000000000029" text-anchor="middle" fill="#162d42">32.00</text>
+<text x="562" y="363" text-anchor="middle" fill="#162d42">0</text>
+<rect x="603" y="206.71484375000006" width="38" height="134.28515624999994" fill="#066886"/>
+<rect x="603" y="114.42968750000256" width="38" height="92.2851562499975" fill="#b4501e"/>
+<text x="622" y="101.42968750000256" text-anchor="middle" fill="#162d42">32.37</text>
+<text x="622" y="363" text-anchor="middle" fill="#162d42">0.25</text>
+<rect x="663" y="181.96875000000006" width="38" height="159.03124999999994" fill="#066886"/>
+<rect x="663" y="106.93750000000212" width="38" height="75.03124999999794" fill="#b4501e"/>
+<text x="682" y="93.93750000000212" text-anchor="middle" fill="#162d42">33.44</text>
+<text x="682" y="363" text-anchor="middle" fill="#162d42">0.5</text>
+<path d="M410 110h305" stroke="#922849" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="380" y="397" text-anchor="middle" fill="#162d42">Residual current time correction (ns)</text>
+</svg>

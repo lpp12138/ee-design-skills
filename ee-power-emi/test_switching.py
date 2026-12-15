@@ -1,0 +1,86 @@
+import json
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent
+
+
+class SwitchingTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.base = Path(folder.name)
+        self.plan = json.loads((ROOT/"assets/switching.json").read_text())
+        self.csv = self.base/"switching.csv"
+        self.csv.write_bytes((ROOT/"assets/switching.csv").read_bytes())
+
+    def solve(self, code=0):
+        path = self.base/"plan.json"
+        path.write_text(json.dumps(self.plan))
+        result = subprocess.run([sys.executable, ROOT/"scripts/switching.py", path],
+                                cwd=self.base, text=True, capture_output=True)
+        self.assertEqual(result.returncode, code, result.stderr or result.stdout[:180])
+        self.assertNotIn("Traceback", result.stderr)
+        if code != 2:
+            return json.loads(result.stdout)
+
+    def test_simulation_and_deskew(self):
+        data = self.solve(1)
+        self.assertFalse(data["incomplete"])
+        self.assertEqual(data["failed"], ["slow"])
+        output = subprocess.check_output(["ngspice", "-n", "-b", ROOT/"assets/switching.cir"],
+                                         cwd=self.base, text=True)
+        measures = dict(re.findall(r"^((?:slow|fast)_(?:on|off))\s*=\s*(\S+)", output, re.M))
+        for key, edge in (("fast", 1.5), ("slow", 4)):
+            case = data["cases"][key]
+            for name in ("on", "off"):
+                event = case["nominal"]["turn_"+name]
+                self.assertAlmostEqual(event["net_nj"], 12*2*edge/6)
+                self.assertAlmostEqual(event["net_nj"], 1e9*float(measures[key+"_"+name]), delta=.001)
+                self.assertAlmostEqual(event["peak_w"], 6)
+            self.assertEqual(len(case["sweeps"]), 5)
+            for row in case["sweeps"]:
+                d = abs(row["residual_ns"])
+                self.assertAlmostEqual(row["switching_mw"], 24*(edge/3+d*d/edge-d**3/(3*edge**2)))
+        self.assertEqual(data["cases"]["slow"]["nominal"]["status"], "within")
+        self.assertAlmostEqual(data["cases"]["slow"]["worst"]["switching_mw"], 33.4375)
+
+    def test_zero_crossing_and_interior_peak(self):
+        self.csv.write_text("time_s,vds_v,id_a\n0,1,-1\n2e-9,1,1\n3e-9,0,2\n4e-9,2,0\n")
+        self.plan.update(cases={"one": {"file": "switching.csv"}}, residual_ns=[], current_lag_ns=0,
+                         max_gap_ns=2, turn_on_s=[.5e-9, 1.5e-9], turn_off_s=[3e-9, 4e-9])
+        row = self.solve()["cases"]["one"]["nominal"]
+        self.assertAlmostEqual(row["turn_on"]["positive_nj"], .125)
+        self.assertAlmostEqual(row["turn_on"]["returned_nj"], .125)
+        self.assertAlmostEqual(row["turn_on"]["net_nj"], 0)
+        self.assertAlmostEqual(row["turn_off"]["peak_w"], 1)
+        self.assertAlmostEqual(row["turn_off"]["peak_at_s"]*1e9, 3.5)
+        self.assertAlmostEqual(row["turn_off"]["net_nj"], 2/3)
+
+    def test_missing_data_and_budget_precedence(self):
+        self.plan["residual_ns"] = [2]
+        data = self.solve(3)
+        self.assertEqual(data["cases"]["fast"]["sweeps"][1]["turn_off"]["reason"], "outside_trace")
+        self.plan["max_switching_mw"] = 14
+        data = self.solve(1)
+        self.assertTrue(data["incomplete"])
+        self.assertEqual(data["failed"], ["slow"])
+        self.plan["max_gap_ns"] = .11
+        data = self.solve(3)
+        self.assertIsNone(data["cases"]["slow"]["worst"])
+        self.assertEqual(data["cases"]["slow"]["nominal"]["turn_on"]["reason"], "sampling_gap")
+
+    def test_negative_net_and_invalid_config(self):
+        self.csv.write_text("time_s,vds_v,id_a\n0,1,-1\n4e-9,1,-1\n")
+        self.plan.update(cases={"one": {"file": "switching.csv"}}, residual_ns=[], current_lag_ns=0,
+                         max_gap_ns=4, turn_on_s=[0, 1e-9], turn_off_s=[2e-9, 4e-9])
+        self.assertAlmostEqual(self.solve(3)["cases"]["one"]["nominal"]["switching_mw"], -3)
+        self.plan["turn_on_s"] = [0, 3e-9]
+        self.solve(2)
+        self.plan["turn_on_s"] = [0, 1e-9]
+        self.csv.write_text("time_s,vds_v,id_a\n0,1,1\n0,1,1\n")
+        self.solve(2)

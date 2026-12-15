@@ -1,0 +1,18 @@
+Synthetic voltage and current ramps, ideal deskew, 1 V on current channel represents 1 A
+Vfast fv 0 pwl(0 12 10n 12 11.5n 0 510n 0 511.5n 12)
+Ifast 0 fi pwl(0 0 10n 0 11.5n 2 510n 2 511.5n 0)
+Rfast fi 0 1
+Vslow sv 0 pwl(0 12 10n 12 14n 0 510n 0 514n 12)
+Islow 0 si pwl(0 0 10n 0 14n 2 510n 2 514n 0)
+Rslow si 0 1
+.control
+tran 5p 520n 0 5p
+let pf = v(fv)*v(fi)
+let ps = v(sv)*v(si)
+meas tran fast_on integ pf from=8n to=16n
+meas tran fast_off integ pf from=508n to=516n
+meas tran slow_on integ ps from=8n to=16n
+meas tran slow_off integ ps from=508n to=516n
+quit
+.endc
+.end

@@ -1,0 +1,13 @@
+{
+  "switch_khz": 1000,
+  "max_switching_mw": 33,
+  "current_lag_ns": 0.6,
+  "residual_ns": [-0.5, -0.25, 0.25, 0.5],
+  "max_gap_ns": 0.26,
+  "turn_on_s": [8e-9, 16e-9],
+  "turn_off_s": [508e-9, 516e-9],
+  "cases": {
+    "fast": {"file": "switching.csv", "v_col": "fast_v", "i_col": "fast_a"},
+    "slow": {"file": "switching.csv", "v_col": "slow_v", "i_col": "slow_a"}
+  }
+}
