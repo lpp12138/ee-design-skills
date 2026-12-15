@@ -62,6 +62,8 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 核对信号换层时的回流路径
 
+[过孔残桩示例](ee-pcb-layout/references/stubs.md) 从 KiCad 走线端点提取未用孔段。1.4 mm 开路残桩在 ngspice 理想传输线模型中产生 26.767 GHz 陷波，计入制造和介电参数余量后估计下界为 24.614 GHz。
+
 [四层板示例](ee-pcb-layout/references/guide.md#核对换层回流过孔) 在 KiCad DRC 通过后仍有一个换层点超出项目设定的 1.5 mm 搜索半径。工具逐孔报告距离、层跨度和孔环与两侧地铜的重叠面积，可选读入 DRC 报告排除孤岛。
 
 ## 定位跨缝走线
@@ -112,7 +114,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 8 项满足、22 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 8 项满足、23 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 

@@ -156,6 +156,18 @@
       ]
     },
     {
+      "id": "PCB-07",
+      "name": "高速过孔残桩",
+      "tool": "stubs",
+      "args": ["../../ee-pcb-layout/assets/stubs.kicad_pcb", "../../ee-pcb-layout/assets/stubs.json"],
+      "evidence": "四层示例，按实际布线端点和假设层深提取残桩，有效介电常数上界 4.41，长度余量 0.05 mm",
+      "source": "理想开路支节首次陷波频率要求至少 30 GHz，仅用于本示例",
+      "metrics": [
+        {"path": "longest_stub_mm", "unit": "mm", "label": "最长残桩"},
+        {"path": "lowest_corner_ghz", "unit": "GHz", "label": "最差角点", "min": 30}
+      ]
+    },
+    {
       "id": "SI-01",
       "name": "差模转共模",
       "tool": "check",
