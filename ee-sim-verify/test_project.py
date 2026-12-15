@@ -29,7 +29,11 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 2, "outside": 4, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 2, "outside": 5, "unrated": 1})
+        self.assertIn("BUS-01", summary)
+        bus = data["results"][-2]
+        self.assertEqual(bus["status"], "outside")
+        self.assertAlmostEqual(bus["metrics"][1]["margin"], -50)
         self.assertIn("ADC-02", summary)
         self.assertIn("未评级", summary)
         self.assertEqual(data["results"][-1]["data"]["worst"]["hz"], 60e6)

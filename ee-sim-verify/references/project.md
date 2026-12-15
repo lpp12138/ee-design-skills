@@ -6,7 +6,7 @@
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[示例计划](../assets/project.json) 覆盖电源环路、负载恢复、布线偏差、模式转换、SAR 误差、单音频谱和辐射预扫。复制到项目目录后，把 args 里的数据路径改为相对计划所在目录或绝对路径。--out 相对运行命令的当前目录，生成同名前缀的 .md 和 .json。每个文件单独替换，重用前缀会替换旧报告。需要对比版次时使用不同前缀。
+[示例计划](../assets/project.json) 覆盖电源环路、负载恢复、布线偏差、I²C 上拉与边沿、模式转换、SAR 误差、单音频谱和辐射预扫。复制到项目目录后，把 args 里的数据路径改为相对计划所在目录或绝对路径。--out 相对运行命令的当前目录，生成同名前缀的 .md 和 .json。每个文件单独替换，重用前缀会替换旧报告。需要对比版次时使用不同前缀。
 
 ## 写一条检查
 
@@ -16,6 +16,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | --- | --- |
 | check | 首个参数为 spice、rf 或 emi，随后是网表、Touchstone 或已修正 CSV |
 | delay、impedance、return_path、stitch | 分层路径 CSV、截面参数 JSON、KiCad 参考铜投影或换层回流过孔检查 |
+| i2c | 每线上拉参数 JSON，可附示波器 CSV 和实测供电 |
 | loop、rail、pdn、prescan | 环路扫频、示波器波形、PDN 工况或接收机扫频 |
 | adc、fft | SAR 参数或单音采样数据 |
 | match、pattern | 单端口复数数据和匹配候选，或完整球面方向性 CSV |

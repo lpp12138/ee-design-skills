@@ -74,6 +74,18 @@
       ]
     },
     {
+      "id": "BUS-01",
+      "name": "I²C 快速模式上升时间",
+      "tool": "i2c",
+      "args": ["../../ee-pcb-layout/assets/i2c.json", "--scope", "../../ee-pcb-layout/assets/i2c.csv", "--vdd", "3.3"],
+      "evidence": "集中 RC 角点预测与合成双通道波形，演示模型与采样差异",
+      "source": "NXP UM10204 Rev. 7 表 11，Fm 上升时间 20–300 ns",
+      "metrics": [
+        {"path": "design.sda.rise_max_ns", "unit": "ns", "label": "SDA 预测上限", "max": 300},
+        {"path": "scope.sda.rise.worst_ns", "unit": "ns", "label": "SDA 采样最慢边沿", "max": 300}
+      ]
+    },
+    {
       "id": "EMI-01",
       "name": "辐射预扫复测筛选",
       "tool": "prescan",

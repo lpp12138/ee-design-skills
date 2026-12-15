@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = {
     "check": "ee-sim-verify", "match": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
-    "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout",
+    "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "i2c": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
     "pdn": "ee-power-emi", "prescan": "ee-power-emi", "rail": "ee-power-emi",
     "loop": "ee-power-emi",

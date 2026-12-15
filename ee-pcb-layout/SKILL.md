@@ -1,6 +1,6 @@
 ---
 name: ee-pcb-layout
-description: 规划或审查 PCB 布局布线、层叠与阻抗、微带线和 GCPW 公差、混合信号分区、回流、差分对、串扰和高速信号完整性。适用于 USB、DDR、时钟、ADC 等接口的约束制定、审板与 SI 验证。Use for PCB placement, routing and signal integrity reviews.
+description: 规划或审查 PCB 布局布线、层叠与阻抗、微带线和 GCPW 公差、混合信号分区、回流、差分对、串扰和高速信号完整性。适用于 I²C 上拉选型与波形分析、USB、DDR、时钟、ADC 等接口的约束制定、审板与 SI 验证。Use for PCB placement, routing and signal integrity reviews.
 ---
 
 # 从端点约束到实际走线
@@ -14,6 +14,8 @@ description: 规划或审查 PCB 布局布线、层叠与阻抗、微带线和 G
 3. 用板厂实际压合介厚、成品铜厚、介电参数、阻焊、蚀刻及公差确定每层参考面。用二维场求解器扫线宽、对内间距、侧铜间隙与工艺角，输出各层阻抗范围及可制造几何。局部焊盘、换层、连接器另建模型。将已确认值写入 EDA 网络类，检查规则优先级和实际命中对象。
 4. 沿端点逐段叠加相邻铜层，复核覆铜重铺后的槽、反焊盘连片、平面边缘及返回路径。逐个记录换层前后参考网络、返回过孔、残桩及邻近耦合。差分对同时检查两线局部对称和电气时延。优先消除分支、绕行和长并行，再调长。
 5. 对批准的修改比较前后器件位姿与布线差异。重铺后跑全项 DRC、未连接检查及原理图网络核对，记录豁免。检查最终制板层、钻孔和阻抗表一致性。单独汇报 SI 模型结果及实测状态。
+
+验证 I²C 时按照 [上拉角点与示波器验证](references/i2c.md) 运行 scripts/i2c.py。区分 SCL 和 SDA，分别记录模块并联上拉、最弱灌电流能力、负载及探头电容。将模型预测和捕获边沿分开报告。
 
 需要估算单端线宽、阻抗公差和群延时时，按 [控阻截面与制造角点](references/impedance.md) 运行 scripts/impedance.py。审查 KiCad 跨缝时按 [检查参考铜覆盖](references/guide.md#检查参考铜覆盖) 用 scripts/return_path.py 导出缺口坐标和 SVG。信号换层时按 [核对换层回流过孔](references/guide.md#核对换层回流过孔) 用 scripts/stitch.py 检查同网参考层，结合原生 DRC 排除孤岛。需要提取时延路径时按 [路径提取](references/guide.md#从-kicad-提取路径) 运行 scripts/kicad_routes.py。已有走线分段数据时，按 [分层时延工具](references/guide.md#使用分层时延工具) 运行 scripts/delay.py，区分差分对偏差、组内跨度与相对选通信号偏差。
 
