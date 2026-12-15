@@ -239,6 +239,20 @@
       ]
     },
     {
+      "id": "RF-08",
+      "name": "接收机多工况选型",
+      "tool": "frontend",
+      "args": ["../../ee-rf/assets/frontend.json"],
+      "evidence": "两种前端排列、两种滤波器、两种 LNA，标称及高温两组合成参数",
+      "source": "至少一种固定组合在两个工况下同时满足 RF-06 和 RF-07 的要求",
+      "metrics": [
+        {"path": "evaluated", "label": "组合数"},
+        {"path": "feasible_by_case.nominal", "label": "标称达标数"},
+        {"path": "feasible", "label": "全部工况达标数", "min": 1},
+        {"path": "pareto_count", "label": "非支配候选数"}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",
