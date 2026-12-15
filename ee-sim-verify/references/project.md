@@ -6,7 +6,7 @@
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[示例计划](../assets/project.json) 覆盖电源环路、PDN 扫频和负载脉冲、负载恢复、布线偏差、I²C 上拉、边沿与时钟脉宽、模式转换、SAR 误差、单音频谱和辐射预扫。复制到项目目录后，把 args 里的数据路径改为相对计划所在目录或绝对路径。--out 相对运行命令的当前目录，生成同名前缀的 .md 和 .json。每个文件单独替换，重用前缀会替换旧报告。需要对比版次时使用不同前缀。
+[示例计划](../assets/project.json) 覆盖电源环路、PDN 扫频和负载脉冲、负载恢复、布线偏差、I²C 上拉、边沿与时钟脉宽、模式转换、双端口级联、SAR 误差、单音频谱和辐射预扫。复制到项目目录后，把 args 里的数据路径改为相对计划所在目录或绝对路径。--out 相对运行命令的当前目录，生成同名前缀的 .md 和 .json。每个文件单独替换，重用前缀会替换旧报告。需要对比版次时使用不同前缀。
 
 ## 写一条检查
 
@@ -19,6 +19,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | i2c | 每线上拉参数 JSON，可附示波器 CSV 和实测供电 |
 | loop、rail、pdn、pulse、prescan | 环路扫频、示波器波形、PDN 阻抗、负载脉冲或接收机扫频 |
 | adc、fft | SAR 参数或单音采样数据 |
+| cascade | 按信号方向排列的多个 S2P，复核插损与两端回波损耗 |
 | match、pattern | 单端口复数数据和匹配候选，或完整球面方向性 CSV |
 
 metrics 选择要展示的数字，path 用点分隔嵌套字段，例如 worst.hz。含点的层名用数组形式 ["layers","F.Cu","current","margin_ohm"]，列表索引从零开始。unit 仅标注单位，不换算。min 和 max 是可选的附加闭区间限值。某项原本没有限值时，可以这样对观测值评级。已有工具判据同时保留，不能用宽松的附加限值覆盖原始超限。展示值按七位有效数字格式化，判定使用原始精度。

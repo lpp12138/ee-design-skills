@@ -77,6 +77,22 @@
       ]
     },
     {
+      "id": "RF-01",
+      "name": "射频馈线与滤波器级联",
+      "tool": "cascade",
+      "args": ["../../ee-rf/assets/feed.s2p", "../../ee-rf/assets/filter.s2p",
+               "--max-il-db", "5", "--min-input-rl-db", "10", "--min-output-rl-db", "10"],
+      "evidence": "合成双端口网络，50 Ω 匹配端接，2.4、2.45、2.5 GHz 三个原始频点，无插值",
+      "source": "示例插损上限 5 dB，输入和输出回波损耗均至少 10 dB",
+      "metrics": [
+        {"path": "insertion_loss.worst_db", "label": "最差插损", "unit": "dB", "max": 5},
+        {"path": "insertion_loss.at_hz", "label": "插损峰值频点", "unit": "Hz"},
+        {"path": "input_return_loss.worst_db", "label": "最小输入回损", "unit": "dB", "min": 10},
+        {"path": "output_return_loss.worst_db", "label": "最小输出回损", "unit": "dB", "min": 10},
+        {"path": "largest_correction_db", "label": "绝对值最大失配修正", "unit": "dB"}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",
