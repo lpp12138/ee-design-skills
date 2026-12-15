@@ -7,28 +7,14 @@ import json
 import math
 from pathlib import Path
 
-from project import LABELS, cell, measurement, save
+from project import LABELS, cell, index, measurement, save
 
 
 CHANGES = {
     "regressed": "新增超限", "resolved": "超限消除", "persistent": "持续超限",
     "stable": "持续满足", "changed": "判据或配置变化", "added": "新增检查",
-    "removed": "缺少检查", "unknown": "无法判定变化",
+    "removed": "缺少检查", "unknown": "无法判定变化", "not_run": "本次未对比",
 }
-
-
-def index(report):
-    rows = {}
-    for row in report["results"]:
-        key = row["spec"]["id"]
-        if not isinstance(key, str) or not key.strip() or key in rows:
-            raise ValueError(f"Missing or duplicate check ID: {key}")
-        if row["status"] not in LABELS:
-            raise ValueError(f"Unknown status for {key}")
-        rows[key] = row
-    if not rows:
-        raise ValueError("Expected project results")
-    return rows
 
 
 def definition(spec):
@@ -85,7 +71,7 @@ def upstream(row, rows):
                 coverage=parent.get("coverage"))
 
 
-def compare_one(key, old, new, before, after):
+def compare_one(key, old, new, before, after, *, not_run=False):
     def summary(row):
         if row is None:
             return None
@@ -93,6 +79,9 @@ def compare_one(key, old, new, before, after):
                     evidence=row["spec"].get("evidence"), error=row.get("error"))
 
     entry = dict(id=key, before=summary(old), after=summary(new), metrics=[], changes=[])
+    if not_run:
+        entry["change"] = "not_run"
+        return entry
     if old is None or new is None:
         entry["change"] = "added" if new else "removed"
         entry["observations"] = (new or old)["metrics"]
@@ -143,13 +132,22 @@ def compare_one(key, old, new, before, after):
     return entry
 
 
+def omissions(report, rows):
+    omitted = report.get("scope", {}).get("omitted", [])
+    if not isinstance(omitted, list) or any(
+            not isinstance(key, str) or not key.strip() or key in rows for key in omitted):
+        raise ValueError("Expected omitted check IDs distinct from executed checks")
+    return omitted
+
+
 def compare(before, after):
     left, right = index(before), index(after)
-    rows = [compare_one(key, left.get(key), right.get(key), left, right)
-            for key in dict.fromkeys([*left, *right])]
+    skipped = dict.fromkeys([*omissions(before, left), *omissions(after, right)])
+    rows = [compare_one(key, left.get(key), right.get(key), left, right, not_run=key in skipped)
+            for key in dict.fromkeys([*left, *right, *skipped])]
     counts = Counter(row["change"] for row in rows)
     statuses = {row["status"] for row in right.values()}
-    review = any(row["change"] in ("removed", "changed", "unknown") for row in rows)
+    review = any(row["change"] in ("removed", "changed", "unknown", "not_run") for row in rows)
     review |= any(row["incomplete"] for row in right.values())
     code = (2 if "error" in statuses else 1 if "outside" in statuses
             else 3 if review or statuses != {"within"} else 0)

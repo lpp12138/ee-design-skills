@@ -192,6 +192,56 @@ LINKS = {"feed": ("--export", "match_loss"), "norton": ("--export", "choke"), "m
          "insertion": ("--impedance", "interaction")}
 
 
+def index(report):
+    rows = {}
+    for row in report["results"]:
+        key = row["spec"]["id"]
+        if not isinstance(key, str) or not key.strip() or key in rows:
+            raise ValueError(f"Missing or duplicate check ID: {key}")
+        if row["status"] not in LABELS:
+            raise ValueError(f"Unknown status for {key}")
+        rows[key] = row
+    if not rows:
+        raise ValueError("Expected project results")
+    return rows
+
+
+def source_id(item, specs):
+    ref = item.get("input_from")
+    if isinstance(ref, str) and ref in specs:
+        link = LINKS.get(specs[ref].get("tool"))
+        if link and link[1] == item.get("tool"):
+            return ref
+    return None
+
+
+def select_checks(checks, only, rerun):
+    if not only and not rerun:
+        return checks, None
+    requested = set(only)
+    if rerun:
+        prior = index(json.loads(rerun.read_text(encoding="utf-8-sig")))
+        requested.update(key for key, row in prior.items()
+                         if row["status"] != "within" or row.get("incomplete"))
+    if not requested:
+        raise ValueError("No outstanding checks in the report. Omit --rerun-from to run the full plan.")
+    by_id = {item["id"]: item for item in checks}
+    unknown = requested.difference(by_id)
+    if unknown:
+        raise ValueError("Unknown check IDs in current plan: " + ", ".join(sorted(unknown)))
+    selected = requested.copy()
+    pending = list(selected)
+    while pending:
+        ref = source_id(by_id[pending.pop()], by_id)
+        if ref and ref not in selected:
+            selected.add(ref)
+            pending.append(ref)
+    scope = dict(total=len(checks), requested=[k for k in by_id if k in requested],
+                 dependencies=[k for k in by_id if k in selected and k not in requested],
+                 omitted=[k for k in by_id if k not in selected])
+    return [item for key, item in by_id.items() if key in selected], scope
+
+
 def run_plan(checks, directory, jobs=1, progress=False):
     if jobs < 1:
         raise ValueError("--jobs must be at least 1")
@@ -207,14 +257,12 @@ def run_plan(checks, directory, jobs=1, progress=False):
     with tempfile.TemporaryDirectory() as tmp:
         files = {}
         for key,item in specs.items():
-            ref = item.get("input_from")
-            if isinstance(ref,str) and ref in specs:
-                link = LINKS.get(specs[ref].get("tool"))
-                if link and link[1]==item.get("tool"):
-                    consumers.setdefault(ref,[]).append(key)
-                    if ref not in files:
-                        ext = "s1p" if specs[ref]["tool"]=="feed" else "csv"
-                        files[ref] = Path(tmp)/f"input-{len(files)}.{ext}"
+            ref = source_id(item, specs)
+            if ref:
+                consumers.setdefault(ref, []).append(key)
+                if ref not in files:
+                    ext = "s1p" if specs[ref]["tool"] == "feed" else "csv"
+                    files[ref] = Path(tmp)/f"input-{len(files)}.{ext}"
         # Each supported link has one producer and a distinct consumer type.
         waiting = {key for keys in consumers.values() for key in keys}
         ready = deque(files)
@@ -336,6 +384,16 @@ def markdown(report):
     lines = [f'# {cell(report["title"])}', "", report["utc"], "", counts, "",
              "| 编号 | 检查 | 证据 | 结果 | 观测值 | 判据来源 |",
              "| --- | --- | --- | --- | --- | --- |"]
+    if "scope" in report:
+        scope = report["scope"]
+        mode = "局部复跑" if scope["omitted"] else "全项复跑"
+        heading = [f'**{mode} · {len(report["results"])}/{scope["total"]} 项**', "",
+                   "- 指定检查 " + "、".join(map(cell, scope["requested"])),
+                   "- 自动补齐 " + ("、".join(map(cell, scope["dependencies"])) or "无"), ""]
+        if scope["omitted"]:
+            heading.extend([f'<details><summary>未运行 {len(scope["omitted"])} 项</summary>', "",
+                            "、".join(map(cell, scope["omitted"])), "", "</details>", ""])
+        lines[4:4] = heading
     for row in report["results"]:
         spec = row["spec"]
         details = "<br>".join(measurement(m) for m in row["metrics"])
@@ -383,6 +441,10 @@ def main():
     p.add_argument("--out", type=Path, required=True, help="Output prefix for .md and .json")
     p.add_argument("-j","--jobs",type=int,default=1,help="Maximum concurrent checks (default: 1)")
     p.add_argument("--progress",action="store_true",help="Write per-check JSON events to stderr")
+    p.add_argument("--only", action="append", default=[], metavar="ID",
+                   help="Run a check and its inputs (repeatable)")
+    p.add_argument("--rerun-from", type=Path, metavar="REPORT",
+                   help="Also rerun outstanding checks from a previous project JSON report")
     a = p.parse_args()
     md, raw = (Path(str(a.out)+suffix) for suffix in (".md", ".json"))
     try:
@@ -393,10 +455,15 @@ def main():
         ids = [item["id"] for item in checks]
         if not ids or not all(isinstance(i, str) and i.strip() for i in ids) or len(set(ids)) != len(ids):
             p.error("Expected a nonempty list of checks with distinct string IDs")
+        if a.rerun_from and a.rerun_from.resolve() in (md.resolve(), raw.resolve()):
+            p.error("Choose a different report prefix to preserve the previous report")
+        checks, scope = select_checks(checks, a.only, a.rerun_from)
         results = run_plan(checks, a.plan.resolve().parent, a.jobs, a.progress)
         counts = Counter(row["status"] for row in results)
         report = dict(title=plan.get("title", a.plan.stem), utc=datetime.now(timezone.utc).isoformat(),
                       counts=counts, results=results)
+        if scope:
+            report["scope"] = scope
         save(raw, json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False)+"\n")
         save(md, markdown(report))
         print(json.dumps(counts))
