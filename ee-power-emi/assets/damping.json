@@ -1,0 +1,20 @@
+{
+  "min_separation_db": 16,
+  "min_distance": 0.8,
+  "resistors_ohm": [0.1, 0.22, 0.47, 1],
+  "capacitors_uf": [10, 22, 47, 100],
+  "max_resistor_mw": 60,
+  "max_capacitor_rms_a": 0.45,
+  "cases": {
+    "nominal": {
+      "file": "interaction.cir", "source": "bare",
+      "r_scale": 1, "c_scale": 1, "esr_mohm": 10, "esl_nh": 2,
+      "injection": [{"hz": 10000, "rms_a": 0.15}, {"hz": 100000, "rms_a": 0.8}]
+    },
+    "biased": {
+      "file": "interaction.cir", "source": "bare",
+      "r_scale": 1.05, "c_scale": 0.55, "esr_mohm": 20, "esl_nh": 3,
+      "injection": [{"hz": 10000, "rms_a": 0.2}, {"hz": 100000, "rms_a": 1.0}]
+    }
+  }
+}
