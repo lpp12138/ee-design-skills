@@ -58,6 +58,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | receiver | 接收机链路 JSON，可附通道响应 CSV，比较不同级联顺序的噪声与灵敏度 |
 | transducer | S2P 和可选的源、负载 S1P，核对换能功率增益和负载吸收功率 |
 | edge | [四端口时域串扰](../../ee-rf/references/edge.md)，按周期梯形脉冲与并联 RC 端接计算受扰线峰值、静态电平裕量和越限时长 |
+| xtscope | [示波器串扰时序](../../ee-rf/references/xtscope.md)，配对两端边沿，比较静止基线、逐次裕量及四端口模型误差 |
 | xtiming | [动态串扰](../../ee-rf/references/xtiming.md)，扫描两线相位差，对比上升沿与下降沿的过阈偏移和时间预算 |
 | coupling | [双向串扰](../../ee-rf/references/coupling.md)，S4P、频变限值 CSV、端口顺序和可选最大扫频间隔，汇总 NEXT/FEXT 裕量及超限频点 |
 | passivity | [多端口 Touchstone](../../ee-rf/references/passivity.md)，检查相干最大功率比，可选互易和无损误差上限 |

@@ -510,6 +510,20 @@
       ]
     },
     {
+      "id": "RF-14",
+      "name": "示波器传播延时与四端口预测对照",
+      "tool": "xtscope",
+      "args": ["../../ee-rf/assets/xtscope.json"],
+      "evidence": "ngspice 合成采集，20 ps 采样，静止基线与 290 ps、2270 ps 两种干扰相位",
+      "source": "演示要求提前和推迟均不超过 5 ps，每组中位数与预测的偏差不超过 1 ps",
+      "metrics": [
+        {"path": "worst.margin_ps", "label": "最差时序裕量", "unit": "ps", "min": 0},
+        {"path": "max_error_ps", "label": "最大模型误差", "unit": "ps", "max": 1},
+        {"path": "worst.phase_ps", "label": "最差相对延时", "unit": "ps"},
+        {"path": "violations", "label": "超限边沿数", "max": 0}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",
