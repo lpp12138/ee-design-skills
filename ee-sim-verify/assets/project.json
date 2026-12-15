@@ -149,6 +149,23 @@
       ]
     },
     {
+      "id": "PWR-11",
+      "name": "并联电容反谐振分流",
+      "tool": "cap_share",
+      "args": ["../../ee-power-emi/assets/cap_current.csv", "../../ee-power-emi/assets/cap_share.json"],
+      "input_indices": [0],
+      "evidence": "两组串联 RLC 并联，双频合成净电流，标称回路与安装电感降低的假设工况",
+      "source": "示例两组单颗上限分别为 2 A、25 mW 和 1 A、6 mW，按所有工况判定",
+      "metrics": [
+        {"path": "cases.nominal.banks.bulk.part_rms_a", "label": "bulk 单颗", "unit": "A", "max": 2},
+        {"path": "cases.nominal.banks.local.part_rms_a", "label": "local 单颗", "unit": "A", "max": 1},
+        {"path": "cases.nominal.banks.bulk.part_loss_mw", "label": "bulk 损耗", "unit": "mW", "max": 25},
+        {"path": "cases.nominal.banks.local.part_loss_mw", "label": "local 损耗", "unit": "mW", "max": 6},
+        {"path": "cases.nominal.rail_rms_mv", "label": "原端口纹波", "unit": "mV"},
+        {"path": "cases.short_return.rail_rms_mv", "label": "减小安装电感后", "unit": "mV"}
+      ]
+    },
+    {
       "id": "PDN-01",
       "name": "去耦网络目标阻抗",
       "tool": "pdn",

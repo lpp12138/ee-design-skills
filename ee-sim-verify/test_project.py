@@ -56,7 +56,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 13, "outside": 59, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 13, "outside": 60, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -142,6 +142,10 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(corners["status"], "outside")
         self.assertEqual([m["value"] for m in corners["metrics"][:3]], [6, 18, 0])
         self.assertAlmostEqual(corners["metrics"][4]["value"], 63.2, delta=.15)
+        sharing = by_id["PWR-11"]
+        self.assertEqual(sharing["status"], "outside")
+        self.assertAlmostEqual(sharing["metrics"][1]["margin"], -1.023205166)
+        self.assertAlmostEqual(sharing["metrics"][5]["value"], 16.735733196)
         cap = by_id["PWR-10"]
         self.assertEqual(cap["status"], "outside")
         self.assertGreater(cap["metrics"][0]["margin"], 0)
