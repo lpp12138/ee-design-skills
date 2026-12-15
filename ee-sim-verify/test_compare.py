@@ -48,6 +48,7 @@ class CompareTests(unittest.TestCase):
         self.assertAlmostEqual(second["metrics"][1]["margin_delta"], -200)
         self.assertEqual(second["metrics"][1]["crossing"], "regressed")
         self.assertIsNone(missing["after"])
+        self.assertIn("最大跌落", self.markdown)
         self.assertIn("缺少检查", self.markdown)
         self.assertIn("新版", self.markdown)
 

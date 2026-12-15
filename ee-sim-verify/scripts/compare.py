@@ -5,7 +5,7 @@ import json
 import math
 from pathlib import Path
 
-from project import LABELS, cell, save
+from project import LABELS, cell, measurement, save
 
 
 CHANGES = {
@@ -76,6 +76,7 @@ def compare_one(key, old, new):
     entry = dict(id=key, before=summary(old), after=summary(new), metrics=[], changes=[])
     if old is None or new is None:
         entry["change"] = "added" if new else "removed"
+        entry["observations"] = (new or old)["metrics"]
         return entry
     a, b = old["status"], new["status"]
     left, right = definition(old["spec"]), definition(new["spec"])
@@ -141,6 +142,7 @@ def markdown(report):
              "| --- | --- | --- | --- | --- |"]
     for row in report["results"]:
         details = list(row["changes"])
+        details.extend(measurement(m) for m in row.get("observations", []))
         for m in row["metrics"]:
             if "value_delta" not in m:
                 continue
