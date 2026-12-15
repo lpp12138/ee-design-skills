@@ -1,0 +1,140 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["sexpdata", "shapely>=2"]
+# ///
+"""Project selected KiCad tracks onto saved copper zone fills on one reference layer."""
+import argparse
+import json
+import math
+from pathlib import Path
+
+import sexpdata
+import shapely as sh
+
+from kicad_routes import children, field
+
+
+def attr(item, key, default=None):
+    entry = next(children(item, key), None)
+    return entry[1] if entry else default
+
+
+def net_name(item, names):
+    key = attr(item, "net")
+    return attr(item, "net_name", names.get(key, key))
+
+
+def parts(shape, kind):
+    if shape.is_empty:
+        return
+    if shape.geom_type == kind:
+        yield shape
+    elif hasattr(shape, "geoms"):
+        for sub in shape.geoms:
+            yield from parts(sub, kind)
+
+
+def plane(board, names, net, layer):
+    polygons = []
+    incomplete = 0
+    for zone in children(board, "zone"):
+        if net_name(zone, names) != net:
+            continue
+        layers = next(children(zone, "layers"), [None, attr(zone, "layer")])[1:]
+        if layer not in layers and "*.Cu" not in layers:
+            continue
+        present = False
+        for fill in children(zone, "filled_polygon"):
+            if attr(fill, "layer", attr(zone, "layer")) != layer:
+                continue
+            points = [tuple(xy[1:3]) for xy in children(field(fill, "pts"), "xy")]
+            # KiCad can stitch a hole to its shell with a doubled bridge.
+            # Keep only area after repair, never the bridge as a return path.
+            areas = list(parts(sh.make_valid(sh.Polygon(points)), "Polygon"))
+            polygons.extend(areas)
+            present |= bool(areas)
+        if not present:
+            incomplete += 1
+    return sh.union_all(polygons), incomplete
+
+
+def centerline(item, tolerance):
+    start, end = (tuple(field(item, k)[:2]) for k in ("start", "end"))
+    if str(item[0]) == "segment":
+        return sh.LineString([start, end])
+    mx, my = field(item, "mid")[:2]
+    ax, ay = start[0]-mx, start[1]-my
+    bx, by = end[0]-mx, end[1]-my
+    cross = ax*by-ay*bx
+    if cross == 0:
+        raise ValueError(f"Degenerate arc near {mx}, {my}")
+    a2, b2 = ax*ax+ay*ay, bx*bx+by*by
+    cx = mx + (a2*by-b2*ay)/(2*cross)
+    cy = my + (ax*b2-bx*a2)/(2*cross)
+    radius = math.hypot(start[0]-cx, start[1]-cy)
+    begin = math.atan2(start[1]-cy, start[0]-cx)
+    sweep = math.copysign(2*math.atan2(abs(cross), -(ax*bx+ay*by)), -cross)
+    step = 4*math.asin(math.sqrt(min(1, tolerance/(2*radius))))
+    count = max(4, math.ceil(abs(sweep)/step))
+    angles = [begin+sweep*i/count for i in range(1, count)]
+    return sh.LineString([start, *((cx+radius*math.cos(t), cy+radius*math.sin(t))
+                                  for t in angles), end])
+
+
+def check(board, a):
+    names = {v[1]: v[2] for v in children(board, "net") if len(v) >= 3}
+    copper, absent = plane(board, names, a.reference_net, a.reference_layer)
+    results = {}
+    for name in a.net:
+        tracks = [item for kind in ("segment", "arc") for item in children(board, kind)
+                  if net_name(item, names) == name and attr(item, "layer") == a.layer]
+        if not tracks or copper.is_empty or absent:
+            results[name] = dict(status="unconfirmed", tracks=len(tracks),
+                                 reason="missing tracks" if not tracks else "missing reference fills")
+            continue
+        gaps, projections = [], []
+        total = 0
+        for item in tracks:
+            line = centerline(item, a.arc_error_mm)
+            total += line.length
+            radius = field(item, "width")[0]/2 + a.extra_mm
+            projections.append(line.buffer(radius, quad_segs=32))
+            for gap in parts(line.difference(copper), "LineString"):
+                gaps.append(dict(start_mm=gap.coords[0], end_mm=gap.coords[-1],
+                                 length_mm=gap.length, track=attr(item, "uuid", attr(item, "tstamp"))))
+        missing = sh.union_all(projections).difference(copper)
+        results[name] = dict(status="over" if gaps or missing.area > 0 else "within",
+                            tracks=len(tracks), length_mm=total,
+                            uncovered_mm=sum(g["length_mm"] for g in gaps), gaps=gaps,
+                            uncovered_area_mm2=missing.area,
+                            uncovered_bounds_mm=[poly.bounds for poly in parts(missing, "Polygon")])
+    statuses = {row["status"] for row in results.values()}
+    incomplete = "unconfirmed" in statuses
+    status = "over" if "over" in statuses else "unconfirmed" if incomplete else "within"
+    return dict(file=a.board.name, layer=a.layer, reference_layer=a.reference_layer,
+                reference_net=a.reference_net, extra_mm=a.extra_mm, arc_error_mm=a.arc_error_mm,
+                missing_zone_fills=absent, nets=results, incomplete=incomplete, sampled_status=status)
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("board", type=Path)
+    p.add_argument("--net", action="append", required=True)
+    p.add_argument("--layer", required=True)
+    p.add_argument("--reference-layer", required=True)
+    p.add_argument("--reference-net", required=True)
+    p.add_argument("--extra-mm", type=float, default=0)
+    p.add_argument("--arc-error-mm", type=float, default=.001)
+    args = p.parse_args()
+    if args.layer == args.reference_layer or not 0 <= args.extra_mm < math.inf or not 0 < args.arc_error_mm < math.inf:
+        p.error("Choose distinct layers, nonnegative clearance and positive arc tolerance")
+    try:
+        board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
+        if str(board[0]) != "kicad_pcb":
+            raise ValueError("Expected kicad_pcb")
+        report = check(board, args)
+        print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
+    except (OSError, ValueError, TypeError, IndexError, AssertionError, sh.errors.GEOSException,
+            sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
+        p.error(str(exc) or "Malformed board")
+    raise SystemExit({"over": 1, "unconfirmed": 3}.get(report["sampled_status"], 0))

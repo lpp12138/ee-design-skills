@@ -13,6 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = {
     "check": "ee-sim-verify", "match": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
+    "return_path": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
     "pdn": "ee-power-emi", "prescan": "ee-power-emi", "rail": "ee-power-emi",
     "loop": "ee-power-emi",
@@ -67,7 +68,7 @@ def classify(tool, data, code, metrics):
     rated = [m for m in metrics if m["rated"]]
     outside = code == 1 or (tool == "prescan" and data["below_reserve"] > 0)
     outside |= any(m["margin"] is not None and m["margin"] < 0 for m in rated)
-    incomplete = code in (2, 3) or any(m["value"] is None for m in rated)
+    incomplete = code in (2, 3) or data.get("incomplete", False) or any(m["value"] is None for m in rated)
     if outside:
         return "outside", incomplete
     if incomplete:
@@ -76,7 +77,7 @@ def classify(tool, data, code, metrics):
 
 
 def execute(tool, script, args, item, directory, record):
-    runner = ["uv", "run"] if tool in ("check", "match", "fft", "impedance") else [sys.executable]
+    runner = ["uv", "run"] if tool in ("check", "match", "fft", "impedance", "return_path") else [sys.executable]
     opts = dict(cwd=directory, capture_output=True, text=True)
     if "routes" not in item:
         return subprocess.run([*runner, script, *args], **opts)
