@@ -29,7 +29,7 @@ uv run ee-rf/scripts/match_loss.py ee-rf/assets/match-loss.json --load reports/a
 python3 -m unittest discover -s ee-rf -p test_match_loss.py
 ```
 
-先检查第一条命令返回的 exported 字段。没有完整的标称 S1P 时，不能沿用之前的导出。也可只运行第二条并省略 --load，直接使用[配置](../assets/match-loss.json)指定的[已知负载](../assets/load.s1p)。整板报告中的 RF-16 通过 input_from 使用 RF-15 本次提取的 S1P，自动保留测量端和馈线的插值频点记录。该计算只传递标称反射系数，元件公差扫描未覆盖仪器误差。
+先检查第一条命令返回的 exported 字段。没有完整的标称 S1P 时，不能沿用之前的导出。也可只运行第二条并省略 --load，直接使用[配置](../assets/match-loss.json)指定的[已知负载](../assets/load.s1p)。以上 --load 命令只传递标称反射系数。整板报告中的 RF-16 通过 input_from 使用 RF-15 的完整去嵌结果，包含仪器端复反射误差和各文件的插值频点记录。单独运行时可用 [--feed-report](match_bounds.md) 复算。
 
 ### 设置器件模型
 
@@ -38,7 +38,7 @@ python3 -m unittest discover -s ee-rf -p test_match_loss.py
 对每个元件分别取标称值与 tolerance_pct 指定的正负端点，计算所有组合在每个频点的表现。以两个 ±5% 元件和三个频率为例，共检查 3 × 3 × 3 = 27 个点。ESR 与寄生参数在各角点保持不变。每个组合的 values 数组与输入元件顺序一致。
 
 - min_rl_db 为输入回损下限，min_delivered_pct 为负载净吸收功率相对入射功率的百分比下限。require_reactance 为 true 时，元件在任一频点失去原来的感性或容性即判该方案超限。reactance_changed 给出从 0 开始的元件序号。
-- baseline 保留直接连接负载的结果。installed 决定退出码，满足为 0，超限为 1，配置或求解出错为 2。recommended 从全部采样组合都满足的方案中选择最低负载功率占比最高者，无解时为空。要让直连参与候选排序，可添加空数组方案。
+- baseline 保留直接连接负载的结果。installed 决定退出码，满足为 0，超限为 1，配置或求解出错为 2，误差区间跨越门限且无其他确定超限时为 3。recommended 从全部采样组合都满足的方案中选择最低负载功率占比最高者，无解时为空。要让直连参与候选排序，可添加空数组方案。
 - 仅适用于无源单端负载、恒定实数参考阻抗和线性集总元件。模型假设没有额外传输线。需要计入源失配时，可将实际匹配网络测成 S2P，再按[换能功率增益](transducer.md)复核。
 
 ### 读懂最差工况

@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="370" viewBox="0 0 960 370"><rect width="960" height="370" fill="#fafbfe"/><g font-family="Helvetica,Arial,sans-serif" font-size="16" fill="#173348">
+<text x="480" y="33" font-size="22" text-anchor="middle" fill="#173348">Measurement bounds at the limiting sampled corners</text>
+<text x="325" y="73" font-size="18" text-anchor="middle" fill="#173348">Return loss (dB)</text>
+<path d="M150,90L150,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="150" y="316" font-size="14" text-anchor="middle" fill="#173348">12</text>
+<path d="M220,90L220,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="220" y="316" font-size="14" text-anchor="middle" fill="#173348">14</text>
+<path d="M290,90L290,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="290" y="316" font-size="14" text-anchor="middle" fill="#173348">16</text>
+<path d="M360,90L360,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="360" y="316" font-size="14" text-anchor="middle" fill="#173348">18</text>
+<path d="M430,90L430,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="430" y="316" font-size="14" text-anchor="middle" fill="#173348">20</text>
+<path d="M500,90L500,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="500" y="316" font-size="14" text-anchor="middle" fill="#173348">22</text>
+<path d="M255,90L255,293" stroke="#45505e" stroke-width="2"/>
+<text x="255" y="350" font-size="15" text-anchor="middle" fill="#173348">Limit 15</text>
+<text x="127" y="125" font-size="16" text-anchor="end" fill="#173348">compact</text>
+<path d="M279.41471966175277,120L376.0745530849855,120" stroke="#00766f" stroke-width="5"/>
+<path d="M279.41471966175277,112L279.41471966175277,128" stroke="#00766f" stroke-width="2"/>
+<path d="M376.0745530849855,112L376.0745530849855,128" stroke="#00766f" stroke-width="2"/>
+<circle cx="324.5036618261273" cy="120" r="5" fill="white" stroke="#00766f" stroke-width="2"/>
+<text x="127" y="175" font-size="16" text-anchor="end" fill="#173348">low_esr</text>
+<path d="M277.16141388436836,170L381.9190066643192,170" stroke="#00766f" stroke-width="5"/>
+<path d="M277.16141388436836,162L277.16141388436836,178" stroke="#00766f" stroke-width="2"/>
+<path d="M381.9190066643192,162L381.9190066643192,178" stroke="#00766f" stroke-width="2"/>
+<circle cx="325.7120345762812" cy="170" r="5" fill="white" stroke="#00766f" stroke-width="2"/>
+<text x="127" y="225" font-size="16" text-anchor="end" fill="#173348">alternate</text>
+<path d="M348.91506185093806,220L456.95836729205314,220" stroke="#00766f" stroke-width="5"/>
+<path d="M348.91506185093806,212L348.91506185093806,228" stroke="#00766f" stroke-width="2"/>
+<path d="M456.95836729205314,212L456.95836729205314,228" stroke="#00766f" stroke-width="2"/>
+<circle cx="397.46180529438743" cy="220" r="5" fill="white" stroke="#00766f" stroke-width="2"/>
+<text x="127" y="275" font-size="16" text-anchor="end" fill="#173348">two_parts</text>
+<path d="M203.91515967372638,270L281.41241993913707,270" stroke="#79509c" stroke-width="5"/>
+<path d="M203.91515967372638,262L203.91515967372638,278" stroke="#79509c" stroke-width="2"/>
+<path d="M281.41241993913707,262L281.41241993913707,278" stroke="#79509c" stroke-width="2"/>
+<circle cx="240.64960910863155" cy="270" r="5" fill="white" stroke="#79509c" stroke-width="2"/>
+<text x="745" y="73" font-size="18" text-anchor="middle" fill="#173348">Delivered power (%)</text>
+<path d="M570,90L570,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="570" y="316" font-size="14" text-anchor="middle" fill="#173348">88</text>
+<path d="M640,90L640,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="640" y="316" font-size="14" text-anchor="middle" fill="#173348">90</text>
+<path d="M710,90L710,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="710" y="316" font-size="14" text-anchor="middle" fill="#173348">92</text>
+<path d="M780,90L780,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="780" y="316" font-size="14" text-anchor="middle" fill="#173348">94</text>
+<path d="M850,90L850,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="850" y="316" font-size="14" text-anchor="middle" fill="#173348">96</text>
+<path d="M920,90L920,293" stroke="#d6e1eb" stroke-width="1"/>
+<text x="920" y="316" font-size="14" text-anchor="middle" fill="#173348">98</text>
+<path d="M780,90L780,293" stroke="#45505e" stroke-width="2"/>
+<text x="780" y="350" font-size="15" text-anchor="middle" fill="#173348">Limit 94</text>
+<path d="M578.2332732136867,120L614.5231505125696,120" stroke="#c14712" stroke-width="5"/>
+<path d="M578.2332732136867,112L578.2332732136867,128" stroke="#c14712" stroke-width="2"/>
+<path d="M614.5231505125696,112L614.5231505125696,128" stroke="#c14712" stroke-width="2"/>
+<circle cx="598.5044297669217" cy="120" r="5" fill="white" stroke="#c14712" stroke-width="2"/>
+<path d="M842.4420483646254,170L890.7718910206378,170" stroke="#00766f" stroke-width="5"/>
+<path d="M842.4420483646254,162L842.4420483646254,178" stroke="#00766f" stroke-width="2"/>
+<path d="M890.7718910206378,162L890.7718910206378,178" stroke="#00766f" stroke-width="2"/>
+<circle cx="868.977747976909" cy="170" r="5" fill="white" stroke="#00766f" stroke-width="2"/>
+<path d="M863.6004132828423,220L893.6760811857324,220" stroke="#00766f" stroke-width="5"/>
+<path d="M863.6004132828423,212L863.6004132828423,228" stroke="#00766f" stroke-width="2"/>
+<path d="M893.6760811857324,212L893.6760811857324,228" stroke="#00766f" stroke-width="2"/>
+<circle cx="879.802349748788" cy="220" r="5" fill="white" stroke="#00766f" stroke-width="2"/>
+<path d="M775.6886513374392,270L838.0334658234187,270" stroke="#79509c" stroke-width="5"/>
+<path d="M775.6886513374392,262L775.6886513374392,278" stroke="#79509c" stroke-width="2"/>
+<path d="M838.0334658234187,262L838.0334658234187,278" stroke="#79509c" stroke-width="2"/>
+<circle cx="809.2193002470042" cy="270" r="5" fill="white" stroke="#79509c" stroke-width="2"/>
+</g></svg>

@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 
 from cascade import load
+import match_bounds
 
 
 def number(x, positive=False):
@@ -26,9 +27,10 @@ def impedance(part, value, w):
     return complex(r,w*number(part.get("series_nh",0))*1e-9-1/(w*value*1e-12))
 
 
-def evaluate(hz, gamma, z0, parts, values, limits):
+def evaluate(hz, gamma, center, radius, z0, parts, values, limits):
     # Normalize the wave incident on the load to one. I is current times Z0.
     v,i = 1+gamma,1-gamma
+    dv,di = 1.,-1.
     losses, reversed_parts = [], []
     for index,(part,value) in enumerate(zip(parts,values)):
         z = impedance(part,value,math.tau*hz)/z0
@@ -37,10 +39,12 @@ def evaluate(hz, gamma, z0, parts, values, limits):
         if part["kind"][0]=="S":
             losses.append(z.real*abs(i)**2)
             v += z*i
+            dv += z*di
         else:
             y = 1/z
             losses.append(y.real*abs(v)**2)
             i += y*v
+            di += y*dv
     incident = abs((v+i)/2)**2
     reflection = (v-i)/(v+i)
     reflected = abs(reflection)**2
@@ -48,13 +52,24 @@ def evaluate(hz, gamma, z0, parts, values, limits):
     absorbed = [p/incident for p in losses]
     dissipated = math.fsum(absorbed)
     rl = -20*math.log10(max(1e-15,abs(reflection)))
-    failed = [key for key,bad in (("return_loss",rl<limits["min_rl_db"]),
-              ("delivered",100*delivered<limits["min_delivered_pct"]),
-              ("reactance",bool(reversed_parts) and limits["require_reactance"])) if bad]
+    if radius:
+        b,d = (dv+di)/2,(dv-di)/2
+        interval = match_bounds.bounds((v+i)/2-b*gamma,b,(v-i)/2-d*gamma,d,center,radius)
+    else:
+        interval = dict(min_rl_db=rl,max_rl_db=rl,min_delivered_pct=100*delivered,
+                        max_delivered_pct=100*delivered,conservative=False)
+    failed, uncertain = [], []
+    for label,metric in (("return_loss","rl_db"),("delivered","delivered_pct")):
+        if interval["max_"+metric]<limits["min_"+metric]:
+            failed.append(label)
+        elif interval["min_"+metric]<limits["min_"+metric]:
+            uncertain.append(label)
+    if reversed_parts and limits["require_reactance"]:
+        failed.append("reactance")
     return dict(hz=hz,values=values,rl_db=rl,gamma_real=reflection.real,gamma_imag=reflection.imag,
                 reflected_pct=100*reflected,delivered_pct=100*delivered,dissipated_pct=100*dissipated,
                 component_pct=[100*x for x in absorbed],reactance_changed=reversed_parts,
-                balance_error=abs(1-reflected-delivered-dissipated),failed=failed)
+                balance_error=abs(1-reflected-delivered-dissipated),failed=failed,uncertain=uncertain,**interval)
 
 
 def candidate(parts, samples, z0, limits):
@@ -67,21 +82,30 @@ def candidate(parts, samples, z0, limits):
         if tol>=1:
             raise ValueError("Tolerance must be below 100 percent")
         choices.append(sorted({value,value*(1-tol),value*(1+tol)}))
-    points = [evaluate(hz,g,z0,parts,values,limits)
-              for values in itertools.product(*choices) for hz,g in samples]
-    return dict(load_to_source=parts,points=points,meets=all(not p["failed"] for p in points),
+    points = [evaluate(*sample,z0,parts,values,limits)
+              for values in itertools.product(*choices) for sample in samples]
+    failed = any(p["failed"] for p in points)
+    incomplete = any(p["uncertain"] for p in points)
+    return dict(load_to_source=parts,points=points,meets=not failed and not incomplete,
+                status="over" if failed else "unconfirmed" if incomplete else "within",
+                incomplete=incomplete,
+                return_bound=min(points,key=lambda p:p["min_rl_db"]),
+                delivery_bound=min(points,key=lambda p:p["min_delivered_pct"]),
                 worst_return=min(points,key=lambda p:p["rl_db"]),
                 worst_delivery=min(points,key=lambda p:p["delivered_pct"]),
                 worst_dissipation=max(points,key=lambda p:p["dissipated_pct"]),
                 max_balance_error=max(p["balance_error"] for p in points))
 
 
-def analyze(path, override=None):
+def analyze(path, override=None, feed=None):
     cfg = json.loads(path.read_text())
-    source = override or path.parent/cfg["load"]
-    (net,),z0 = load([source],[],[1])
-    samples = [(float(f),complex(g)) for f,g in zip(net.f,net.s[:,0,0])]
-    if any(f<=0 or abs(g)>1+1e-12 for f,g in samples):
+    source = feed or override or path.parent/cfg["load"]
+    if feed:
+        samples,z0 = match_bounds.samples(json.loads(feed.read_text()))
+    else:
+        (net,),z0 = load([source],[],[1])
+        samples = [(float(f),complex(g),complex(g),0.) for f,g in zip(net.f,net.s[:,0,0])]
+    if any(f<=0 or abs(g)>1+1e-12 for f,g,_,_ in samples):
         raise ValueError("Use positive frequencies and a passive load")
     if (number(cfg["min_rl_db"])>=300 or number(cfg["min_delivered_pct"])>100
             or type(cfg["require_reactance"]) is not bool):
@@ -89,20 +113,23 @@ def analyze(path, override=None):
     options = {name:candidate(parts,samples,z0,cfg) for name,parts in cfg["candidates"].items()}
     current = options[cfg["installed"]]
     good = [name for name,c in options.items() if c["meets"]]
-    return dict(file=source.name,z0_ohm=z0,frequency_hz=net.f.tolist(),
+    return dict(file=source.name,z0_ohm=z0,frequency_hz=[row[0] for row in samples],
+                feed_bounds=bool(feed),incomplete=current["incomplete"],
                 baseline=candidate([],samples,z0,cfg),candidates=options,installed=current,
-                recommended=max(good,key=lambda name:options[name]["worst_delivery"]["delivered_pct"],default=None),
-                sampled_status="within" if current["meets"] else "over")
+                recommended=max(good,key=lambda name:options[name]["delivery_bound"]["min_delivered_pct"],default=None),
+                sampled_status=current["status"])
 
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("config",type=Path)
-    p.add_argument("--load",type=Path,help="Override the configured S1P with a new feed-point sweep")
+    inputs=p.add_mutually_exclusive_group()
+    inputs.add_argument("--feed-report",type=Path,help="Use feed.py JSON including complex uncertainty disks")
+    inputs.add_argument("--load",type=Path,help="Override the configured S1P with a new feed-point sweep")
     args=p.parse_args()
     try:
-        result=analyze(args.config,args.load)
+        result=analyze(args.config,args.load,args.feed_report)
         print(json.dumps(result,indent=2,allow_nan=False))
     except (ValueError,KeyError,IndexError,TypeError,ArithmeticError,AttributeError,OSError) as exc:
         p.error(str(exc))
-    raise SystemExit(int(result["sampled_status"]=="over"))
+    raise SystemExit({"over":1,"within":0,"unconfirmed":3}[result["sampled_status"]])
