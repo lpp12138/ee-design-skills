@@ -1,4 +1,4 @@
-"""Run the two local openEMS meshes, angular integration and S1P readback."""
+"""Run local dipole and shielded stub field models with mesh comparisons."""
 import json
 from pathlib import Path
 import shutil
@@ -70,7 +70,11 @@ def run(directory):
         patterns[cell] = read_json(directory, sys.executable, RF/"pattern.py", trace.with_suffix(".csv"))
     reader = read_json(directory, "uv", "run", CHECK, "rf", directory/"mesh-3.s1p")
     delta, errors = verify(rows, patterns, reader)
-    return int(bool(errors)), dict(status="failed" if errors else "passed", errors=errors,
+    stub = read_json(directory, sys.executable, ROOT/"ee-pcb-layout/scripts/stub_em.py", directory/"stub.csv")
+    for key, expected in (("fine", 21.75), ("short", 25.15)):
+        if abs(stub["cases"][key]["notch_ghz"]-expected) > .5:
+            errors.append(f"Unexpected {key} stub frequency")
+    return int(bool(errors)), dict(stub=stub, status="failed" if errors else "passed", errors=errors,
                                    relative_shift=delta, meshes=rows, patterns=patterns, readback=reader)
 
 
