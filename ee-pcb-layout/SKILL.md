@@ -19,7 +19,7 @@ description: 规划或审查 PCB 布局布线、层叠与阻抗、KiCad 多负�
 
 验证 I²C 时按照 [上拉角点与示波器验证](references/i2c.md) 运行 scripts/i2c.py。区分 SCL 和 SDA，分别记录模块并联上拉、最弱灌电流能力、负载及探头电容。将模型预测和捕获边沿分开报告。采集连续时钟后加 --clock，分别核对最短高电平、最短低电平和最快周期，并定位最差脉冲。
 
-需要估算单端线宽、阻抗公差和群延时时，按 [控阻截面与制造角点](references/impedance.md) 运行 scripts/impedance.py。审查 KiCad 跨缝时按 [检查参考铜覆盖](references/guide.md#检查参考铜覆盖) 用 scripts/return_path.py 导出缺口坐标和 SVG。信号换层时按 [核对换层回流过孔](references/guide.md#核对换层回流过孔) 用 scripts/stitch.py 检查同网参考层，结合原生 DRC 排除孤岛。按 [过孔残桩与背钻](references/stubs.md) 用 scripts/stubs.py 提取未用孔段，对照板厂层深和误差上界估计首次陷波。需要检查理想支节近似时，用 scripts/stub_em.py 对比屏蔽结构的直通、两种长度与两档网格，单独说明与目标板的几何差异。需要提取时延路径时按 [路径提取](references/guide.md#从-kicad-提取路径) 运行 scripts/kicad_routes.py。已有走线分段数据时，按 [分层时延工具](references/guide.md#使用分层时延工具) 运行 scripts/delay.py，区分差分对偏差、组内跨度与相对选通信号偏差。
+需要估算单端线宽、阻抗公差和群延时时，按 [控阻截面与制造角点](references/impedance.md) 运行 scripts/impedance.py。审查 KiCad 跨缝时按 [检查参考铜覆盖](references/guide.md#检查参考铜覆盖) 用 scripts/return_path.py 导出缺口坐标和 SVG。信号换层时按 [核对换层回流过孔](references/guide.md#核对换层回流过孔) 用 scripts/stitch.py 检查同网参考层，结合原生 DRC 排除孤岛。按 [过孔残桩与背钻](references/stubs.md) 用 scripts/stubs.py 提取未用孔段，对照板厂层深和误差上界估计首次陷波。需要检查理想支节近似时，用 scripts/stub_em.py 对比屏蔽结构的直通、两种长度与两档网格，单独说明与目标板的几何差异。需要级联时用 --touchstone 导出双向激励的 S2P，并检查复数互易误差、功率守恒和参考面。需要提取时延路径时按 [路径提取](references/guide.md#从-kicad-提取路径) 运行 scripts/kicad_routes.py。已有走线分段数据时，按 [分层时延工具](references/guide.md#使用分层时延工具) 运行 scripts/delay.py，区分差分对偏差、组内跨度与相对选通信号偏差。
 
 ## 交付
 

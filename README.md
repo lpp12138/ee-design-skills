@@ -98,7 +98,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 运行 openEMS 电磁仿真
 
-[三维残桩对照](ee-pcb-layout/references/stubs.md#用三维场求解检查理想公式) 在屏蔽条带中心加入 1.4 mm 圆柱，细网格求得 21.75 GHz，低于理想开路支节的 26.77 GHz。工具同时复算无残桩直通、网格加密和缩短圆柱三种对照。
+[三维残桩对照](ee-pcb-layout/references/stubs.md#用三维场求解检查理想公式) 在屏蔽条带中心加入 1.4 mm 圆柱，细网格求得 21.75 GHz，低于理想开路支节的 26.77 GHz。工具同时复算无残桩直通、网格加密和缩短圆柱三种对照，支持双向激励导出 [S2P 样例](ee-pcb-layout/assets/stub-fine.s2p)，可直接用于[射频级联](ee-pcb-layout/references/stubs.md#双向激励与射频工具联用)。
 
 [自由空间条带偶极子教程](ee-rf/references/fdtd.md) 演示从三维网格、集总端口到复数 Touchstone 文件和单频远场方向图的流程。需要 openEMS 与 Octave 接口。默认 make test 检查后处理，GitHub Actions 另设 openems 任务在 Debian 容器中实际求解两种网格，并用 scikit-rf 回读结果。
 

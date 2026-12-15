@@ -53,10 +53,10 @@ ngspice -n -b ee-pcb-layout/assets/stubs.cir
 
 [openEMS 算例](../scripts/stub_em.m)取前例的 1.4 mm 残桩长度，建立独立的屏蔽测试结构。它用于检验几何变化对陷波的影响。它没有导入前述 KiCad 板的完整叠层、换层路径、焊盘、反焊盘或回流孔。
 
-在装有 openEMS 和 Octave 接口的 Linux 环境运行，依赖说明见[本地验证](../../tools/README.md)。脚本将五组扫描保存在一个 CSV 中，摘要 JSON 写入标准输出。
+在装有 openEMS 和 Octave 接口的 Linux 环境运行，依赖说明见[本地验证](../../tools/README.md)。脚本对五种几何和网格组合分别做两次激励，将五组扫描保存在一个 CSV 中，摘要 JSON 写入标准输出。
 
 ```sh
-python3 ee-pcb-layout/scripts/stub_em.py reports/stub.csv
+python3 ee-pcb-layout/scripts/stub_em.py reports/stub.csv --touchstone reports/ports
 ```
 
 ![两种网格下的直通与残桩传输曲线，虚线为理想 1.4 mm 支节预测值](../assets/stub-em.svg)
@@ -64,7 +64,7 @@ python3 ee-pcb-layout/scripts/stub_em.py reports/stub.csv
 ### 如何搭建对照
 
 - 使用 3.2 × 2 × 2 mm 的六面理想导体屏蔽腔，内部均匀填充相对介电常数为 4 的无损介质。长 2.4 mm、宽 0.3 mm 的零厚度理想导体条带距离顶壁 0.2 mm。中心向下连接半径 0.15 mm 的实心导体圆柱。末端与底壁有间隙，1.4 mm 圆柱的间隙为 0.4 mm。调整长度也会改变间隙。
-- 两个 50 Ω 集总端口从顶壁接到条带两端，只激励端口 1。按 [calcPort](https://raw.githubusercontent.com/thliebig/openEMS/master/matlab/calcPort.m) 取反射波与入射波之比，写入 S11 和 S21 的实部、虚部。只有正向激励，不能据此直接构成完整双端口文件。端口参考面未移动。
+- 两个 50 Ω 集总端口从顶壁接到条带两端，依次激励端口 1、端口 2。按 [calcPort](https://raw.githubusercontent.com/thliebig/openEMS/master/matlab/calcPort.m) 提取两个端口的复数入射波和出射波，逐频点求解完整散射矩阵。端口参考面未移动。
 - 在 50 和 25 µm 两种均匀网格下分别求解无圆柱的直通和带 1.4 mm 圆柱的结构，再在细网格上缩短至 1.2 mm。采用 23 GHz 中心、12 GHz 带宽参数的高斯激励，在 15–31 GHz 每 50 MHz 取样。能量停止阈值为初始峰值的 10⁻⁵，最多 80000 步。参考 [openEMS 网格指南](https://wiki.openems.de/index.php/FDTD_Mesh.html)。
 - 用同网格的 S21 幅度分贝值相减，寻找相对直通衰减最深的采样点。该对照用于识别测试结构自身的传输起伏，未去除端口失配。CSV 的 power_sum 为 |S11|² + |S21|²，无损封闭双端口假设下应接近 1。
 
@@ -83,3 +83,29 @@ Debian 12、openEMS 0.0.35 的一次运行得到以下结果。网格频移按�
 此例中，缩短圆柱后陷波上移。三维结果低于理想公式的角点估计，说明该角点只覆盖公式内指定的参数变化。端部电场、接入结构和屏蔽边界也会改变响应。不能把这里的百分比当作通用修正系数，也不能由此给实际板签核。
 
 脚本的回归判据为网格频移不超过 3%，直通损耗不超过 1 dB，功率和偏差不超过 0.05，谷底位于扫描区间内且相对直通至少衰减 20 dB，缩短圆柱后谷底上移。通过返回 0，回归超限返回 1，求解或数据异常返回 2。这些判据仅用于复核算例。
+
+### 双向激励与射频工具联用
+
+先用 [openEMS 的端口波定义](https://docs.openems.de/en/latest/octave/Tutorials/Circ_Waveguide.html) 固定两端的电压、电流方向和 50 Ω 参考阻抗。一次只激励一端，另一端的负载保留。第 j 次仿真中，把所有端口波除以激励端的入射波，得到该次激励下的归一化入射向量和出射向量。分别作为矩阵 A 和 B 的第 j 列。令 p、q 为两次仿真中未激励端的归一化入射波，r 和 t 为归一化反射与传输。
+
+```text
+A = [1  q]     B = [r₁ t₂]     B = S A
+    [p  1]         [t₁ r₂]     S = B A⁻¹
+```
+
+本次复算中，未激励端的最大入射幅度比约 3.06%。直接令 p 和 q 为零会忽略这部分波。两次激励都保留复相位，求解后不强制镜像对称或互易，以便看出数值误差。
+
+- 互易检查用 |S21 − S12|，两者幅度相等仍可能存在相位差。一般互易网络的两端反射不必相等。
+- 对该无损屏蔽结构，计算 SᴴS − I 各元素模的最大值。除两列功率和外，还检查列间内积 conj(S11) S12 + conj(S21) S22。参见 [Oregon State 微波网络讲义](https://classes.engr.oregonstate.edu/eecs/fall2021/ece580/Lecture%20Notes/Andreas%20WeisshaarECE580_guest-lecture.pdf#page=11)。有损或辐射结构的端口功率可以流向其他通道，不应直接套用本例的无损判据。
+- 此算例把最大互易误差和最大无损误差分别限制在 0.01 和 0.05。各组的实际最大值见 JSON 的 networks。对照 CSV 中的 reciprocity_error、column_overlap、power_sum、reverse_power_sum 和 passive_incident_ratio 可定位具体频点。
+
+加上 `--touchstone reports/ports` 后，输出 coarse-through.s2p、coarse.s2p、fine-through.s2p、fine.s2p 和 short.s2p。按 [IBIS Touchstone 规范](https://www.ibis.org/touchstone_ver2.1/touchstone_ver2_1.pdf#page=10) 的传统双端口顺序写出 S11、S21、S12、S22，频率单位 Hz，实部与虚部成对。CSV 按列名取值。省略该选项时仍做两次激励并导出全部复数到 CSV。
+
+仓库保留一次运行的[细网格 1.4 mm 双端口文件](../assets/stub-fine.s2p)。无需重新运行场求解器即可从仓库根目录执行以下两条命令。
+
+```sh
+uv run ee-sim-verify/scripts/check.py rf ee-pcb-layout/assets/stub-fine.s2p --parameter S21
+uv run ee-rf/scripts/cascade.py ee-pcb-layout/assets/stub-fine.s2p ee-pcb-layout/assets/stub-fine.s2p
+```
+
+该文件在 21.75 GHz 的单段插损约 47.88 dB。把两个相同网络直接连接，计入端口间多次反射后，该点插损约 98.56 dB。这个级联练习假设两段只通过端口相连，忽略实际相邻结构间的电磁耦合。数值仅复现这份采样文件，不能据此推断实际板的陷波深度。

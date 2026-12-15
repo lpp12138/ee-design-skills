@@ -5,6 +5,7 @@ args = argv();
 depth = str2double(args{1});
 step = str2double(args{2});
 er = str2double(args{3});
+source_port = str2double(args{4});
 fdtd = InitFDTD('NrTS', 80000, 'EndCriteria', 1e-5);
 fdtd = SetGaussExcite(fdtd, 23e9, 12e9);
 fdtd = SetBoundaryCond(fdtd, repmat({'PEC'}, 1, 6));
@@ -21,15 +22,21 @@ csx = AddBox(csx, 'signal', 10, [-1.2 -0.15 0], [1.2 0.15 0]);
 if depth > 0
   csx = AddCylinder(csx, 'signal', 10, [0 0 0], [0 0 -depth], 0.15);
 endif
-[csx, a] = AddLumpedPort(csx, 5, 1, 50, [-1.2 -0.15 0.2], [-1.2 0.15 0], [0 0 1], true);
-[csx, b] = AddLumpedPort(csx, 5, 2, 50, [1.2 -0.15 0.2], [1.2 0.15 0], [0 0 1], false);
+[csx, a] = AddLumpedPort(csx, 5, 1, 50, [-1.2 -0.15 0.2], [-1.2 0.15 0], [0 0 1], source_port == 1);
+[csx, b] = AddLumpedPort(csx, 5, 2, 50, [1.2 -0.15 0.2], [1.2 0.15 0], [0 0 1], source_port == 2);
 WriteOpenEMS('model.xml', fdtd, csx);
 assert(system('openEMS model.xml --numThreads=2') == 0);
 freq = linspace(15e9, 31e9, 321);
 a = calcPort(a, '.', freq, 'RefImpedance', 50);
 b = calcPort(b, '.', freq, 'RefImpedance', 50);
-s11 = a.uf.ref ./ a.uf.inc;
-s21 = b.uf.ref ./ a.uf.inc;
+if source_port == 2
+  [a, b] = deal(b, a);
+endif
+reflection = a.uf.ref ./ a.uf.inc;
+transmission = b.uf.ref ./ a.uf.inc;
+residual = b.uf.inc ./ a.uf.inc;
 fid = fopen('sweep.dat', 'w');
-fprintf(fid, '%.12g %.12g %.12g %.12g %.12g\n', [freq(:), real(s11(:)), imag(s11(:)), real(s21(:)), imag(s21(:))].');
+values = [freq(:), real(reflection(:)), imag(reflection(:)), real(transmission(:)), ...
+          imag(transmission(:)), real(residual(:)), imag(residual(:))];
+fprintf(fid, '%.15g %.15g %.15g %.15g %.15g %.15g %.15g\n', values.');
 fclose(fid);
