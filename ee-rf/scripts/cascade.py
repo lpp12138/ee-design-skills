@@ -13,8 +13,8 @@ import skrf
 
 
 def load(paths, reverse):
-    if len(paths) < 2 or not set(reverse) <= set(range(1, len(paths)+1)):
-        raise ValueError("Supply at least two stages and valid one-based reverse indices")
+    if not paths or not set(reverse) <= set(range(1, len(paths)+1)):
+        raise ValueError("Supply stages and valid one-based reverse indices")
     nets = []
     for i, path in enumerate(paths, 1):
         net = skrf.Network(str(path))
@@ -50,6 +50,8 @@ def loss(s):
 
 
 def aligned(a):
+    if len(a.files) < 2:
+        raise ValueError('Supply at least two stages')
     nets, z0 = load(a.files, a.reverse)
     f = grid(nets, a)
     stages = []
