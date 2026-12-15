@@ -46,6 +46,10 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [多层铜面与孔壁模型](ee-pcb-layout/references/bridge.md) 从 KiCad 过孔和同网填充构建层间连接。2 A 对称测试板的两枚过孔各分担约 1 A，跨层总压降约 2.514 mV。改变孔铜或中间层取电后，逐段检查分流与功耗。
 
+## 选择晶振负载电容
+
+[晶振布局与起振算例](ee-pcb-layout/references/crystal.md) 将引脚、走线和跨端寄生计入负载，用 ngspice 对照谐振频率与小信号负阻。16 MHz 示例里两颗 22 pF 的最差频偏为 −50.77 ppm。换用两颗 21 pF 后满足示例预算，估算起振比值仅为 5.08，需要实板复核。
+
 ## 比较 I²C 上拉预测与示波器边沿
 
 [选型与波形示例](ee-pcb-layout/references/i2c.md) 演示如何合并模块上的两颗 4.7 kΩ 上拉，计算公差和总线电容角点，再测量 SCL、SDA。示例 SDA 最慢预测值为 292.7 ns，合成采样为 350 ns，超过快速模式上限 50 ns。另一个示例用 `--clock` 定位到 400 kHz 时钟里仅持续 500 ns 的高电平。
@@ -128,7 +132,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 11 项满足、35 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 11 项满足、36 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 

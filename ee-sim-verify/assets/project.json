@@ -571,6 +571,20 @@
       ]
     },
     {
+      "id": "XTAL-01",
+      "name": "晶振负载与起振",
+      "tool": "crystal",
+      "args": ["../../ee-pcb-layout/assets/crystal.json"],
+      "evidence": "16 MHz 合成示例，已装两颗 22 pF，电容公差 ±5%，包含两侧对地与跨端寄生",
+      "source": "按 crystal.json 的 ±45 ppm 与跨导比大于 5 判定，推荐值不代替已装值",
+      "metrics": [
+        {"path": "installed.lower_ppm", "label": "频偏下界", "unit": "ppm", "min": -45},
+        {"path": "installed.upper_ppm", "label": "频偏上界", "unit": "ppm", "max": 45},
+        {"path": "installed.worst_start.gain", "label": "最小跨导比"},
+        {"path": "recommended.cap_pf", "label": "候选单颗容量", "unit": "pF"}
+      ]
+    },
+    {
       "id": "CLK-01",
       "name": "时钟边沿与频偏",
       "tool": "edges",

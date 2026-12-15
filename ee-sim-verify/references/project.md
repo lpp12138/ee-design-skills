@@ -15,6 +15,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | tool | 输入与用途 |
 | --- | --- |
 | skew | [差分对偏斜](skew.md)，S4P、极性、偏斜先验与 SCD21 上限，按原始测量判定并对比虚拟补偿 |
+| crystal | [晶振负载与起振](../../ee-pcb-layout/references/crystal.md)，按已装电容判定，保留候选电容及角点 |
 | edges | [时钟边沿测量](../../ee-analog-precision/references/edges.md)，时间戳或电压波形 CSV、标称频率和时域限值 |
 | jitter | [时钟相噪与抖动](../../ee-analog-precision/references/jitter.md)，单边带相噪 CSV、独立抖动与多输入频率 SNR 目标 |
 | psrr | [ADC 供电杂散](../../ee-analog-precision/references/psrr.md)，纹波谱线、PSRR 或边带响应和可选的多负载 PDN 报告 |
