@@ -32,6 +32,33 @@ def simulate(cfg, corner, resistor, folder):
     if edge>=ui:
         raise ValueError("Edge must finish in one UI")
     step = min(positive(cfg["step_ps"]),edge/8,flight/8,ui/40)
+    lead = positive(corner.get("lead_ps",0),True)
+    if lead > flight:
+        raise ValueError("Lead delay exceeds total flight time")
+    lead_z = positive(corner.get("lead_z0_ohm",z0))
+    # A zero-ohm link on a uniform trace has no physical discontinuity.
+    # A redundant transmission-line junction can create interpolation spikes.
+    split = bool(lead and (resistor or lead_z != z0))
+    if split:
+        step = min(step, lead/4)
+        if flight > lead:
+            step = min(step,(flight-lead)/4)
+        far = "tx" if lead < flight else "rx"
+        near = "before" if resistor else far
+        network = [f"Rsource src pin {driver}",
+                   f"Tlead pin 0 {near} 0 Z0={lead_z} TD={lead*1e-12}"]
+        if resistor:
+            network.append(f"Rseries before {far} {resistor}")
+        if lead < flight:
+            network.append(f"Tline tx 0 rx 0 Z0={z0} TD={(flight-lead)*1e-12}")
+        probes = f"v(rx) v({far}) v(pin) v({near})"
+        columns = ["time_s","voltage_v","tx_v","pin_v","before_v"]
+    else:
+        network = [f"Rsource src tx {driver+resistor}",
+                   f"Tline tx 0 rx 0 Z0={z0} TD={flight*1e-12}"]
+        probes = "v(rx) v(tx)"
+        columns = ["time_s","voltage_v","tx_v"]
+    circuit = "\n".join(network)
     start = (warm*len(bits)*ui+delay)*1e-12
     stop = start+(len(bits)+1)*ui*1e-12
     pattern = bits*(warm+2+int(delay/(ui*len(bits))))
@@ -46,15 +73,14 @@ def simulate(cfg, corner, resistor, folder):
     cap = f"Crx rx 0 {load*1e-12}" if load else ""
     deck = f"""NRZ point-to-point source termination
 {source}
-Rsource src tx {driver+resistor}
-Tline tx 0 rx 0 Z0={z0} TD={flight*1e-12}
+{circuit}
 {cap}
 Rleak rx 0 1e12
 .control
 set numdgt=16
 set wr_singlescale
 tran {step*1e-12} {stop} 0 {step*1e-12}
-wrdata response.dat v(rx) v(tx)
+wrdata response.dat {probes}
 quit
 .endc
 .end
@@ -73,7 +99,7 @@ quit
     params.update(start_s=start,waveform="wave.csv",max_gap_ui=1.1*step/ui)
     with (folder/"wave.csv").open("w",newline="") as stream:
         writer = csv.writer(stream)
-        writer.writerow(["time_s","voltage_v","tx_v"])
+        writer.writerow(columns)
         writer.writerows(response)
     rows,skipped = traces(params,folder)
     if skipped:
@@ -84,7 +110,9 @@ quit
     limits = dict(aperture=result["aperture_margin_v"],undershoot=low[0]-finite(cfg["min_rx_v"]),
                   overshoot=finite(cfg["max_rx_v"])-high[0])
     result.update(min_rx_v=low[0],max_rx_v=high[0],min_bit=low[1],max_bit=high[1],
-                  reflection=(driver+resistor-z0)/(driver+resistor+z0),step_ps=step,
+                  reflection=((driver-lead_z)/(driver+lead_z) if lead else
+                              (driver+resistor-z0)/(driver+resistor+z0)),step_ps=step,
+                  lead_ps=lead, post_ps=flight-lead, split_line=split,
                   margin_v=min(limits.values()),failed=[k for k,v in limits.items() if v<0])
     result["sampled_status"] = "over" if result["failed"] else "within"
     return result,params,rows,deck

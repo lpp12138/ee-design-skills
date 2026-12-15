@@ -76,3 +76,5 @@ python3 ee-pcb-layout/scripts/eye.py reports/lines/r4_c1_lo/eye.json --svg repor
 将最大步长从 5 ps 降到 2.5 ps、1.25 ps，33 Ω 的最差裕量分别为 +10.053、+9.978、+9.965 mV。39 Ω 分别为 −0.630、−0.621、−0.618 mV。2.5 ps 步长下预热从一遍增加到三遍，两项变化均低于 0.001 mV。用 `tolerance_pct = 0` 单独检查标称 39 Ω 时，窗口还有约 2.3 mV 裕量。
 
 运行 `python3 -m unittest discover -s ee-pcb-layout -p test_termination.py`，用开路首波、二次反射和匹配源驱动电容的斜坡响应核对模型。无钳位模型在失配时可能给出明显超出电源轨的电压。真实引脚的钳位电流和极值应使用器件模型与实测验证。这个例子的毫伏级差异不足以单独决定量产选型。
+
+电阻前有不可忽略的走线时，按 [源端电阻放置](placement.md) 扫描实际位置，或在 corners 各角点中指定 lead_ps，保留该段传输线。

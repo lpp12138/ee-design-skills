@@ -1,0 +1,6 @@
+{
+  "termination": "placement-line.json",
+  "total_mm": 50,
+  "installed_mm": 15,
+  "candidates_mm": [1, 2, 5]
+}

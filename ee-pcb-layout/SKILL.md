@@ -1,6 +1,6 @@
 ---
 name: ee-pcb-layout
-description: 规划或审查 PCB 布局布线、层叠与阻抗、KiCad 多负载直流压降、铺铜平面与支路分流、微带线和 GCPW 公差、混合信号分区、回流、差分对、串扰、源端串联匹配、传输线反射、S2P 通道眼图、S4P 差分眼图与共模电压、差分对偏斜与离散延迟选档、码间串扰、NRZ 眼图、源同步 SDR/DDR 选通、建立保持时间和高速信号完整性。适用于 I²C 上拉选型与波形分析、USB、DDR、时钟、Pierce 晶振负载电容、频偏与起振裕量、ADC 等接口的约束制定、审板与 SI 验证。Use for PCB placement, routing and signal integrity reviews.
+description: 规划或审查 PCB 布局布线、层叠与阻抗、KiCad 多负载直流压降、铺铜平面与支路分流、微带线和 GCPW 公差、混合信号分区、回流、差分对、串扰、源端串联匹配与电阻位置、传输线反射、S2P 通道眼图、S4P 差分眼图与共模电压、差分对偏斜与离散延迟选档、码间串扰、NRZ 眼图、源同步 SDR/DDR 选通、建立保持时间和高速信号完整性。适用于 I²C 上拉选型与波形分析、USB、DDR、时钟、Pierce 晶振负载电容、频偏与起振裕量、ADC 等接口的约束制定、审板与 SI 验证。Use for PCB placement, routing and signal integrity reviews.
 ---
 
 # 从端点约束到实际走线
@@ -21,7 +21,7 @@ description: 规划或审查 PCB 布局布线、层叠与阻抗、KiCad 多负�
 
 已有实测或提取的两端口时按 [通道眼图](references/channel.md) 运行 scripts/channel.py。记录参考面与 DC 来源，核对端接和频率网格，比较截短频带对接收电压的影响。
 
-评估单驱动单接收走线时按 [源端串联匹配](references/termination.md) 运行 scripts/termination.py。固定接收参考，按驱动与线参数、电阻公差扫描，分别检查接收端峰值和采样窗口。
+评估单驱动单接收走线时按 [源端串联匹配](references/termination.md) 运行 scripts/termination.py。固定接收参考，按驱动与线参数、电阻公差扫描，分别检查接收端峰值和采样窗口。若电阻与驱动引脚之间有走线，按 [电阻放置](references/placement.md) 运行 scripts/placement.py，保留前段延时，比较只改位置和同时改阻值的结果。
 
 采集到转发时钟时按 [源同步接收时序](references/strobe.md) 运行 scripts/strobe.py。逐位检查多条数据线，分开报告最差建立、保持和电压裕量，再核查公共采样延迟与通道偏斜。
 
