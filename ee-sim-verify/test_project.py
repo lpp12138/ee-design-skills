@@ -41,6 +41,8 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(snubber["status"], "within")
         self.assertEqual([m["value"] for m in snubber["metrics"][3:6]], [2, 12, 330])
         self.assertAlmostEqual(snubber["metrics"][7]["margin"], 3, delta=.15)
+        self.assertAlmostEqual(snubber["metrics"][8]["value"], 1, delta=.001)
+        self.assertAlmostEqual(snubber["metrics"][10]["value"], 99.95, delta=.01)
         damping = by_id["PWR-04"]
         self.assertEqual(damping["status"], "within")
         self.assertEqual([m["value"] for m in damping["metrics"]], [16, 3, 0])

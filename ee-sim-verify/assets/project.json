@@ -55,9 +55,9 @@
     {
       "id": "PWR-05",
       "name": "开关节点 RC 吸收支路",
-      "tool": "snubber",
-      "args": ["../../ee-power-emi/assets/snubber.json"],
-      "evidence": "三组合成测频数据，去除 10 pF 探头负载，12 V、1 MHz 线性开关模型，ngspice 对照",
+      "tool": "ringing",
+      "args": ["../../ee-power-emi/assets/ringing.json"],
+      "evidence": "三组 ngspice 波形拟合振铃频率和衰减，去除 10 pF 探头负载，12 V、1 MHz 线性开关模型",
       "source": "要求至少一组双边超调不超过 4 V 且电阻平均功耗不超过 55 mW，按功耗优先选择",
       "metrics": [
         {"path": "model.loop_nh", "label": "回路电感", "unit": "nH"},
@@ -67,7 +67,10 @@
         {"path": "selected.r_ohm", "label": "电阻", "unit": "Ω"},
         {"path": "selected.c_pf", "label": "电容", "unit": "pF"},
         {"path": "selected.excursion_v", "label": "加 RC 后超调", "max": 4, "unit": "V"},
-        {"path": "selected.resistor_mw", "label": "电阻功耗", "max": 55, "unit": "mW"}
+        {"path": "selected.resistor_mw", "label": "电阻功耗", "max": 55, "unit": "mW"},
+        {"path": "inferred_loop_ohm", "label": "回路等效损耗", "unit": "Ω"},
+        {"path": "decay_spread_percent", "label": "衰减率相对极差", "unit": "%"},
+        {"path": "captures.0.damped_mhz", "label": "未加电容振铃", "unit": "MHz"}
       ]
     },
     {

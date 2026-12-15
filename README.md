@@ -139,6 +139,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 - [运放噪声预算](ee-analog-precision/references/noise.md) 按频率积分电阻热噪声和运放电压、电流噪声，用 ngspice 复核白噪声。示例比较两种源阻抗对应的 ADC 输入 RMS 码数。
 - [ADC 码密度](ee-analog-precision/references/histogram.md) 从斜坡或正弦采样估算 DNL、端点 INL 与缺码候选，支持原始码流和汇总计数。
 - [ADC 单音 FFT](ee-analog-precision/references/fft.md) 规划相干采样频率，从码流计算 SNR、SINAD、THD、SFDR 和 ENOB，并列出折叠后的谐波位置。
+- [从示波器 CSV 反推回路参数](ee-power-emi/references/ringing.md) 同时提取振铃频率和衰减率，检查多组波形是否支持同一组 RLC 参数，直接给出 RC 候选。
 - [开关节点 RC 吸收](ee-power-emi/references/snubber.md) 从加电容前后的振铃频率反推寄生参数，用 ngspice 对照上升沿过冲、下降沿负峰和电阻平均功耗。示例 12 组候选中有 2 组满足两项预算。
 - [RC 阻尼选型](ee-power-emi/references/damping.md) 交叉检查有效容值、阻抗间隔、支路纹波和电阻功耗。16 个合成组合中有 3 个在两个工况下都满足示例预算。
 - [输入滤波器阻抗交互](ee-power-emi/references/interaction.md) 比较源侧与变换器的复阻抗，定位最小间隔和最大端口扰动增益。示例 RC 阻尼将峰值增益从 14.67 dB 降至 0.75 dB。
