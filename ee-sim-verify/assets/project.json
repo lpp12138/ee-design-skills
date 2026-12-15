@@ -384,6 +384,20 @@
       ]
     },
     {
+      "id": "RF-11",
+      "name": "周期激励下的受扰线电压",
+      "tool": "edge",
+      "args": ["../../ee-rf/assets/modal.s4p", "--ports", "1", "2", "3", "4", "--ohm", "50", "50", "50", "50", "--volts", "2", "--rise-ps", "800", "--fundamental-hz", "250e6", "--max-mv", "8", "--max-delta-mv", "2", "--sample-ps", "750"],
+      "evidence": "RF-10 合成互连，四端匹配，开路摆幅 2 V，线性边沿 800 ps，周期 4 ns",
+      "source": "受扰端绝对偏移上限 8 mV，半带宽对照最大变化 2 mV",
+      "metrics": [
+        {"path": "worst_mv", "label": "两端绝对峰值", "unit": "mV", "max": 8},
+        {"path": "signals.near.above_ps", "label": "近端正超限总时长", "unit": "ps"},
+        {"path": "signals.far.sample_mv", "label": "远端 750 ps 采样", "unit": "mV"},
+        {"path": "delta_mv", "label": "带宽对照变化", "unit": "mV"}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",
