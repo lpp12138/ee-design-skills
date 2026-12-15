@@ -125,6 +125,39 @@ metrics 选择要展示的数字，path 用点分隔嵌套字段，例如 worst.
 - 当源辨识验证失败或相量未校准时，choke 跳过对应行。Markdown 预览前四个跳过频点及原因，JSON 的 data.skipped 保留完整列表。若有效点仍有超限，报告同时标注覆盖不全。若没有可用点，报告证据不足。
 - 计划中每条路径仍需一致的端口顺序、参考面和偏置条件。modes 的输入必须是未装扼流圈时的直通测量。已装器件的波形若再次作为输入，会重复计入滤波效果。
 
+## 检查扫频覆盖
+
+在同一条检查里增加 sweep，分别约束必须直接采样的频点和允许的最大频率间隔。下面的示例要求两端与 100 MHz 谐振点都有数据，相邻原始点间隔不超过 40 MHz。
+
+```json
+"sweep": {
+  "required_hz": [60000000, 100000000, 160000000],
+  "max_gap_hz": 40000000,
+  "tolerance_hz": 0
+}
+```
+
+- required_hz 和 max_gap_hz 可只用其一。最大间隔只检查相邻点，至少需要两个原始点。要保证两端覆盖，显式列出带边。tolerance_hz 为匹配必测点时允许的绝对频差，默认 0。每个原始点最多匹配一个不同的目标频率。
+- JSON 的 coverage.hz 记录实际分析频率。级联、去嵌入和换能增益的 interpolated_hz 分别记录各级或各输入插值的频率。只要任一输入在该处做了插值，该点就不能满足直接采样要求，也不能用来缩短原始点间隔。direct_count 只反映提供给工具的数据，无法识别仪器内部处理或上游已完成的插值。
+- missing_hz 列出未命中的目标，excess_gaps 列出过大的相邻间隔。已知超限保留，另注覆盖不全。仅有覆盖缺口时判定证据不足。报告对比会检查完整频率序列、插值位置与 sweep 条件，任何变化都会停止对该项计算改善量，即使两版极值相近。
+- 支持 check 的 rf 和 emi 模式、skew、match、cascade、deembed、passivity、stability、transducer、coupling、prescan、modes、insertion、interaction、norton 和 choke。modes 和 prescan 使用可评估频点，norton 使用通过独立验证的点，choke 使用参与预测的点。通用 SPICE 结果的横轴可能是时间，不能直接套用此规则。
+
+### 复现一次漏测
+
+[方案 A](../assets/sweep-a.json) 与[方案 B](../assets/sweep-b.json) 使用同一合成响应。50 Ω 直通线上并接一个串联 RLC 支路，R 为 2 Ω，L 为 1 µH，C 按 100 MHz 串联谐振取约 2.533 pF。支路阻抗为 Z 时，S21 = Z/(Z + 25 Ω)。两次都从 60 扫到 160 MHz，各取 5 点，最大相邻间隔都是 40 MHz。只有中间一点从 100 移到了 120 MHz。
+
+![两套采样频率落在同一条响应曲线上，B 漏测了 100 MHz 陷波](../assets/sweep.svg)
+
+从仓库根目录逐条运行，预期退出码依次为 1、3、3。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/sweep-a.json --out reports/grid-a
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/sweep-b.json --out reports/grid-b
+python3 ee-sim-verify/scripts/compare.py reports/grid-a.json reports/grid-b.json --out reports/grid-diff
+```
+
+A 的最低 S21 为 −22.61 dB，低于 −3 dB 下限。B 的最低采样值约 −0.059 dB，但没有测到 100 MHz。报告会列出该缺口，并将两版标为频点变化。复测时应在陷波附近加密采样，再用一致频率重跑两版。[Keysight FieldFox 扫频说明](https://helpfiles.keysight.com/csg/A_Series_FieldFox_WebHelp/Chapter_5_NA_%28Network_Analyzer%29_Mode.htm)还提醒，更改点数可能触发校准插值，需记录实际校准状态。
+
 ## 判读与回归
 
 每次执行计划中的所有检查。Markdown 汇总关键测量值，JSON 还含计划参数、各工具原始结果、退出码和异常信息。某条工具运行失败时继续其他检查。汇总退出码按下表从上到下取首个符合项。

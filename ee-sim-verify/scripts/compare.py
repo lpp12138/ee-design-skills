@@ -43,7 +43,7 @@ def definition(spec):
         else:
             raise ValueError(f'{spec["id"]}: input index {i} refers to a numeric argument')
     return dict(tool=spec.get("tool"), source=spec.get("source"), args=args,
-                routes=spec.get("routes"), input_from=spec.get("input_from"))
+                routes=spec.get("routes"), sweep=spec.get("sweep"), input_from=spec.get("input_from"))
 
 
 def observations(row):
@@ -81,7 +81,8 @@ def upstream(row, rows):
     if "export_csv" in parent:
         samples = csv.DictReader(io.StringIO(parent["export_csv"]))
         grid = [(float(r["hz"]), r.get("status", "ok")) for r in samples]
-    return dict(definition=definition(parent["spec"]), limits=limits, grid=grid)
+    return dict(definition=definition(parent["spec"]), limits=limits, grid=grid,
+                coverage=parent.get("coverage"))
 
 
 def compare_one(key, old, new, before, after):
@@ -100,6 +101,8 @@ def compare_one(key, old, new, before, after):
     left, right = definition(old["spec"]), definition(new["spec"])
     changed = entry["changes"]
     changed.extend(name for name in left if left[name] != right[name])
+    if old.get("coverage") != new.get("coverage"):
+        changed.append("frequency_grid")
     source_a, source_b = upstream(old, before), upstream(new, after)
     if source_a != source_b:
         changed.append("upstream")
@@ -165,7 +168,7 @@ def markdown(report):
              "| 编号 | 原结果 | 新结果 | 变化 | 观测值与裕量变化（新版减旧版） | 证据 |",
              "| --- | --- | --- | --- | --- |"]
     for row in report["results"]:
-        details = list(row["changes"])
+        details = ["频点或插值范围变化" if v == "frequency_grid" else v for v in row["changes"]]
         details.extend(measurement(m) for m in row.get("observations", []))
         for m in row["metrics"]:
             if "value_delta" not in m:

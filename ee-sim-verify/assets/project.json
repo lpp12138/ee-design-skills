@@ -291,6 +291,7 @@
     },
     {
       "id": "SI-01",
+      "sweep": {"required_hz": [1e8, 2e8, 3e8], "max_gap_hz": 1e8},
       "name": "差模转共模",
       "tool": "check",
       "args": ["rf", "pair.s4p", "--parameter", "SCD21", "--ports", "1", "2", "3", "4", "--limit", "-23"],
@@ -303,6 +304,7 @@
     },
     {
       "id": "SI-02",
+      "sweep": {"required_hz": [0, 5e9], "max_gap_hz": 5e8},
       "name": "差分通道偏斜与幅度不平衡",
       "tool": "skew",
       "args": ["skew.s4p", "--ports", "1", "2", "3", "4", "--bound-ps", "100", "--max-scd-db", "-20", "--trim-ps", "12", "--trim-ps", "24", "--trim-ps", "36"],
@@ -319,6 +321,7 @@
     },
     {
       "id": "RF-01",
+      "sweep": {"required_hz": [2.4e9, 2.45e9, 2.5e9], "max_gap_hz": 5e7},
       "name": "射频馈线与滤波器级联",
       "tool": "cascade",
       "args": ["../../ee-rf/assets/feed.s2p", "../../ee-rf/assets/filter.s2p",
@@ -364,6 +367,7 @@
     },
     {
       "id": "RF-04",
+      "sweep": {"required_hz": [1e8, 9e8, 1.8e9, 2.4e9]},
       "name": "放大器带内与带外稳定性",
       "tool": "stability",
       "args": ["../../ee-rf/assets/amplifier.s2p", "--min-mu", "1.1"],
@@ -777,6 +781,7 @@
     },
     {
       "id": "EMI-06",
+      "sweep": {"required_hz": [8e5, 1.6e6, 2.4e6]},
       "name": "非对称双线噪声源的模式转换",
       "tool": "norton",
       "args": ["../../ee-power-emi/assets/norton_mixed.csv", "--reference", "ref", "--coupled", "--min-spread-uv", "2", "--max-error-uv", "1"],
@@ -805,6 +810,7 @@
     },
     {
       "id": "EMI-07",
+      "sweep": {"required_hz": [8e5, 1.6e6, 2.4e6]},
       "name": "非对称噪声源接入扼流圈后的线电压",
       "tool": "choke",
       "input_from": "EMI-06",

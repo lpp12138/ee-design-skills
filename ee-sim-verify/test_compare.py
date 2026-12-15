@@ -143,3 +143,33 @@ class CompareTests(unittest.TestCase):
         a, b = self.pair()
         a["results"][0]["incomplete"] = True
         self.assertEqual(self.run_diff(a, b, 3)["results"][0]["change"], "unknown")
+
+    def test_interior_frequency_change_suppresses_crossing(self):
+        a, b = self.pair()
+        for report, grid in [(a, [100, 200, 400, 500]), (b, [100, 300, 400, 500])]:
+            report["results"][0]["coverage"] = dict(hz=grid, interpolated_hz={})
+        row = self.run_diff(a, b, 3)["results"][0]
+        self.assertIn("frequency_grid", row["changes"])
+        self.assertEqual(row["change"], "changed")
+        self.assertNotIn("crossing", row["metrics"][0])
+        self.assertIn("频点或插值范围变化", self.markdown)
+        b["results"][0]["coverage"] = copy.deepcopy(a["results"][0]["coverage"])
+        self.assertEqual(self.run_diff(a, b, 0)["counts"], {"resolved": 1})
+        b["results"][0]["coverage"]["interpolated_hz"] = {"1": [200]}
+        self.assertEqual(self.run_diff(a, b, 3)["counts"], {"changed": 1})
+
+    def test_resonance_missed_by_second_grid(self):
+        reports = []
+        for key, code in (("a", 1), ("b", 3)):
+            p = subprocess.run([sys.executable, ROOT/"scripts/project.py",
+                                ROOT/f"assets/sweep-{key}.json", "--out", "sweep"],
+                               cwd=self.base, text=True, capture_output=True)
+            self.assertEqual(p.returncode, code, p.stderr)
+            reports.append(json.loads((self.base/"sweep.json").read_text()))
+        first, second = [d["results"][0] for d in reports]
+        for k in ("first", "last", "max_gap", "samples"):
+            self.assertEqual(first["data"][k], second["data"][k])
+        self.assertAlmostEqual(first["data"]["minimum"], -22.60667537)
+        self.assertEqual(second["coverage"]["missing_hz"], [1e8])
+        self.assertEqual(second["data"]["sampled_status"], "within")
+        self.assertEqual(self.run_diff(*reports, 3)["counts"], {"changed": 1})

@@ -1,0 +1,61 @@
+"""Record the evaluated frequency grid and check direct sample coverage."""
+import math
+
+
+def grid(tool, data):
+    if "frequency_hz" in data and isinstance(data["frequency_hz"], list):
+        return data["frequency_hz"]
+    if tool in ("cascade", "deembed"):
+        return data["hz"]
+    if tool in ("stability", "transducer"):
+        return [r["hz"] for r in data["points"]]
+    if tool in ("norton", "choke"):
+        return [r["hz"] for r in data["tones"] if r.get("status", "ok") == "ok"]
+    return None
+
+
+def valid(value):
+    return type(value) in (float, int) and math.isfinite(value) and value >= 0
+
+
+def assess(tool, data, rule):
+    hz = grid(tool, data)
+    if hz is None:
+        if rule is not None:
+            raise ValueError(f"No absolute frequency grid for {tool}")
+        return None
+    if not all(map(valid, hz)) or any(x >= y for x, y in zip(hz, hz[1:])):
+        raise ValueError("Expected increasing finite frequencies in Hz")
+    if rule is None:
+        rule = {}
+    elif not isinstance(rule, dict) or not rule or set(rule) - {"required_hz", "max_gap_hz", "tolerance_hz"}:
+        raise ValueError("Specify required_hz or max_gap_hz and optional tolerance_hz")
+    required = rule.get("required_hz", [])
+    tolerance = rule.get("tolerance_hz", 0)
+    maximum = rule.get("max_gap_hz")
+    if (not isinstance(required, list) or not all(map(valid, required)) or not valid(tolerance)
+            or ("max_gap_hz" in rule and (not valid(maximum) or not maximum))
+            or (rule and not required and maximum is None)):
+        raise ValueError("Use nonnegative required frequencies and tolerance, and a positive gap in Hz")
+    stages = {}
+    if tool == "cascade":
+        stages = {str(i): stage for i, stage in enumerate(data["stages"], 1)}
+    elif tool in ("deembed", "transducer"):
+        stages = data["inputs"]
+    interpolated = {name: stage["interpolated_hz"] for name, stage in stages.items() if stage["interpolated_hz"]}
+    synthetic = {f for frequencies in interpolated.values() for f in frequencies}
+    direct = [f for f in hz if f not in synthetic]
+    # Monotone matching keeps one sample from satisfying two distinct requests.
+    i, missing = 0, []
+    for target in sorted(set(required)):
+        while i < len(direct) and direct[i] < target-tolerance:
+            i += 1
+        if i == len(direct) or direct[i] > target+tolerance:
+            missing.append(target)
+        else:
+            i += 1
+    gaps = [[a, b] for a, b in zip(direct, direct[1:]) if maximum is not None and b-a > maximum]
+    too_few = maximum is not None and len(direct) < 2
+    return dict(hz=hz, interpolated_hz=interpolated, samples=len(hz), direct_count=len(direct),
+                missing_hz=missing, excess_gaps=gaps, too_few=too_few,
+                incomplete=bool(missing or gaps or too_few))

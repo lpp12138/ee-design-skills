@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+from sweep import assess
+
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = {
@@ -201,7 +203,15 @@ def run_one(item, directory, output=None, inputs=None, previous=None):
         for spec in item.get("metrics", []):
             record["metrics"].append(metric(data, spec))
         record["status"], record["incomplete"] = classify(tool, data, result.returncode, record["metrics"])
+        coverage = assess(tool, data, item.get("sweep"))
+        if coverage is not None:
+            record["coverage"] = coverage
+            if coverage["incomplete"]:
+                record["incomplete"] = True
+                if record["status"] != "outside":
+                    record["status"] = "incomplete"
     except (ValueError, KeyError, OSError, IndexError, TypeError, AttributeError) as exc:
+        record["status"] = "error"
         record["error"] = str(exc)
     return record
 
@@ -241,6 +251,18 @@ def markdown(report):
             skipped = row["data"]["skipped"]
             preview = "、".join(f'{r["hz"]:.9g} Hz ({r["reason"]})' for r in skipped[:4])
             details += f"<br>跳过 {len(skipped)} 点，{preview}" + ("…" if len(skipped) > 4 else "")
+        if "sweep" in spec and "coverage" in row:
+            v = row["coverage"]
+            details += f'<br>原始频点 {v["direct_count"]}/{v["samples"]}'
+            if v["missing_hz"]:
+                details += "<br>缺少 " + "、".join(f"{hz:.10g} Hz" for hz in v["missing_hz"][:4])
+                if len(v["missing_hz"]) > 4:
+                    details += f' 等 {len(v["missing_hz"])} 点'
+            if v["excess_gaps"]:
+                gap = v["excess_gaps"][0]
+                details += f'<br>间隔过大 {len(v["excess_gaps"])} 处，首段 {gap[0]:.10g}–{gap[1]:.10g} Hz'
+            if v["too_few"]:
+                details += "<br>原始频点不足两个，无法检查间隔"
         label = LABELS[row["status"]]
         if row["status"] == "outside" and row["incomplete"]:
             label += "，覆盖不全"

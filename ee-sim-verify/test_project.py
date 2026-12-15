@@ -367,3 +367,45 @@ class ProjectTests(unittest.TestCase):
         data, _ = self.execute([bad, target, dict(id="independent", tool="choke", args=target["args"])], code=2)
         self.assertEqual(data["counts"], {"error": 2, "outside": 1})
         self.assertIn("Cannot use bad", data["results"][1]["error"])
+
+    def test_direct_grid_and_gap(self):
+        check = dict(id="s11", tool="check", args=["rf", str(ROOT/"assets/demo.s1p"), "--limit", "-5"],
+                     sweep={"required_hz": [2.4e9, 2.441e9, 2.48e9], "max_gap_hz": 40e6})
+        result, summary = self.execute([check], code=3)
+        self.assertIn("2441000000 Hz", summary)
+        self.assertEqual(result["results"][0]["coverage"]["missing_hz"], [2.441e9])
+        check["sweep"]["tolerance_hz"] = 1e6
+        self.assertEqual(self.execute([check])[0]["counts"], {"within": 1})
+        check["sweep"]["required_hz"].append(2.44e9)
+        self.assertEqual(self.execute([check], code=3)[0]["counts"], {"incomplete": 1})
+        check["sweep"] = {"max_gap_hz": 39e6}
+        check["args"][-1] = "-15"
+        result, text = self.execute([check], code=1)
+        self.assertIn("超限，覆盖不全", text)
+        self.assertEqual(len(result["results"][0]["coverage"]["excess_gaps"]), 2)
+
+    def test_one_point_and_bad_rules(self):
+        check = dict(id="emi", tool="check", args=["emi", str(ROOT/"assets/demo.csv"), "--hi", "150000"])
+        result, _ = self.execute([dict(check, sweep={"max_gap_hz": 1e6})], code=3)
+        self.assertTrue(result["results"][0]["coverage"]["too_few"])
+        bad = [dict(check, id=str(i), sweep=r) for i, r in enumerate(
+            [{"max_gap_hz": -1}, {"required_hz": [True]}, {"typo": 1}])]
+        result, _ = self.execute([check, *bad], code=2)
+        self.assertEqual(result["counts"], {"error": 3, "within": 1})
+
+    def test_interpolation_does_not_fill_required_point(self):
+        rf = ROOT.parent/"ee-rf/assets"
+        with tempfile.TemporaryDirectory() as directory:
+            partial = Path(directory)/"partial.s2p"
+            partial.write_text("".join(line for line in (rf/"feed.s2p").read_text().splitlines(True)
+                                       if not line.startswith("2450 ")))
+            check = dict(id="cascade", tool="cascade",
+                         args=[str(partial), str(rf/"filter.s2p"), "--interpolate", "--max-il-db", "100"],
+                         sweep={"required_hz": [2.45e9], "max_gap_hz": 50e6})
+            result, _ = self.execute([check], code=3)
+            coverage = result["results"][0]["coverage"]
+            self.assertEqual(coverage["interpolated_hz"], {"1": [2.45e9]})
+            self.assertEqual(coverage["missing_hz"], [2.45e9])
+            self.assertEqual(coverage["excess_gaps"], [[2.4e9, 2.5e9]])
+            check["args"][0] = str(rf/"feed.s2p")
+            self.assertEqual(self.execute([check])[0]["counts"], {"within": 1})

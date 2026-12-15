@@ -150,6 +150,8 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 
 [采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、48 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
+[扫频覆盖示例](ee-sim-verify/references/project.md#检查扫频覆盖) 展示了相同频段、点数和最大间隔如何漏掉 100 MHz 陷波。可用 sweep 指定必测点，查看各级插值位置和复测区间。
+
 ## 对比两版验证结果
 
 [复跑 A/B 示例](ee-sim-verify/references/project.md#对比两版报告) 可以看到两版各有一项超限。新版解决了 SDA 上升慢的问题，却新增了 SCL 高电平过短的问题，还缺少电源阶跃复测。用以下命令比较已有 JSON，查看 reports/change.md 中的裕量变化和缺项。

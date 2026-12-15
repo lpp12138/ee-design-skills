@@ -1,0 +1,44 @@
+{
+  "title": "采样方案 B",
+  "checks": [
+    {
+      "id": "RF-100",
+      "name": "直通链路的最小传输幅度",
+      "tool": "check",
+      "args": [
+        "rf",
+        "sweep-b.s2p",
+        "--parameter",
+        "S21",
+        "--lower",
+        "-3"
+      ],
+      "input_indices": [
+        1
+      ],
+      "sweep": {
+        "required_hz": [
+          60000000.0,
+          100000000.0,
+          160000000.0
+        ],
+        "max_gap_hz": 40000000.0
+      },
+      "source": "演示要求 S21 不低于 −3 dB，必须覆盖两端及 100 MHz",
+      "evidence": "同一合成 RLC 模型，采样点为 60, 80, 120, 140, 160 MHz",
+      "metrics": [
+        {
+          "path": "minimum",
+          "label": "最低 S21",
+          "unit": "dB",
+          "min": -3
+        },
+        {
+          "path": "minimum_at",
+          "label": "最低点",
+          "unit": "Hz"
+        }
+      ]
+    }
+  ]
+}
