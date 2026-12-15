@@ -9,7 +9,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - uses: astral-sh/setup-uv@v10
+      - name: Install uv
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/python" -m pip install uv
+          echo "$RUNNER_TEMP/tools/bin" >> "$GITHUB_PATH"
       - name: Install ngspice
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
