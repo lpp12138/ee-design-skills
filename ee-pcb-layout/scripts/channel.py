@@ -16,8 +16,8 @@ from differential import receiver, common_metrics, pin_metrics
 from eye import analyze as eye_metrics, finite, fold, plot
 
 
-def network(cfg, folder, freq):
-    net = skrf.Network(str(folder/cfg["network"]))
+def network(cfg, folder, freq, load=skrf.Network):
+    net = load(str(folder/cfg["network"]))
     f,s,z = net.f,net.s,net.z0
     ports = 4 if "differential" in cfg else 2
     if net.nports!=ports or len(f)<2 or np.any(net.port_modes!="S"):
@@ -53,7 +53,7 @@ def transfer(s,z,freq,rs,rl,cl):
     return math.sqrt(zs*zl)/(rs+zs)*(1+gl)*s[:,1,0]/denominator
 
 
-def analyze(cfg,folder,export=None):
+def analyze(cfg,folder,export=None, *, load=skrf.Network):
     bits = cfg["bits"]
     if not isinstance(bits,str) or set(bits)!={"0","1"}:
         raise ValueError("Use a periodic binary pattern containing both levels")
@@ -76,7 +76,7 @@ def analyze(cfg,folder,export=None):
         raise ValueError("Cover the bit-rate Nyquist frequency and sample above twice the last harmonic")
     k = np.arange(count+1)
     freq = k*fundamental
-    s,z,interpolated,spacing = network(cfg,folder,freq)
+    s,z,interpolated,spacing = network(cfg,folder,freq,load)
     # Bit impulses convolved with a unit-width rectangle and a causal ramp kernel.
     levels = np.array(list(bits),dtype=float)
     source = np.fft.fft(levels)[k%len(bits)]*swing/len(bits)
