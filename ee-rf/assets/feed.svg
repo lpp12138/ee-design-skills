@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="410" viewBox="0 0 820 410"><rect width="820" height="410" fill="#fafbfe"/><g fill="#173348" font-family="Helvetica,Arial,sans-serif" font-size="15">
+<text x="410" y="32" fill="#173348" font-size="22" text-anchor="middle">Return loss at two reference planes (dB)</text>
+<circle cx="175" cy="61" r="5" fill="#006f84"/>
+<text x="190" y="66" fill="#006f84" font-size="16" text-anchor="start">VNA port</text>
+<circle cx="355" cy="61" r="5" fill="#b54312"/>
+<text x="371" y="66" fill="#b54312" font-size="16" text-anchor="start">Antenna feed point and error bounds</text>
+<path d="M70,350L765,350" stroke="#d6e1eb" stroke-width="1"/>
+<text x="57" y="355" fill="#173348" font-size="15" text-anchor="end">4</text>
+<path d="M70,298L765,298" stroke="#d6e1eb" stroke-width="1"/>
+<text x="57" y="303" fill="#173348" font-size="15" text-anchor="end">6</text>
+<path d="M70,246L765,246" stroke="#d6e1eb" stroke-width="1"/>
+<text x="57" y="251" fill="#173348" font-size="15" text-anchor="end">8</text>
+<path d="M70,194L765,194" stroke="#344c5d" stroke-width="1.5"/>
+<text x="57" y="199" fill="#173348" font-size="15" text-anchor="end">10</text>
+<path d="M70,142L765,142" stroke="#d6e1eb" stroke-width="1"/>
+<text x="57" y="147" fill="#173348" font-size="15" text-anchor="end">12</text>
+<path d="M70,90L765,90" stroke="#d6e1eb" stroke-width="1"/>
+<text x="57" y="95" fill="#173348" font-size="15" text-anchor="end">14</text>
+<text x="755" y="186" fill="#173348" font-size="14" text-anchor="end">Limit</text>
+<text x="180" y="382" fill="#173348" font-size="16" text-anchor="middle">2.40 GHz</text>
+<path d="M180,164.49280410284894L180,304.0439272235701" stroke="#9aaeba" stroke-width="1.5"/>
+<circle cx="180" cy="164.49280410284894" r="5" fill="#006f84"/>
+<text x="199" y="169.49280410284894" fill="#006f84" font-size="15" text-anchor="start">11.13</text>
+<circle cx="180" cy="304.0439272235701" r="5" fill="#b54312"/>
+<text x="199" y="309.0439272235701" fill="#b54312" font-size="15" text-anchor="start">5.77</text>
+<path d="M180,311.9737347052859L180,295.87558505706033" stroke="#b54312" stroke-width="2"/>
+<path d="M170,311.9737347052859L190,311.9737347052859" stroke="#b54312" stroke-width="2"/>
+<path d="M170,295.87558505706033L190,295.87558505706033" stroke="#b54312" stroke-width="2"/>
+<text x="400" y="382" fill="#173348" font-size="16" text-anchor="middle">2.45 GHz</text>
+<path d="M400,136.06270583866814L400,272.26779887263507" stroke="#9aaeba" stroke-width="1.5"/>
+<circle cx="400" cy="136.06270583866814" r="5" fill="#006f84"/>
+<text x="419" y="141.06270583866814" fill="#006f84" font-size="15" text-anchor="start">12.23</text>
+<circle cx="400" cy="272.26779887263507" r="5" fill="#b54312"/>
+<text x="419" y="277.26779887263507" fill="#b54312" font-size="15" text-anchor="start">6.99</text>
+<path d="M400,281.0967847480291L400,263.1305235072786" stroke="#b54312" stroke-width="2"/>
+<path d="M390,281.0967847480291L410,281.0967847480291" stroke="#b54312" stroke-width="2"/>
+<path d="M390,263.1305235072786L410,263.1305235072786" stroke="#b54312" stroke-width="2"/>
+<text x="620" y="382" fill="#173348" font-size="16" text-anchor="middle">2.50 GHz</text>
+<path d="M620,104.12690856900724L620,235.95568058109342" stroke="#9aaeba" stroke-width="1.5"/>
+<circle cx="620" cy="104.12690856900724" r="5" fill="#006f84"/>
+<text x="639" y="109.12690856900724" fill="#006f84" font-size="15" text-anchor="start">13.46</text>
+<circle cx="620" cy="235.95568058109342" r="5" fill="#b54312"/>
+<text x="639" y="240.95568058109342" fill="#b54312" font-size="15" text-anchor="start">8.39</text>
+<path d="M620,245.97624203944247L620,225.5207771533025" stroke="#b54312" stroke-width="2"/>
+<path d="M610,245.97624203944247L630,245.97624203944247" stroke="#b54312" stroke-width="2"/>
+<path d="M610,225.5207771533025L630,225.5207771533025" stroke="#b54312" stroke-width="2"/>
+</g></svg>
