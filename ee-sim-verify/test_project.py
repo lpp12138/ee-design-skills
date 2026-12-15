@@ -27,9 +27,19 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_missing_clock_edge(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"gap.csv"
+            path.write_text("time_s\n0\n8e-9\n24e-9\n32e-9\n")
+            clock = next(c for c in json.loads(EXAMPLE.read_text())["checks"] if c["id"]=="CLK-01")
+            clock["args"][0] = str(path)
+            data, summary = self.execute([clock], code=3)
+            self.assertEqual(data["counts"], {"incomplete": 1})
+            self.assertEqual(data["results"][0]["data"]["suspect_intervals"][0]["index"], 1)
+
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 10, "outside": 35, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 11, "outside": 35, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -124,6 +134,10 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(tdr["status"], "outside")
         self.assertAlmostEqual(tdr["metrics"][1]["value"], 75, delta=0.2)
         self.assertEqual(tdr["data"]["excursions"][0]["direction"], "high")
+        clock = by_id["CLK-01"]
+        self.assertEqual(clock["status"], "within")
+        self.assertAlmostEqual(clock["metrics"][2]["margin"], .0638608083)
+        self.assertAlmostEqual(clock["metrics"][4]["margin"], .02351)
         jitter = by_id["ADC-08"]
         self.assertEqual(jitter["status"], "outside")
         self.assertAlmostEqual(jitter["metrics"][1]["value"],311.892942043)

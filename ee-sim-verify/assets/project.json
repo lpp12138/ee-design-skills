@@ -571,6 +571,21 @@
       ]
     },
     {
+      "id": "CLK-01",
+      "name": "时钟边沿与频偏",
+      "tool": "edges",
+      "args": ["../../ee-analog-precision/assets/edges.csv", "--hz", "125e6"],
+      "evidence": "独立合成的 256 个上升沿，125 MHz 标称，整段最小二乘拟合",
+      "source": "示例时域指标，频偏 ±25 ppm，拟合 TIE RMS ≤1.5 ps，相邻周期差绝对峰值 ≤1.1 ps",
+      "metrics": [
+        {"path": "frequency_error_ppm", "label": "频偏", "unit": "ppm", "min": -25, "max": 25},
+        {"path": "nominal_tie.rms_ps", "label": "标称 TIE RMS", "unit": "ps"},
+        {"path": "fitted_tie.rms_ps", "label": "拟合 TIE RMS", "unit": "ps", "max": 1.5},
+        {"path": "period_error.std_ps", "label": "周期标准差", "unit": "ps"},
+        {"path": "cycle_delta.peak_abs_ps", "label": "相邻周期差绝对峰值", "unit": "ps", "max": 1.1}
+      ]
+    },
+    {
       "id": "ADC-08",
       "name": "采样时钟相噪与孔径抖动",
       "tool": "jitter",
