@@ -17,6 +17,35 @@ make verify > /tmp/ee-verify.json
 
 进度与回归日志写入标准错误。JSON 的 checks 分组记录结果，status 为 passed、failed 或 missing。任一组失败时总状态为 failed，其次为 missing，只有全部通过才返回 passed。某组失败或缺少工具时仍尝试其他组。需要精确区分退出码时直接运行 `python3 -B tools/local_check.py`，0 表示通过，1 表示失败，3 表示缺少工具。make 会将非零状态汇总为自身的错误码。
 
+### 看懂每组回归结果
+
+只跑基础回归时可用 `make test > /tmp/ee-tests.json`。工程样例、验证工具和各技能使用独立 Python 进程。某组失败或找不到测试时会记录失败，继续执行其余组。控制台保留 traceback。完整验证的 checks.host 和可选的 checks.linux 使用同一份报告格式。
+
+| 字段 | 含义 |
+| --- | --- |
+| tests、skipped | unittest 计入的测试总数和跳过的条目数。测试总数包括失败与跳过项 |
+| failed_suites | 未通过的测试组名，空列表表示各组均成功 |
+| suites | 以测试组名索引，记录状态、耗时秒数和该组测试数 |
+| failures、errors | 断言失败、测试执行异常的用例 ID |
+| expected_failures、unexpected_successes | 预期失败和意外成功的用例 ID |
+| 组内 skipped | 跳过的用例 ID 与原因 |
+
+从保存的完整报告定位问题。只在本机运行时不会出现 linux 组。
+
+```sh
+python3 - /tmp/ee-verify.json <<'PY'
+import json, sys
+with open(sys.argv[1]) as stream:
+    checks = json.load(stream)["checks"]
+for name, result in checks.items():
+    print(name, result["status"])
+    for suite, row in result.get("suites", {}).items():
+        print(" ", suite, row["tests"], "tests", row["seconds"], "s")
+        if row["status"] != "passed" or row["skipped"]:
+            print(row)
+PY
+```
+
 ### KiCad
 
 推荐使用带 `pcb drc --refill-zones --save-board` 的 KiCad 10。kicad-cli 不在 PATH 时，用 KICAD_CLI 指定其绝对路径。脚本只将待处理的测试板放入临时目录，并链接仓库的 Fixture.pretty 与 fp-lib-table。即使 DRC 生成项目状态文件，也不会写回源板目录。
