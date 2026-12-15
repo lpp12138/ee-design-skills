@@ -56,7 +56,7 @@ jobs:
             apt-get update -qq
             DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 openems octave-openems
             for cell in 4 3; do
-              python3 /repo/ee-rf/scripts/dipole.py /out/mesh-$cell.s1p --cell-mm "$cell" > /out/mesh-$cell.json
+              python3 /repo/ee-rf/scripts/dipole.py /out/mesh-$cell.s1p --cell-mm "$cell" --far-hz 2.2e9 > /out/mesh-$cell.json
               cat /out/mesh-$cell.json
             done'
       - name: Compare the two sampled minima
@@ -69,6 +69,9 @@ jobs:
           for row in (a, b):
               assert not row["at_edge"] and row["minimum_db"] < -5, row
               assert row["maximum_db"] < 0.1, row
+              far = row["far_field"]
+              assert 1 < far["peak_directivity_dbi"] < 3, far
+              assert .8 < far["radiation_efficiency"] < 1.2, far
           delta = abs(a["minimum_hz"]/b["minimum_hz"]-1)
           print("Relative frequency shift", delta)
           assert delta < 0.1

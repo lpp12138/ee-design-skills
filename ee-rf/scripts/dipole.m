@@ -19,6 +19,15 @@ csx = AddMetal(csx, 'strip');
 csx = AddBox(csx, 'strip', 10, [-1 0 -tip], [1 0 -1]);
 csx = AddBox(csx, 'strip', 10, [-1 0 1], [1 0 tip]);
 [csx, port] = AddLumpedPort(csx, 5, 1, 50, [-1 0 -1], [1 0 1], [0 0 1], true);
+far_hz = str2double(args{4});
+if far_hz > 0
+  lo = [mesh.x(11) mesh.y(11) mesh.z(11)];
+  hi = [mesh.x(end-10) mesh.y(end-10) mesh.z(end-10)];
+  if any(lo >= [-1 0 -tip]) || any(hi <= [1 0 tip])
+    error('Increase box half-width to enclose the strip inside the near-field surface');
+  endif
+  [csx, box] = CreateNF2FFBox(csx, 'field', lo, hi, 'Frequency', far_hz);
+endif
 WriteOpenEMS('model.xml', fdtd, csx);
 status = system('openEMS model.xml --numThreads=2');
 if status != 0
@@ -35,3 +44,24 @@ fprintf(fid, '! PEC strip dipole, length %g mm, gap 2 mm, width 2 mm, max cell %
 fprintf(fid, '# Hz S RI R 50\n');
 fprintf(fid, '%.12g %.12g %.12g\n', [freq(:), real(gamma(:)), imag(gamma(:))].');
 fclose(fid);
+
+if far_hz > 0
+  theta = 0:5:180;
+  phi = 0:5:355;
+  far = CalcNF2FF(box, '.', far_hz, theta*pi/180, phi*pi/180, 'Mode', 1);
+  tone = calcPort(port, '.', far_hz, 'RefImpedance', 50);
+  power = [tone.P_inc tone.P_acc far.Prad far.Dmax];
+  if any(!isfinite(power)) || any(power <= 0)
+    error('Invalid incident, accepted or radiated power or peak directivity');
+  endif
+  fid = fopen('power.dat', 'w');
+  fprintf(fid, '%.15g %.15g %.15g %.15g\n', power);
+  fclose(fid);
+  [T, P] = ndgrid(theta, phi);
+  D = 4*pi * far.P_rad{1} / far.Prad;
+  assert(isequal(size(D), size(T)));
+  fid = fopen('pattern.csv', 'w');
+  fprintf(fid, 'theta_deg,phi_deg,directivity_linear\n');
+  fprintf(fid, '%g,%g,%.12g\n', [T(:), P(:), D(:)].');
+  fclose(fid);
+endif
