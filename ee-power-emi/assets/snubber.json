@@ -1,0 +1,17 @@
+{
+  "probe_pf": 10,
+  "measurements": [
+    {"added_pf": 0, "ring_mhz": 100},
+    {"added_pf": 100, "ring_mhz": 70.71},
+    {"added_pf": 300, "ring_mhz": 50}
+  ],
+  "max_fit_percent": 1,
+  "loop_ohm": 1,
+  "swing_v": 12,
+  "switch_khz": 1000,
+  "edge_ns": 1.5,
+  "resistors_ohm": [6.8, 12, 18, 27],
+  "capacitors_pf": [100, 220, 330],
+  "max_excursion_v": 4,
+  "max_resistor_mw": 55
+}
