@@ -10,13 +10,17 @@ BOARD = (ROOT / "assets/vias.kicad_pcb").read_text()
 
 
 class ViaTests(unittest.TestCase):
-    def assess(self, board=BOARD, code=0, nets=("DP",), limit=1.5):
+    def assess(self, board=BOARD, code=0, nets=("DP",), limit=1.5, drc=None):
         with tempfile.TemporaryDirectory() as tmp:
             src = Path(tmp, "input.kicad_pcb")
             src.write_text(board)
             cmd = ["uv", "run", ROOT / "scripts/stitch.py", src, "--transition",
                    "F.Cu", "In1.Cu", "B.Cu", "In2.Cu", "--reference-net", "GND",
                    "--max-mm", str(limit)]
+            if drc:
+                report = Path(tmp, "drc.json")
+                report.write_text(json.dumps(drc))
+                cmd.extend(["--drc", report])
             for name in nets:
                 cmd.extend(["--net", name])
             p = subprocess.run(cmd, text=True, capture_output=True)
@@ -45,6 +49,15 @@ class ViaTests(unittest.TestCase):
         candidate = self.assess(text, 1)["transitions"][0]["candidates"][0]
         self.assertEqual(candidate["result"], "no_overlap")
         self.assertEqual(candidate["overlap_mm2"]["In2.Cu"], 0)
+
+    def test_isolated_zone(self):
+        report = dict(source="input.kicad_pcb", violations=[
+            dict(type="isolated_copper", items=[dict(uuid="61ac76f6-8347-4536-8d4a-b19a5d9ea05c")])])
+        uid = report["violations"][0]["items"][0]["uuid"]
+        for board in (BOARD, BOARD.replace(f"(tstamp {uid})", f'(uuid "{uid}")')):
+            result = self.assess(board, code=3, drc=report)
+            self.assertEqual(result["missing_fills"], ["In1.Cu"])
+            self.assertTrue(result["incomplete"])
 
     def test_missing_zone(self):
         text = BOARD.replace('(filled_polygon (layer "In2.Cu")', '(polygon (layer "In2.Cu")')

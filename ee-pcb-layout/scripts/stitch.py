@@ -13,7 +13,7 @@ import sexpdata
 import shapely as sh
 
 from kicad_routes import children, field, point
-from return_path import attr, net_name, plane
+from return_path import attr, isolated_zones, net_name, plane
 
 
 def spans(via, layers, stack):
@@ -48,7 +48,8 @@ def analyze(board, args):
                 for key in ("start", "end"):
                     endpoints[name, point(field(item, key))].add(attr(item, "layer"))
 
-    fills = {layer: plane(board, names, args.reference_net, layer) for layer in (ref1, ref2)}
+    isolated = isolated_zones(args.drc, args.board.name)
+    fills = {layer: plane(board, names, args.reference_net, layer, isolated) for layer in (ref1, ref2)}
     missing = [k for k, (copper, absent) in fills.items() if copper.is_empty or absent]
     signals = defaultdict(list)
     returns = []
@@ -92,7 +93,7 @@ def analyze(board, args):
     incomplete = bool(skipped or missing or any(row["status"] == "unconfirmed" for row in checks))
     failures = sum(row["status"] == "over" for row in checks)
     return dict(file=args.board.name, transition=args.transition, reference_net=args.reference_net,
-                max_mm=args.max_mm, missing_fills=missing, no_matching_transition=skipped,
+                max_mm=args.max_mm, drc_isolated_uuids=sorted(isolated), missing_fills=missing, no_matching_transition=skipped,
                 transitions=checks, violations=failures, incomplete=incomplete,
                 sampled_status="over" if failures else "unconfirmed" if incomplete else "within")
 
@@ -100,6 +101,7 @@ def analyze(board, args):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("board", type=Path)
+    p.add_argument("--drc", type=Path, help="KiCad DRC JSON from the same board revision")
     p.add_argument("--net", action="append", required=True)
     p.add_argument("--transition", nargs=4, required=True, metavar=("SIGNAL1", "REF1", "SIGNAL2", "REF2"))
     p.add_argument("--reference-net", required=True)
@@ -113,7 +115,7 @@ if __name__ == "__main__":
             raise ValueError("Expected kicad_pcb")
         result = analyze(board, a)
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
-    except (OSError, ValueError, TypeError, IndexError, AssertionError, sh.errors.GEOSException,
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AssertionError, sh.errors.GEOSException,
             sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
         p.error(str(exc) or "Malformed board")
     raise SystemExit({"over": 1, "unconfirmed": 3}.get(result["sampled_status"], 0))

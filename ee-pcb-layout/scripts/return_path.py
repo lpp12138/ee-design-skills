@@ -34,7 +34,17 @@ def parts(shape, kind):
             yield from parts(sub, kind)
 
 
-def plane(board, names, net, layer):
+def isolated_zones(path, board_name):
+    if path is None:
+        return set()
+    report = json.loads(path.read_text(encoding="utf-8-sig"))
+    if Path(report["source"]).name != board_name:
+        raise ValueError("DRC source does not match board file name")
+    return {item["uuid"] for finding in report["violations"]
+            if finding["type"] == "isolated_copper" for item in finding["items"]}
+
+
+def plane(board, names, net, layer, isolated=()):
     polygons = []
     incomplete = 0
     for zone in children(board, "zone"):
@@ -42,6 +52,9 @@ def plane(board, names, net, layer):
             continue
         layers = next(children(zone, "layers"), [None, attr(zone, "layer")])[1:]
         if layer not in layers and "*.Cu" not in layers:
+            continue
+        if str(attr(zone, "uuid", attr(zone, "tstamp"))) in isolated:
+            incomplete += 1
             continue
         present = False
         for fill in children(zone, "filled_polygon"):
@@ -124,7 +137,8 @@ def overlay(destination, copper, traces, report):
 
 def check(board, a):
     names = {v[1]: v[2] for v in children(board, "net") if len(v) >= 3}
-    copper, absent = plane(board, names, a.reference_net, a.reference_layer)
+    isolated = isolated_zones(a.drc, a.board.name)
+    copper, absent = plane(board, names, a.reference_net, a.reference_layer, isolated)
     results, traces = {}, {}
     for name in a.net:
         tracks = [item for kind in ("segment", "arc") for item in children(board, kind)
@@ -155,7 +169,7 @@ def check(board, a):
     status = "over" if "over" in statuses else "unconfirmed" if incomplete else "within"
     report = dict(file=a.board.name, layer=a.layer, reference_layer=a.reference_layer,
                 reference_net=a.reference_net, extra_mm=a.extra_mm, arc_error_mm=a.arc_error_mm,
-                missing_zone_fills=absent, nets=results, incomplete=incomplete, sampled_status=status)
+                drc_isolated_uuids=sorted(isolated), missing_zone_fills=absent, nets=results, incomplete=incomplete, sampled_status=status)
     if a.svg:
         if a.svg.suffix.lower() != ".svg":
             raise ValueError("Choose an .svg output")
@@ -166,6 +180,7 @@ def check(board, a):
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("board", type=Path)
+    p.add_argument("--drc", type=Path, help="KiCad DRC JSON from the same board revision")
     p.add_argument("--net", action="append", required=True)
     p.add_argument("--layer", required=True)
     p.add_argument("--reference-layer", required=True)
@@ -182,7 +197,7 @@ if __name__ == "__main__":
             raise ValueError("Expected kicad_pcb")
         report = check(board, args)
         print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
-    except (OSError, ValueError, TypeError, IndexError, AssertionError, sh.errors.GEOSException,
+    except (OSError, ValueError, KeyError, TypeError, IndexError, AssertionError, sh.errors.GEOSException,
             sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
         p.error(str(exc) or "Malformed board")
     raise SystemExit({"over": 1, "unconfirmed": 3}.get(report["sampled_status"], 0))

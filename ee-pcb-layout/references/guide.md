@@ -79,3 +79,29 @@ uv run scripts/return_path.py assets/split.kicad_pcb --layer F.Cu --reference-la
 - 按直线和三点圆弧中心线计算 uncovered_mm 和 gaps。按实际半线宽加 --extra-mm 扩展成圆端投影，默认外扩量为零。uncovered_area_mm2 按每个网络的投影并集统计，uncovered_bounds_mm 为各未覆盖区域的 [最小 x, 最小 y, 最大 x, 最大 y]。哪怕中心线全部覆盖，投影边缘也可能落在铜面外。弧线采用弦逼近，--arc-error-mm 默认 0.001 mm，边缘交叠很小时减小误差并回到原板复核。
 - 返回 0 代表指定投影被填充覆盖，1 表示存在未覆盖部分，2 表示输入或执行错误，3 表示缺少目标走线或参考填充。部分网络已发现缺口且其他网络无法判定时，返回 1 并给出 incomplete=true。
 - 投影仅处理指定层上保存的 filled_polygon。不能反映焊盘、走线、过孔本身对参考层的补铜，无法判断孤岛的实际连接、跨层回流、阻抗变化或电磁发射。不要用覆铜外边界代替填充。对孔洞和热焊盘周围的发现应结合 Gerber 和网络连通性复查。板上存在多个参考面时分别分析。
+
+## 核对换层回流过孔
+
+先根据叠层和走线确定每一段的参考层。两侧都参考 GND 时，在换层点附近寻找连接两个地层的过孔。[TI SLLA414A 第 8 页](https://www.ti.com/lit/an/slla414a/slla414a.pdf#page=8) 给出了高速接口布置回流孔的示例。按器件指南和项目约束选择搜索半径。若参考网络不同，应另行分析回流路径，不要直接短接两个网络。
+
+在 ee-pcb-layout 目录运行。使用已重铺并保存的板文件，DRC 报告与几何分析应对应同一次保存。
+
+```sh
+kicad-cli pcb drc --format json -o vias-drc.json assets/vias.kicad_pcb
+uv run scripts/stitch.py assets/vias.kicad_pcb --drc vias-drc.json \
+  --net DP --net DM --transition F.Cu In1.Cu B.Cu In2.Cu \
+  --reference-net GND --max-mm 1.5
+```
+
+四个层名依次为起始信号层、起始参考层、目标信号层、目标参考层，当前要求四层互异。示例故意采用 1.5 mm 限值，预期退出码为 1。
+
+| 网络 | 换层点 (mm) | 最近地孔中心距 | 结果 |
+| --- | --- | --- | --- |
+| DP | (15, 10) | 1.200 mm | 地孔跨越两个参考层，孔环在两层均与地铜相交 |
+| DM | (14, 16) | 4.903 mm | 搜索范围内无地孔，需复核回流路径 |
+
+- 工具用信号过孔中心与两层同网直线或圆弧的端点匹配换层位置。仅在焊盘内连接、走线中途接孔等情况可能漏检。每种层组合分别运行。
+- nearest_same_net_mm 只表示最近同网孔距离。查看 candidates 中的 wrong_span、no_overlap 和两层孔环扣除钻孔后的 overlap_mm2。best_qualified_mm 仅计入半径内通过两层检查的孔。
+- 退出码 0 表示所查换层点均找到候选孔，1 表示有超限项，2 表示执行或输入错误，3 表示证据不足。检查 incomplete、missing_fills 和 no_matching_transition。自定义孔环无法按普通圆环处理，若仅有此类候选则无法确认。
+- stitch.py 和 return_path.py 均可选用 --drc。工具核对报告中的板文件名，按 isolated_copper 条目匹配 [KiCad 板文件](https://dev-docs.kicad.org/en/file-formats/sexpr-intro/) 的 uuid 或旧式 tstamp。报告可能只涉及覆铜中的局部孤岛，工具保守地排除整块对应区域，将受影响参考层标为证据不足。请在 PCB 编辑器里定位并复核。文件名不能验证版本，未报告的孤岛也无法据此排除。
+- 本检查不求解回流电感、差分对称性或辐射。发现问题后结合参考面开槽、连接器和实际电流路径判断，改板后重新铺铜、运行 DRC 并复测。
