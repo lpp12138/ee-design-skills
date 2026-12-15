@@ -574,12 +574,12 @@
       "tool": "match_loss",
       "input_from": "RF-15",
       "args": ["../../ee-rf/assets/match-loss.json"],
-      "evidence": "复用 RF-15 的馈点标称 S1P，合成 ESR 与寄生参数，扫描独立元件标称值和 ±5% 端点",
-      "source": "各采样点回损至少 15 dB、负载净吸收至少 94%，保持元件电抗类型，未包含测量不确定度或辐射效率",
+      "evidence": "复用 RF-15 的馈点复反射误差圆盘，合成 ESR 与寄生参数，扫描独立元件标称值和 ±5% 端点",
+      "source": "各采样点回损至少 15 dB、负载净吸收至少 94%，保持元件电抗类型，按仪器端误差传播区间判定，未包含馈线参数误差和辐射效率",
       "metrics": [
-        {"path": "installed.worst_return.rl_db", "label": "最差输入回损", "unit": "dB", "min": 15},
-        {"path": "installed.worst_delivery.delivered_pct", "label": "最低负载功率占比", "unit": "%", "min": 94},
-        {"path": "installed.worst_dissipation.dissipated_pct", "label": "最高匹配损耗占比", "unit": "%"},
+        {"path": "installed.return_bound.min_rl_db", "label": "输入回损下界", "unit": "dB"},
+        {"path": "installed.delivery_bound.min_delivered_pct", "label": "负载功率占比下界", "unit": "%"},
+        {"path": "installed.worst_dissipation.dissipated_pct", "label": "标称负载下最高匹配损耗占比", "unit": "%"},
         {"path": "recommended", "label": "候选装配"}
       ]
     },

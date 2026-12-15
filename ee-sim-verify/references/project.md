@@ -124,7 +124,7 @@ python3 ee-sim-verify/scripts/retest.py reports/grid-a.json --align-with reports
 
 | 来源 | 接收方 | 自动传递的数据 |
 |---|---|---|
-| feed | match_loss | 馈点标称反射 S1P。接收方保留配置文件并省略 --load。源端无法恢复完整数据时不回退到示例负载。报告以 export_s1p 保存标称结果 |
+| feed | match_loss | 馈点复反射及误差圆盘。接收方保留配置文件并省略 --load 和 --feed-report。源端无法恢复完整数据时不回退到示例负载。报告以 export_s1p 保存标称结果 |
 | norton | choke | 参考端接的直通复电压、负载和逐频源阻抗或完整导纳矩阵 |
 | modes | choke | 通道校准后的同步复电压，源阻抗和负载取自扼流圈配置 |
 | insertion | interaction | 每个滤波方案的复输出阻抗及变换器输入阻抗 |

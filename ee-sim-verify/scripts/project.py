@@ -190,12 +190,12 @@ def run_one(item, directory, output=None, inputs=None, previous=None):
             if previous[ref]["status"] == "error":
                 raise ValueError(f"Cannot use {ref}: {previous[ref]['error']}")
             if tool == "match_loss":
-                if any(arg.split("=")[0] == "--load" for arg in args):
-                    raise ValueError("Choose input_from or --load")
+                if any(arg.split("=")[0] in ("--load","--feed-report") for arg in args):
+                    raise ValueError("Choose input_from or a standalone load or feed report")
                 if not inputs[ref].exists():
                     return dict(record,status="incomplete",incomplete=True,
                                 error=f"{ref} 未能还原完整的无源负载 S1P")
-                args = [*args,"--load",str(inputs[ref])]
+                args = [*args,"--feed-report",str(inputs[ref].with_suffix(".json"))]
             elif tool == "choke":
                 if any(arg.split("=")[0] == "--capture" for arg in args):
                     raise ValueError("Choose input_from or --capture")
@@ -219,12 +219,14 @@ def run_one(item, directory, output=None, inputs=None, previous=None):
             if output.exists():
                 record["export_s1p"] = output.read_text(encoding="ascii")
                 data["exported"] = "export_s1p"
+                output.with_suffix(".json").write_text(json.dumps(data,allow_nan=False),encoding="utf-8")
         elif output is not None:
             record["export_csv"] = output.read_text(encoding="utf-8")
         if tool=="match_loss" and "input_from" in item:
             data["inputs"] = previous[ref]["data"]["inputs"]
             data["file"] = ref
-            data["incomplete"] = previous[ref]["incomplete"]
+            # The upstream RL threshold applies to the raw feed, not to this network.
+            data["incomplete"] |= previous[ref].get("coverage",{}).get("incomplete",False)
         for spec in item.get("metrics", []):
             record["metrics"].append(metric(data, spec))
         record["status"], record["incomplete"] = classify(tool, data, result.returncode, record["metrics"])

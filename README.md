@@ -128,6 +128,8 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [馈线与滤波器示例](ee-rf/references/cascade.md) 读取多个双端口 Touchstone 文件，保留接口反射的相位。合成样例中逐段相加得到 4.44 dB，级联后在 2.45 GHz 达到 5.42 dB，超过示例 5 dB 预算。可导出组合网络继续分析。
 
+[匹配裕量与测量误差](ee-rf/references/match_bounds.md) 将馈点复反射误差范围与元件公差组合起来，区分确定超限和仍需复测的方案。
+
 [匹配网络损耗与公差](ee-rf/references/match_loss.md) 对比反射、器件耗散与负载功率。示例的最差输入回损达到 16.99 dB，但负载最低只收到入射功率的 88.81%。
 
 [天线馈点去嵌](ee-rf/references/feed.md) 从测量 S1P 移除馈线 S2P，计算复反射误差传播，并能导出 S1P 供匹配工具使用。示例的最差回波损耗从仪器端 11.13 dB 降至馈点 5.77 dB。

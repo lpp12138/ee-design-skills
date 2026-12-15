@@ -73,7 +73,9 @@ class ProjectTests(unittest.TestCase):
         lossy = by_id["RF-16"]
         self.assertEqual(lossy["status"], "outside")
         self.assertEqual(lossy["data"]["file"], "RF-15")
-        self.assertAlmostEqual(lossy["metrics"][1]["value"], 88.814412279)
+        self.assertTrue(lossy["data"]["feed_bounds"])
+        self.assertAlmostEqual(lossy["metrics"][0]["value"], 15.697563419)
+        self.assertAlmostEqual(lossy["metrics"][1]["value"], 88.235236378)
         self.assertEqual(lossy["metrics"][3]["value"], "alternate")
         feed = by_id["RF-15"]
         self.assertIn("# Hz S RI", feed["export_s1p"])
@@ -378,6 +380,21 @@ class ProjectTests(unittest.TestCase):
         row = dict(id="pdn", tool="pdn", args=[str(POWER/"pdn.csv"), "--step-a", "0.1", "--droop-mv", "50"])
         data, _ = self.execute([row], code=1)
         self.assertEqual(data["results"][0]["status"], "outside")
+
+    def test_uncertain_matching_threshold(self):
+        rf = ROOT.parent/"ee-rf/assets"
+        with tempfile.TemporaryDirectory() as tmp:
+            parent = dict(id="input",tool="feed",args=[str(rf/"fed.s1p"),str(rf/"feed.s2p"),
+                          "--min-rl-db","5.7","--error","0.01"])
+            targets = []
+            for name in ("two_parts","alternate"):
+                cfg = json.loads((rf/"match-loss.json").read_text())
+                cfg.update(installed=name, load="absent.s1p")
+                path = Path(tmp)/(name+".json")
+                path.write_text(json.dumps(cfg))
+                targets.append(dict(id=name,tool="match_loss",input_from="input",args=[str(path)]))
+            d,_ = self.execute([*targets,parent],code=3)
+            self.assertEqual([r["status"] for r in d["results"]],["incomplete","within","incomplete"])
 
     def test_no_match_on_missing_feed(self):
         rf = ROOT.parent/"ee-rf/assets"
