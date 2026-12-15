@@ -18,6 +18,27 @@ def valid(value):
     return type(value) in (float, int) and math.isfinite(value) and value >= 0
 
 
+def missing_targets(direct, required, tolerance):
+    # Ordered matching maximizes the number of distinct covered targets.
+    # When a missed target is already a sample, move its earlier assignment
+    # along the chain until the requested replacement is a genuinely new point.
+    owner, missing = {}, []
+    i = 0
+    for target in sorted(set(required)):
+        while i < len(direct) and direct[i] < target-tolerance:
+            i += 1
+        if i < len(direct) and direct[i] <= target+tolerance:
+            owner[direct[i]] = target
+            i += 1
+        else:
+            while target in owner:
+                previous = owner[target]
+                owner[target] = target
+                target = previous
+            missing.append(target)
+    return sorted(missing)
+
+
 def assess(tool, data, rule):
     hz = grid(tool, data)
     if hz is None:
@@ -45,15 +66,7 @@ def assess(tool, data, rule):
     interpolated = {name: stage["interpolated_hz"] for name, stage in stages.items() if stage["interpolated_hz"]}
     synthetic = {f for frequencies in interpolated.values() for f in frequencies}
     direct = [f for f in hz if f not in synthetic]
-    # Monotone matching keeps one sample from satisfying two distinct requests.
-    i, missing = 0, []
-    for target in sorted(set(required)):
-        while i < len(direct) and direct[i] < target-tolerance:
-            i += 1
-        if i == len(direct) or direct[i] > target+tolerance:
-            missing.append(target)
-        else:
-            i += 1
+    missing = missing_targets(direct, required, tolerance)
     gaps = [[a, b] for a, b in zip(direct, direct[1:]) if maximum is not None and b-a > maximum]
     too_few = maximum is not None and len(direct) < 2
     return dict(hz=hz, interpolated_hz=interpolated, samples=len(hz), direct_count=len(direct),

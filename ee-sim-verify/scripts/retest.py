@@ -1,0 +1,121 @@
+"""Plan direct frequency measurements from project reports without rerunning any tool."""
+import argparse
+import csv
+import json
+import math
+from pathlib import Path
+import tempfile
+
+from sweep import missing_targets
+
+
+def separate(row):
+    grid = row["coverage"]
+    tool, data = row["spec"]["tool"], row["data"]
+    if tool == "cascade":
+        stages = {str(i): stage for i, stage in enumerate(data["stages"], 1)}
+    elif tool in ("deembed", "transducer"):
+        stages = data["inputs"]
+    else:
+        args = row["spec"].get("args", [])
+        fallback = args[0] if args and "input_from" not in row["spec"] else ""
+        stages = {"input": {"file": data.get("file", fallback)}}
+    return {name: (stage.get("file", ""), set(grid["interpolated_hz"].get(name, [])))
+            for name, stage in stages.items()}
+
+
+def direct(row):
+    grid = row["coverage"]
+    absent = {f for values in grid["interpolated_hz"].values() for f in values}
+    return set(grid["hz"])-absent
+
+
+def additions(rows):
+    # A comparison requires the same points in every input of both revisions.
+    all_hz = set().union(*(row["coverage"]["hz"] for row in rows))
+    anchors = all_hz.copy() if len(rows) > 1 else direct(rows[0])
+    required, limits = set(), []
+    for row in rows:
+        rule = row["spec"].get("sweep", {})
+        required.update(missing_targets(sorted(anchors), rule.get("required_hz", []),
+                                        rule.get("tolerance_hz", 0)))
+        if "max_gap_hz" in rule:
+            limits.append(rule["max_gap_hz"])
+    anchors.update(required)
+    limit = min(limits, default=None)
+    previous = None
+    for f in sorted(anchors):
+        if previous is not None and limit is not None:
+            count = math.ceil((f-previous)/limit)
+            for i in range(1, count):
+                yield previous+(f-previous)*i/count, "gap"
+        if f in required:
+            yield f, "required"
+        elif len(rows) > 1:
+            yield f, "align"
+        previous = f
+    if limit is not None and len(anchors) < 2:
+        yield None, "need_band_edges"
+
+
+def load(path):
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    return {r["spec"]["id"]: r for r in data["results"]}
+
+
+def write_plan(paths, stream):
+    reports = [load(path) for path in paths]
+    keys = dict.fromkeys(key for report in reports for key in report)
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(["check_id", "report", "stage", "file", "hz", "reason"])
+    counts, unresolved = {}, {}
+    for key in keys:
+        rows = [report[key] for report in reports if key in report]
+        if not any("coverage" in r or "sweep" in r["spec"] for r in rows):
+            continue
+        if (len(rows) != len(reports) or any("coverage" not in r for r in rows)
+                or len({r["spec"]["tool"] for r in rows}) > 1):
+            unresolved[key] = "missing_or_incompatible_grid"
+            continue
+        stages = [separate(row) for row in rows]
+        seen = [set(row["coverage"]["hz"]) for row in rows]
+        counts[key] = 0
+        for f, reason in additions(rows):
+            if f is None:
+                unresolved[key] = reason
+                continue
+            for path, inputs, present in zip(paths, stages, seen):
+                for stage, (file, interpolated) in inputs.items():
+                    if f in present and f not in interpolated:
+                        continue
+                    writer.writerow([key, str(path), stage, file, f, reason])
+                    counts[key] += 1
+    return dict(requests=sum(counts.values()), by_check=counts, unresolved=unresolved)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    parser.add_argument("--align-with", type=Path, help="Also request a shared direct grid for a second report")
+    parser.add_argument("--out", type=Path, required=True, help="CSV of requested points by input")
+    args = parser.parse_args()
+    paths = [args.report] + ([args.align_with] if args.align_with else [])
+    try:
+        if len(paths) == 2 and paths[0].resolve() == paths[1].resolve():
+            raise ValueError("Use two different reports for alignment")
+        if args.out.resolve() in {p.resolve() for p in paths}:
+            raise ValueError("Use a separate CSV output")
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=args.out.parent) as tmp:
+            staged = Path(tmp)/"requests.csv"
+            with staged.open("w", newline="", encoding="utf-8") as stream:
+                summary = write_plan(paths, stream)
+            staged.replace(args.out)
+    except (OSError, ValueError, KeyError, TypeError, ArithmeticError, csv.Error) as exc:
+        parser.error(str(exc))
+    print(json.dumps(summary, ensure_ascii=False))
+    return 3 if summary["unresolved"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

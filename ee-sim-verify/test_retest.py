@@ -1,0 +1,84 @@
+import csv
+import itertools
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT/"scripts"))
+from sweep import assess, missing_targets
+from retest import additions
+sys.path.pop(0)
+
+
+class RetestTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+
+    def generate(self, report, *args, code=0):
+        path = self.tmp/"requests.csv"
+        result = subprocess.run([sys.executable, ROOT/"scripts/retest.py", report, *args, "--out", path],
+                                cwd=self.tmp, capture_output=True, text=True)
+        self.assertEqual(result.returncode, code, result.stderr)
+        with path.open() as f:
+            return json.loads(result.stdout), list(csv.DictReader(f))
+
+    def test_align_two_real_reports(self):
+        for name, code in [("a", 1), ("b", 3)]:
+            p = subprocess.run([sys.executable, ROOT/"scripts/project.py", ROOT/f"assets/sweep-{name}.json",
+                                "--out", name], cwd=self.tmp, capture_output=True)
+            self.assertEqual(p.returncode, code, p.stderr)
+        summary, rows = self.generate("b.json")
+        self.assertEqual(summary["requests"], 1)
+        self.assertEqual(rows[0]["reason"], "required")
+        self.assertEqual(float(rows[0]["hz"]), 100e6)
+        _, rows = self.generate("a.json", "--align-with", "b.json")
+        self.assertEqual({r["file"]:float(r["hz"]) for r in rows}, {"sweep-a.s2p":120e6, "sweep-b.s2p":100e6})
+
+    def test_interpolated_stages_and_gap(self):
+        stages = [dict(file="a.s2p", interpolated_hz=[150]), dict(file="b.s2p", interpolated_hz=[])]
+        data = dict(hz=[100, 150, 300], stages=stages)
+        rule = dict(required_hz=[150], max_gap_hz=75)
+        row = dict(spec=dict(id="link", tool="cascade", sweep=rule), data=data, coverage=assess("cascade", data, rule))
+        (self.tmp/"case.json").write_text(json.dumps(dict(results=[row])))
+        _, rows = self.generate("case.json")
+        self.assertEqual([(r["stage"], int(float(r["hz"])), r["reason"]) for r in rows],
+                         [("1",150,"required"), ("1",225,"gap"), ("2",225,"gap")])
+        for stage in stages:
+            stage["interpolated_hz"] = []
+        data["hz"].insert(2, 225)
+        self.assertFalse(assess("cascade", data, rule)["incomplete"])
+
+    def test_no_invented_band_or_stale_requests(self):
+        def report(hz):
+            spec = dict(id="vna", tool="check", sweep={"max_gap_hz": 10})
+            data = dict(frequency_hz=hz)
+            row = dict(spec=spec, data=data, coverage=assess("check", data, spec["sweep"]))
+            (self.tmp/"case.json").write_text(json.dumps(dict(results=[row])))
+        report([10, 35])
+        self.assertEqual(self.generate("case.json")[0]["requests"], 2)
+        report([10])
+        summary, rows = self.generate("case.json", code=3)
+        self.assertEqual(summary["unresolved"], {"vna":"need_band_edges"})
+        self.assertEqual(rows, [])
+        report([10, 20])
+        self.assertEqual(self.generate("case.json")[1], [])
+
+    def test_tolerance_assignment_and_replay(self):
+        self.assertEqual(missing_targets([101,102], [100,101,102], 1), [100])
+        self.assertEqual(missing_targets([99,100], [100,101], 1), [])
+        sets = [list(c) for n in range(6) for c in itertools.combinations(range(5), n)]
+        for direct, targets, tolerance in itertools.product(sets, sets, [0,1,2]):
+            rule = dict(required_hz=targets, max_gap_hz=1, tolerance_hz=tolerance)
+            original = assess("check", dict(frequency_hz=direct), rule)
+            row = dict(spec=dict(sweep=rule), coverage=original)
+            requests = [f for f, _ in additions([row]) if f is not None]
+            self.assertEqual(requests, sorted(set(requests)-set(direct)))
+            full = sorted(requests+direct)
+            if len(full) >= 2:
+                self.assertFalse(assess("check", dict(frequency_hz=full), rule)["incomplete"])
