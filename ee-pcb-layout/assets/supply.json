@@ -1,0 +1,12 @@
+{
+  "net": "VCC",
+  "source": ["F.Cu", 10, 10],
+  "source_v": 3.3,
+  "copper_c": 70,
+  "copper_um": {"F.Cu": 35, "B.Cu": 35},
+  "via_mohm_20c": {"F.Cu/B.Cu": 1.2},
+  "loads": {
+    "TP2": {"at": ["B.Cu", 23, 10], "current_a": 0.8, "max_drop_mv": 15},
+    "TP3": {"at": ["F.Cu", 15, 18], "current_a": 0.6, "max_drop_mv": 12}
+  }
+}
