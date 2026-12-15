@@ -1,0 +1,16 @@
+Two-tone capacitor ripple current with 20 milliohm series loss
+I1 0 src SIN(0 2 1MEG)
+I3 0 src SIN(0 0.5 3MEG)
+Vsense src pin 0
+Resr pin core 20m
+Cbulk core 0 10u IC=0
+.options reltol=1e-8
+.control
+set wr_singlescale
+set numdgt=14
+tran 0.5n 3u 1u 0.5n uic
+linearize i(Vsense) v(pin) v(core)
+wrdata cap_current.dat i(Vsense) v(pin,core)
+quit
+.endc
+.end
