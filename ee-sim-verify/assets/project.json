@@ -1,0 +1,89 @@
+{
+  "title": "采集板验证示例（合成数据与理想模型，门限为演示假设）",
+  "checks": [
+    {
+      "id": "PWR-01",
+      "name": "三级 RC 环路裕量",
+      "tool": "loop",
+      "args": ["../../ee-power-emi/assets/loop.cir", "--min-pm-deg", "40", "--min-gm-db", "6"],
+      "evidence": "ngspice 小信号仿真，采用理想缓冲器隔离三级 RC",
+      "source": "示例要求相位裕量至少 40°，增益裕量至少 6 dB",
+      "metrics": [
+        {"path": "min_pm_deg", "unit": "°", "label": "最小相位裕量"},
+        {"path": "min_gm_db", "unit": "dB", "label": "最小增益裕量"}
+      ]
+    },
+    {
+      "id": "PWR-02",
+      "name": "3.3 V 电源阶跃恢复",
+      "tool": "rail",
+      "args": ["../../ee-power-emi/assets/rail.csv", "--target-v", "3.3", "--start-s", "0", "--band-mv", "20", "--hold-s", "2e-6", "--max-settle-s", "4e-6"],
+      "evidence": "合成阶跃波形，从触发时刻起观察 7 µs",
+      "source": "示例要求 4 µs 内回到目标电压 ±20 mV，至少保持 2 µs",
+      "metrics": [
+        {"path": "settling_s", "unit": "s", "label": "建立时间"},
+        {"path": "undershoot_mv", "unit": "mV", "label": "最大跌落"}
+      ]
+    },
+    {
+      "id": "PCB-01",
+      "name": "跨层路径时延偏差",
+      "tool": "delay",
+      "args": ["../../ee-pcb-layout/assets/delay.csv", "--limit-ps", "10", "--reserve-ps", "4"],
+      "evidence": "示例分层路径表，含过孔与封装延时",
+      "source": "示例总预算 10 ps，预留不确定度 4 ps",
+      "metrics": [
+        {"path": "skew_ps", "unit": "ps", "label": "路径偏差"},
+        {"path": "margin_ps", "unit": "ps", "label": "剩余裕量"}
+      ]
+    },
+    {
+      "id": "SI-01",
+      "name": "差模转共模",
+      "tool": "check",
+      "args": ["rf", "pair.s4p", "--parameter", "SCD21", "--ports", "1", "2", "3", "4", "--limit", "-23"],
+      "evidence": "合成四端口数据，单端参考 50 Ω，近端 1、2，远端 3、4",
+      "source": "示例要求 100 至 300 MHz 内各样点的 SCD21 不高于 −23 dB",
+      "metrics": [
+        {"path": "maximum", "unit": "dB", "label": "最大模式转换幅度"},
+        {"path": "worst_at", "unit": "Hz", "label": "最差频点"}
+      ]
+    },
+    {
+      "id": "ADC-01",
+      "name": "12 位 SAR 输入建立预算",
+      "tool": "adc",
+      "args": ["--bits", "12", "--span-v", "1", "--r-ohm", "1000", "--c-pf", "100", "--acq-ns", "1000", "--bound-uv", "80", "--budget-lsb", "0.5"],
+      "evidence": "单极点模型，1 V 满幅阶跃，采集时间 1 µs",
+      "source": "示例确定性总预算为半个 LSB，其他误差占用 80 µV",
+      "metrics": [
+        {"path": "worst_case_uv", "unit": "µV", "label": "最坏总误差"},
+        {"path": "margin_uv", "unit": "µV", "label": "剩余预算"}
+      ]
+    },
+    {
+      "id": "ADC-02",
+      "name": "相干单音动态性能",
+      "tool": "fft",
+      "args": ["../../ee-analog-precision/assets/tone.csv", "--fs-hz", "256000", "--tone-hz", "51000", "--span", "4096", "--index", "index"],
+      "evidence": "合成 12 位码流，256 点记录，51 kHz 单音",
+      "source": "记录动态指标基线，未指定验收门限",
+      "metrics": [
+        {"path": "sinad_db", "unit": "dB", "label": "信噪失真比"},
+        {"path": "enob_bits", "unit": "bit", "label": "未归一化有效位数"}
+      ]
+    },
+    {
+      "id": "EMI-01",
+      "name": "辐射预扫复测筛选",
+      "tool": "prescan",
+      "args": ["../../ee-power-emi/assets/prescan.csv", "../../ee-power-emi/assets/prescan.json", "--reserve-db", "3"],
+      "evidence": "合成接收机扫频，3 m 垂直极化峰值检波，带宽 120 kHz",
+      "source": "按 prescan.json 的演示限值再预留 3 dB，仅用于筛选复测点",
+      "metrics": [
+        {"path": "worst.hz", "unit": "Hz", "label": "最差频点"},
+        {"path": "worst.remaining_db", "unit": "dB", "label": "扣除预留后的裕量"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parent
+POWER = ROOT.parent / "ee-power-emi/assets"
+EXAMPLE = ROOT / "assets/project.json"
+
+
+class ProjectTests(unittest.TestCase):
+    def execute(self, checks=None, code=0):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = EXAMPLE
+            if checks is not None:
+                plan = Path(tmp, "input.json")
+                plan.write_text(json.dumps({"checks": checks}))
+            result = subprocess.run([sys.executable, ROOT / "scripts/project.py", plan,
+                                     "--out", "reports/board"], cwd=tmp, capture_output=True, text=True)
+            self.assertEqual(result.returncode, code, result.stderr)
+            report = Path(tmp, "reports/board.json")
+            summary = report.with_suffix(".md").read_text()
+            content = json.loads(report.read_text())
+            self.assertEqual(content["counts"], json.loads(result.stdout))
+            return content, summary
+
+    def test_project_from_another_directory(self):
+        data, summary = self.execute(code=1)
+        self.assertEqual(data["counts"], {"within": 2, "outside": 4, "unrated": 1})
+        self.assertIn("ADC-02", summary)
+        self.assertIn("未评级", summary)
+        self.assertEqual(data["results"][-1]["data"]["worst"]["hz"], 60e6)
+
+    def test_continue_and_do_not_hide_errors(self):
+        rows = [{"id": "absent", "tool": "loop", "args": ["absent.csv"]},
+                {"id": "bad", "tool": "adc", "args": []},
+                {"id": "ok", "tool": "loop", "args": [str(POWER/"loop.csv"), "--min-pm-deg", "7"]}]
+        data, summary = self.execute(rows, code=2)
+        self.assertEqual(data["counts"], {"error": 2, "within": 1})
+        self.assertIn("absent.csv", summary)
+
+    def test_metric_thresholds(self):
+        common = dict(tool="loop", args=[str(POWER/"loop.csv")])
+        rows = [dict(common, id="A", metrics=[dict(path="unity_gain.0.pm_deg", min=40)]),
+                dict(common, id="B", metrics=[dict(path="min_pm_deg", min=10)]),
+                dict(common, id="C", metrics=[dict(path=["negative_real_axis", 0, "gm_db"], max=3)])]
+        data, _ = self.execute(rows, code=1)
+        self.assertEqual(data["counts"], {"within": 2, "outside": 1})
+        self.assertEqual(data["results"][1]["metrics"][0]["margin"], -3)
+
+    def test_unknown_margin(self):
+        common = dict(tool="rail", args=[str(POWER/"rail.csv"), "--target-v", "3.3", "--band-mv",
+                                         "20", "--hold-s", "1", "--max-settle-s", "5e-6"])
+        data, _ = self.execute([dict(common, id="unsettled")], code=3)
+        self.assertEqual(data["counts"], {"incomplete": 1})
+
+    def test_partial_and_violation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = json.loads((POWER/"prescan.json").read_text())
+            cfg["limits"] = cfg["limits"][1:]
+            profile = Path(tmp, "profile.json")
+            profile.write_text(json.dumps(cfg))
+            rows = [dict(id="pre", tool="prescan", args=[str(POWER/"prescan.csv"), str(profile)])]
+            data, md = self.execute(rows, code=1)
+            self.assertTrue(data["results"][0]["incomplete"])
+            self.assertIn("覆盖不全", md)
+
+    def test_live_route_extraction(self):
+        assets = ROOT.parent / "ee-pcb-layout/assets"
+        routes = dict(board=str(assets/"pair.kicad_pcb"), config=str(assets/"pair.json"))
+        row = dict(id="route", tool="delay", routes=routes, args=["--limit-ps", "13"])
+        data, _ = self.execute([row])
+        self.assertAlmostEqual(data["results"][0]["data"]["skew_ps"], 12.69911, places=5)
+        self.assertIn("DM,F.Cu", data["results"][0]["routes_csv"])
+
+    def test_unrated(self):
+        data, _ = self.execute([dict(id="response", tool="loop", args=[str(POWER/"loop.csv")])], code=3)
+        self.assertEqual(data["counts"], {"unrated": 1})
+
+    def test_pdn_worst_case(self):
+        row = dict(id="pdn", tool="pdn", args=[str(POWER/"pdn.csv"), "--step-a", "0.1", "--droop-mv", "50"])
+        data, _ = self.execute([row], code=1)
+        self.assertEqual(data["results"][0]["status"], "outside")

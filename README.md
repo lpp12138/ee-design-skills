@@ -40,6 +40,16 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 示例采用理想模型和合成数据。可直接从 [KiCad 板文件提取走线延时](ee-pcb-layout/references/guide.md#从-kicad-提取路径)，无需本机安装 KiCad。原生 DRC、Cadence 和 openEMS 部分，需另备工具及工程数据。实际设计还需板厂叠层、器件模型和测量证据。
 
+## 一次运行项目验证
+
+使用 [验证计划](ee-sim-verify/references/project.md) 统一执行多项工具，输出 Markdown 汇总表和 JSON 计算记录。路径基于计划文件所在目录解析。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
+```
+
+[采集板示例](ee-sim-verify/assets/project.json) 预期 2 项满足、4 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+
 ## 分析仪器导出的数据
 
 - [ADC 单音 FFT](ee-analog-precision/references/fft.md) 规划相干采样频率，从码流计算 SNR、SINAD、THD、SFDR 和 ENOB，并列出折叠后的谐波位置。

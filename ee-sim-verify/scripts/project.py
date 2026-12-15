@@ -1,0 +1,203 @@
+"""Run a project verification plan and preserve per-check measurements."""
+import argparse
+from collections import Counter
+from datetime import datetime, timezone
+import json
+import math
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOLS = {
+    "check": "ee-sim-verify", "match": "ee-rf", "delay": "ee-pcb-layout",
+    "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
+    "pdn": "ee-power-emi", "prescan": "ee-power-emi", "rail": "ee-power-emi",
+    "loop": "ee-power-emi",
+}
+LABELS = {"within": "满足", "outside": "超限", "incomplete": "证据不足",
+          "unrated": "未评级", "error": "执行异常"}
+
+
+def metric(data, spec):
+    path = spec["path"]
+    keys = path if isinstance(path, list) else path.split(".")
+    value = data
+    for key in keys:
+        if value is None:
+            break
+        value = value[int(key)] if isinstance(value, list) else value[key]
+    lower, upper = spec.get("min"), spec.get("max")
+    if lower is not None and upper is not None and lower > upper:
+        raise ValueError(f"{path}: min exceeds max")
+    bounds = [x for x in (lower, upper) if x is not None]
+    if not all(math.isfinite(x) for x in bounds):
+        raise ValueError(f"{path}: invalid bound")
+    margin = None
+    if value is not None and bounds:
+        if not math.isfinite(value):
+            raise ValueError(f"{path}: nonfinite measurement")
+        margins = []
+        if lower is not None:
+            margins.append(value-lower)
+        if upper is not None:
+            margins.append(upper-value)
+        margin = min(margins)
+    return dict(label=spec.get("label", str(path)), value=value, unit=spec.get("unit", ""),
+                lower=lower, upper=upper, margin=margin, rated=bool(bounds))
+
+
+def classify(tool, data, code, metrics):
+    if tool == "pdn":
+        status = data["cases"][data["worst_case"]]["status"]
+    elif tool in ("fft", "match"):
+        status = "unrated"
+    elif tool == "adc":
+        status = data["deterministic_status"]
+    elif tool in ("impedance", "delay"):
+        status = data["status"]
+    else:
+        status = data["sampled_status"]
+    expected = {"within": 0, "unrated": 0, "below": 1, "over": 1, "under": 1,
+                "partial": 2, "unconfirmed": 3}
+    if expected[status] != code:
+        raise ValueError(f"Inconsistent result: {status}, exit {code}")
+    rated = [m for m in metrics if m["rated"]]
+    outside = code == 1 or (tool == "prescan" and data["below_reserve"] > 0)
+    outside |= any(m["margin"] is not None and m["margin"] < 0 for m in rated)
+    incomplete = code in (2, 3) or any(m["value"] is None for m in rated)
+    if outside:
+        return "outside", incomplete
+    if incomplete:
+        return "incomplete", True
+    return ("unrated" if not rated and status == "unrated" else "within"), False
+
+
+def execute(tool, script, args, item, directory, record):
+    runner = ["uv", "run"] if tool in ("check", "match", "fft", "impedance") else [sys.executable]
+    opts = dict(cwd=directory, capture_output=True, text=True)
+    if "routes" not in item:
+        return subprocess.run([*runner, script, *args], **opts)
+    if tool != "delay":
+        raise ValueError("Only delay supports routes")
+    routes = item["routes"]
+    cmd = ["uv", "run", script.with_name("kicad_routes.py"), routes["board"], routes["config"]]
+    if "stack_report" in routes:
+        cmd.extend(["--stack-report", routes["stack_report"]])
+    extracted = subprocess.run(cmd, **opts)
+    if extracted.returncode:
+        raise ValueError(extracted.stderr.strip() or "KiCad extraction failed")
+    record["routes_csv"] = extracted.stdout
+    if extracted.stderr:
+        record["extraction_log"] = extracted.stderr.strip()
+    with tempfile.TemporaryDirectory() as tmp:
+        data = Path(tmp) / "paths.csv"
+        data.write_text(extracted.stdout, encoding="utf-8")
+        return subprocess.run([*runner, script, data, *args], **opts)
+
+
+def run_one(item, directory):
+    record = dict(spec=item, status="error", metrics=[], incomplete=False)
+    try:
+        tool = item["tool"]
+        script = ROOT / TOOLS[tool] / "scripts" / (tool+".py")
+        args = item.get("args", [])
+        if not isinstance(args, list) or not all(isinstance(v, str) for v in args):
+            raise ValueError("args must be a list of strings")
+        result = execute(tool, script, args, item, directory, record)
+        record["exit_code"] = result.returncode
+        if result.stderr:
+            record["stderr"] = result.stderr.strip()
+        if not result.stdout.strip():
+            raise ValueError(result.stderr.strip() or "No JSON output")
+        data = json.loads(result.stdout)
+        record["data"] = data
+        for spec in item.get("metrics", []):
+            record["metrics"].append(metric(data, spec))
+        record["status"], record["incomplete"] = classify(tool, data, result.returncode, record["metrics"])
+    except (ValueError, KeyError, OSError, IndexError, TypeError, AttributeError) as exc:
+        record["error"] = str(exc)
+    return record
+
+
+def cell(value):
+    if value is None:
+        return "—"
+    if isinstance(value, float):
+        return f"{value:.7g}"
+    return str(value).replace("|", "&#124;").replace("\n", " ")
+
+
+def measurement(m):
+    bounds = []
+    for key, sign in [("lower", "≥"), ("upper", "≤")]:
+        if m[key] is not None:
+            bounds.append(sign+cell(m[key]))
+    text = f'{cell(m["label"])} {cell(m["value"])} {cell(m["unit"])}'
+    if bounds:
+        text += f'（{"，".join(bounds)}，裕量 {cell(m["margin"])}）'
+    return text
+
+
+def markdown(report):
+    counts = " · ".join(f"{label} {report['counts'].get(k, 0)}" for k, label in LABELS.items())
+    lines = [f'# {cell(report["title"])}', "", report["utc"], "", counts, "",
+             "| 编号 | 检查 | 证据 | 结果 | 观测值 | 判据来源 |",
+             "| --- | --- | --- | --- | --- | --- |"]
+    for row in report["results"]:
+        spec = row["spec"]
+        details = "<br>".join(measurement(m) for m in row["metrics"])
+        if row.get("error"):
+            details = cell(row["error"].splitlines()[-1])
+        label = LABELS[row["status"]]
+        if row["status"] == "outside" and row["incomplete"]:
+            label += "，覆盖不全"
+        fields = [spec["id"], spec.get("name", spec.get("tool")), spec.get("evidence", "未标明"),
+                  label, details, spec.get("source", "未提供")]
+        lines.append("| " + " | ".join(map(cell, fields)) + " |")
+    lines += ["", "结果仅适用于所列数据、模型和判据。完整参数、工具输出和异常见同名 JSON。", ""]
+    return "\n".join(lines)
+
+
+def save(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        staging = Path(tmp) / "report"
+        staging.write_text(content, encoding="utf-8")
+        staging.replace(path)
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("plan", type=Path)
+    p.add_argument("--out", type=Path, required=True, help="Output prefix for .md and .json")
+    a = p.parse_args()
+    md, raw = (Path(str(a.out)+suffix) for suffix in (".md", ".json"))
+    try:
+        if a.plan.resolve() in (md.resolve(), raw.resolve()):
+            p.error("Choose a different report prefix to preserve the plan")
+        plan = json.loads(a.plan.read_text(encoding="utf-8-sig"))
+        checks = plan["checks"]
+        ids = [item["id"] for item in checks]
+        if not ids or not all(isinstance(i, str) and i.strip() for i in ids) or len(set(ids)) != len(ids):
+            p.error("Expected a nonempty list of checks with distinct string IDs")
+        results = [run_one(item, a.plan.resolve().parent) for item in checks]
+        counts = Counter(row["status"] for row in results)
+        report = dict(title=plan.get("title", a.plan.stem), utc=datetime.now(timezone.utc).isoformat(),
+                      counts=counts, results=results)
+        save(raw, json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False)+"\n")
+        save(md, markdown(report))
+        print(json.dumps(counts))
+        if counts["error"]:
+            return 2
+        if counts["outside"]:
+            return 1
+        return 3 if counts["incomplete"] or counts["unrated"] else 0
+    except (OSError, ValueError, TypeError, KeyError) as exc:
+        p.error(str(exc))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

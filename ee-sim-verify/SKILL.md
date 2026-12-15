@@ -1,10 +1,11 @@
 ---
 name: ee-sim-verify
-description: 执行电子硬件仿真和量化验证，用 ngspice 比较传输线反射、PDN 阻抗和采样建立，用 scikit-rf 检查 Touchstone S11、S21、四端口混合模 SDD21、SCD21、群延时和双边限值，分析 EMI 扫描 CSV，规划 ERC/DRC、场求解与实测关联。
+description: 执行电子硬件仿真、项目批量验证和 Markdown/JSON 验证报告，用 ngspice 比较传输线反射、PDN 阻抗和采样建立，用 scikit-rf 检查 Touchstone S11、S21、四端口混合模 SDD21、SCD21、群延时和双边限值，分析 EMI 扫描 CSV，规划 ERC/DRC、场求解与实测关联。
 ---
 
 先明确待验证指标、单位、工况、阈值出处与参考面。根据 [工具与判读](references/tools.md) 选择模型。使用本技能目录作为工作路径，项目数据和新模型使用绝对路径，保留原始数据。缺少模型时先做带明确假设的灵敏度分析。
 
+- 多项检查需要统一复跑或输出验收表时，按 [项目验证计划](references/project.md) 运行 scripts/project.py。逐条保留测量条件和判据来源，检查未评级与证据不足的项目。
 - 处理差分通道或频率相关延迟时，先读 [四端口与群延时](references/mixed.md)，确认单端端口映射、极性和参考面。
 - 运行 scripts/check.py 取得 JSON。记录输入版本、工具版本、扫描范围、样本间距、最差值与位置、限值和裕量。没有限值时只报告数值。
 - 用手算极限或已知标准件核对量级。将频率步长或时间步长减半复跑，直到结果变化小于项目允许的数值误差。检查峰值附近、边界及未采样区。跨角点比较使用一致定义。
