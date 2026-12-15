@@ -37,7 +37,7 @@ def displacement(signal, baseline, period):
     return shifts
 
 
-def analyze(path, export):
+def analyze(path, export, phase_ps=None):
     cfg = json.loads(path.read_text())
     net = load_network(path.parent/cfg["network"])
     ports = cfg["ports"]
@@ -78,9 +78,11 @@ def analyze(path, export):
     base, reduced = measure(quiet), measure(quiet[:half])
     rows, events, deltas = [], [], []
     ambiguous, missing_half = [], []
-    for i in range(steps):
-        phase = i*period/steps
-        spec = quiet + coupled*np.exp(-2j*np.pi*k*i/steps)
+    phases = phase_ps if phase_ps is not None else (i*period/steps for i in range(steps))
+    for phase in phases:
+        if not 0 <= phase < period:
+            raise ValueError("Aggressor delay must be inside one period")
+        spec = quiet + coupled*np.exp(-2j*np.pi*k*(phase/period))
         observed = measure(spec)
         shift = displacement(observed, base, period)
         coarse = displacement(measure(spec[:half]), reduced, period)
@@ -112,7 +114,7 @@ def analyze(path, export):
     incomplete = bool(ambiguous or missing_half or delta is None or delta > tolerance)
     failed = sum(e["margin_ps"] < 0 for e in events)
     return dict(file=cfg["network"], config=cfg, period_ps=period, step_ps=period/n,
-                frequency_hz=net.f[idx].tolist(), phase_step_ps=period/steps,
+                frequency_hz=net.f[idx].tolist(), phase_step_ps=period/steps if phase_ps is None else None,
                 baseline_ps=base, ambiguous_ps=ambiguous, half_band_missing_ps=missing_half,
                 earliest=min(events, key=lambda e:e["shift_ps"], default=None),
                 latest=max(events, key=lambda e:e["shift_ps"], default=None),

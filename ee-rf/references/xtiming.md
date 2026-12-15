@@ -60,3 +60,5 @@ uv run ee-rf/scripts/xtiming.py reports/wide.json --csv reports/phase-wide.csv
 ```
 
 [ngspice 网表](../assets/xtiming.cir)在相同的耦合线上直接施加两路脉冲，分别测量干扰源静止、延时 290 ps 和延时 2270 ps 的第五周期。执行 `python3 -m unittest discover -s ee-rf -p test_xtiming.py` 可复核六个过阈时间，允许数值差 0.02 ps。该门槛仅用于合成电路的一致性测试。实测还要核对驱动非线性、封装、采样参考、接收器迟滞和测量不确定度。异步突发数据、不同频率以及多干扰源应另做时域验证。
+
+有发端和收端同步波形时，按 [示波器串扰时序](xtscope.md) 对照相同相位的预测和采集结果。
