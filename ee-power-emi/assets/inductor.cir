@@ -1,0 +1,17 @@
+CCM compact at 12 V, 3.3 V, 800 kHz, 3 A. State voltage in V represents current in A.
+Vsw sw 0 pulse(0 12 0 1p 1p 343.749n 1.25u)
+* Integrate di/dt=(Vsw-3.3)/L(i) using a scaled 1 uF capacitor.
+Cstate amps 0 1u ic=2.192128311482698
+Bdi 0 amps I=(v(sw)-3.3)/pwl(v(amps),0,2.2,2,2.1,3,1.8,4,1.2,5,0.8)
+* Separate DC electrothermal balance. One volt represents one degree of rise.
+Rthermal rise 0 65
+Bheat 0 rise I=0.095+0.042*3.040956467^2*(1+0.0039*(75+v(rise)-25))
+.options reltol=1e-8
+.control
+set wr_singlescale
+set numdgt=14
+tran 0.25n 2.5u 1.25u 0.25n uic
+wrdata inductor.dat v(amps) v(rise)
+quit
+.endc
+.end

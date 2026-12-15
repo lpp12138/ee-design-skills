@@ -1,0 +1,20 @@
+{
+  "output_v": 3.3,
+  "installed": "compact",
+  "cases": [
+    {"name":"nominal", "vin_v":9, "frequency_hz":1000000, "load_a":2, "ambient_c":40, "peak_limit_a":4.2, "max_ripple_a":1.6},
+    {"name":"hot", "vin_v":12, "frequency_hz":800000, "load_a":3, "ambient_c":75, "peak_limit_a":4.2, "max_ripple_a":1.6}
+  ],
+  "parts": {
+    "compact": {
+      "incremental_uh":[[0,2.2],[2,2.1],[3,1.8],[4,1.2],[5,0.8]],
+      "isat_a":3.8, "irms_a":3.2, "dcr25_mohm":42, "alpha_per_c":0.0039,
+      "theta_c_per_w":65, "max_temp_c":110, "additional_mw":{"nominal":42,"hot":95}
+    },
+    "wide": {
+      "incremental_uh":[[0,2.2],[2,2.18],[3,2.09],[4,1.98],[5,1.75]],
+      "isat_a":4.6, "irms_a":4.2, "dcr25_mohm":23, "alpha_per_c":0.0039,
+      "theta_c_per_w":48, "max_temp_c":110, "additional_mw":{"nominal":36,"hot":80}
+    }
+  }
+}
