@@ -24,10 +24,11 @@ class NortonTests(unittest.TestCase):
             writer.writeheader()
             writer.writerows(rows)
 
-    def fit(self, code=0, spread=2, capture="input.csv"):
+    def fit(self, code=0, spread=2, capture="input.csv", coupled=False):
         self.write("input.csv", self.rows)
         run = subprocess.run(["uv", "run", ROOT/"scripts/norton.py", capture, "--reference", "ref",
-                              "--min-spread-uv", str(spread), "--max-error-uv", "1", "--export", "out.csv"],
+                              "--min-spread-uv", str(spread), "--max-error-uv", "1", "--export", "out.csv",
+                              *(["--coupled"] if coupled else [])],
                              cwd=self.tmp, capture_output=True, text=True)
         self.assertEqual(run.returncode, code, run.stderr or run.stdout[:300])
         self.assertNotIn("Traceback", run.stderr)
@@ -100,3 +101,59 @@ class NortonTests(unittest.TestCase):
         records[1]["status"] = "uncalibrated"
         self.write("rc.csv", records)
         self.assertEqual(self.fit(3, capture="states.json")["accepted"], 2)
+
+    def mixed_rows(self):
+        with (ASSETS/"norton_mixed.csv").open() as f:
+            self.rows = list(csv.DictReader(f))
+
+    def test_nonreciprocal_source_and_filtered_readback(self):
+        self.mixed_rows()
+        diagonal = self.fit(1)
+        result = self.fit(coupled=True)
+        self.assertAlmostEqual(result["diagonal_worst_uv"], diagonal["worst"]["error_uv"])
+        self.assertEqual(result["accepted"], 3)
+        self.assertLess(result["worst"]["error_uv"], .001)
+        subprocess.run(["ngspice", "-n", "-b", ASSETS/"norton_mixed.cir"], cwd=self.tmp,
+                       capture_output=True, check=True)
+        raw = (self.tmp/"norton_mixed.dat").read_text().splitlines()
+        replay = self.replay()
+        parameters = {"cc": (.018, 1.5), "cd": (.002, .5), "dc": (.008, .5), "dd": (.202, 5.5)}
+        for i, (line, tone, out) in enumerate(zip(raw, result["tones"], replay["tones"], strict=True)):
+            hz, *v = map(float, line.split())
+            self.assertAlmostEqual(tone["hz"], hz)
+            self.assertAlmostEqual(out["hz"], hz)
+            self.assertEqual(tone["rank"], 2)
+            for j, sample in enumerate(self.rows[i*5:i*5+5]):
+                for k, key in enumerate(("v1_re_v", "v1_im_v", "v2_re_v", "v2_im_v")):
+                    self.assertAlmostEqual(float(sample[key]), v[4*j+k], delta=5.001e-10)
+            for key, (g, nf) in parameters.items():
+                expected = g + 2j*math.pi*hz*nf*1e-9
+                self.assertLess(abs(complex(*tone["admittance_s"][key])-expected), 2e-6)
+            for key, ref in [("plus", v[20:22]), ("minus", v[22:24])]:
+                signal = complex(out[key+"_re_v"], out[key+"_im_v"])
+                self.assertLess(abs(signal-complex(*ref)), 2e-9)
+
+    def test_joint_excitation(self):
+        self.mixed_rows()
+        result = self.fit(3, spread=25, coupled=True)
+        self.assertEqual(result["accepted"], 2)
+        self.assertIn("weak_joint_excitation", result["tones"][-1]["reasons"])
+        self.assertEqual(self.replay()["skipped"], [{"hz": 2400000, "reason": "partial"}])
+        for row in self.rows:
+            row.update(v2_re_v="0", v2_im_v="0")
+        result = self.fit(3, coupled=True)
+        for row in result["tones"]:
+            self.assertGreater(row["cm"]["spread_uv"], 2)
+            self.assertGreater(row["dm"]["spread_uv"], 2)
+            self.assertIsNone(row["condition"])
+            self.assertIn("dependent_modes", row["reasons"])
+
+    def test_three_load_minimum_and_holdout(self):
+        self.mixed_rows()
+        self.rows = self.rows[:3] + self.rows[4:5]
+        self.assertEqual(self.fit(coupled=True)["accepted"], 1)
+        self.rows.pop(2)
+        self.assertIn("need_distinct_fit_loads", self.fit(3, coupled=True)["tones"][0]["reasons"])
+        self.mixed_rows()
+        self.rows = self.rows[:4]
+        self.assertIn("need_independent_load", self.fit(3, coupled=True)["tones"][0]["reasons"])

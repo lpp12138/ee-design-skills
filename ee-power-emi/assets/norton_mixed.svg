@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="750" height="400" viewBox="0 0 750 400" font-family="Arial,sans-serif" font-size="14" fill="#19304a">
+<rect width="750" height="400" fill="white"/>
+<text x="25" y="34" font-weight="bold" font-size="20">How load choice changes the fit</text>
+<text x="720" y="34" text-anchor="end">2.4 MHz  /  real components only</text>
+<text x="25" y="69">Re(Vdm), µV</text>
+<text x="273" y="375" text-anchor="middle">Re(Vcm), µV</text>
+<text x="520" y="104" font-weight="bold">Full complex fit</text>
+<text x="520" y="135">Weakest spread (µV)</text>
+<text x="520" y="165" font-size="21" font-weight="bold">2.23 → 23.84</text>
+<text x="520" y="208">Condition number</text>
+<text x="520" y="238" font-size="21" font-weight="bold">64.09 → 5.67</text>
+<text x="520" y="290" fill="#3551a1">Three original loads</text>
+<text x="520" y="317" fill="#b14d13">+ One asymmetric load</text>
+<path d="M64.0 91V322" stroke="#dbe4ed"/><text x="64.0" y="345" text-anchor="middle">100</text>
+<path d="M169.0 91V322" stroke="#dbe4ed"/><text x="169.0" y="345" text-anchor="middle">200</text>
+<path d="M274.0 91V322" stroke="#dbe4ed"/><text x="274.0" y="345" text-anchor="middle">300</text>
+<path d="M379.0 91V322" stroke="#dbe4ed"/><text x="379.0" y="345" text-anchor="middle">400</text>
+<path d="M484.0 91V322" stroke="#dbe4ed"/><text x="484.0" y="345" text-anchor="middle">500</text>
+<path d="M64 322.0H484" stroke="#dbe4ed"/><text x="49" y="327.0" text-anchor="end">200</text>
+<path d="M64 289.0H484" stroke="#dbe4ed"/><text x="49" y="294.0" text-anchor="end">210</text>
+<path d="M64 256.0H484" stroke="#dbe4ed"/><text x="49" y="261.0" text-anchor="end">220</text>
+<path d="M64 223.0H484" stroke="#dbe4ed"/><text x="49" y="228.0" text-anchor="end">230</text>
+<path d="M64 190.0H484" stroke="#dbe4ed"/><text x="49" y="195.0" text-anchor="end">240</text>
+<path d="M64 157.0H484" stroke="#dbe4ed"/><text x="49" y="162.0" text-anchor="end">250</text>
+<path d="M64 124.0H484" stroke="#dbe4ed"/><text x="49" y="129.0" text-anchor="end">260</text>
+<path d="M64 91.0H484" stroke="#dbe4ed"/><text x="49" y="96.0" text-anchor="end">270</text>
+<g fill="#3551a1"><circle cx="334.66585000000003" cy="205.75749999999994" r="6"/><text x="306.66585000000003" y="182.75749999999994">45 / 55 Ω</text></g>
+<g fill="#3551a1"><circle cx="113.56682499999998" cy="280.52395" r="6"/><text x="126.56682499999998" y="268.52395">16 / 24 Ω</text></g>
+<g fill="#3551a1"><circle cx="461.1982" cy="182.18890000000013" r="6"/><text x="393.1982" y="169.18890000000013">90 / 82 Ω</text></g>
+<g fill="#b14d13"><circle cx="282.025675" cy="109.58395000000007" r="6"/><text x="295.025675" y="113.58395000000007">82 / 12 Ω</text></g>
+</svg>

@@ -23,6 +23,15 @@ def admittance(pair):
     return 1/complex(r, x)
 
 
+def source_matrix(setup, row):
+    if any(k.startswith("source_y_") for k in row):
+        modal = np.array([complex(number(row["source_y_"+k+"_re"]), number(row["source_y_"+k+"_im"]))
+                          for k in ("cc", "cd", "dc", "dd")]).reshape(2, 2)
+    else:
+        modal = np.diag([admittance(setup[k]) for k in ("source_cm", "source_dm")])
+    return PAIR @ modal @ PAIR/2
+
+
 def termination(cfg):
     return np.diag([admittance(cfg[k]) for k in ("load_plus", "load_minus")])
 
@@ -108,7 +117,7 @@ def analyze(path, capture):
             baseline = np.array([complex(number(row[k+"_re_v"]), number(row[k+"_im_v"]))
                                  for k in ("v1", "v2")])
             setup = cfg | overrides(row, ("source_cm", "source_dm", *keys))
-            source = PAIR @ np.diag([admittance(setup[k]) for k in ("source_cm", "source_dm")]) @ PAIR/2
+            source = source_matrix(setup, row)
             original = termination(setup)
             norton = (source + original) @ baseline
             s = network.s[i][order][:, order]

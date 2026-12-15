@@ -1,0 +1,41 @@
+Nonreciprocal two-line Norton source with load sweep and choke readback
+.subckt generator p n
+Ip 0 p dc 0 ac 74u 25
+In 0 n dc 0 ac 54u 165
+Rsp p 0 50
+Rsn n 0 100
+Csp p 0 2n
+Csn n 0 1n
+Rsd p n {1/0.095}
+Csd p n 2n
+* Extra 6 mS from negative-line voltage to positive-line shunt current.
+Gpn p 0 n 0 0.006
+.ends
+.subckt setup p n params: rp=45 rn=55 cl=0
+Xs p n generator
+Rlp p 0 {rp}
+Rln n 0 {rn}
+Clp p 0 {cl}
+.ends
+Xref a b setup
+Xlow c d setup rp=16 rn=24
+Xhigh e f setup rp=90 rn=82
+Xskew g h setup rp=82 rn=12
+Xcheck i j setup rp=33 rn=60 cl=2n
+* Same generator with the series windings of choke.cir.
+Xsource p n generator
+Rw1 p x 0.15
+Rw2 n y 0.22
+L1 x outp 10u
+L2 y outn 9u
+K12 L1 L2 0.985
+R1 outp 0 45
+R2 outn 0 55
+.control
+set wr_singlescale
+set numdgt=15
+ac lin 3 800k 2.4Meg
+wrdata norton_mixed.dat v(a) v(b) v(c) v(d) v(e) v(f) v(g) v(h) v(i) v(j) v(outp) v(outn)
+quit
+.endc
+.end

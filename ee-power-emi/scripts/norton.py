@@ -53,10 +53,30 @@ def read(path):
     return groups, skipped
 
 
-def solve(hz, group, args, reasons):
+def coupled_fit(row, u, current, du, floor):
+    # Samples are rows. The physical mapping I = I_N - Y V uses column vectors.
+    coeff, _, rank, singular = np.linalg.lstsq(du, current.mean(axis=0)-current, rcond=None)
+    weakest = float(singular[-1]*1e6/np.sqrt(len(u)))
+    row.update(rank=int(rank), weakest_spread_uv=weakest,
+               condition=float(singular[0]/singular[-1]) if rank == 2 else None)
+    if rank < 2 or weakest < floor:
+        row["reasons"].append("dependent_modes" if rank < 2 else "weak_joint_excitation")
+        return None
+    source = current + u @ coeff
+    drive = source.mean(axis=0)
+    y = coeff.T
+    row["admittance_s"] = {key: [value.real, value.imag]
+                           for key, value in zip(("cc", "cd", "dc", "dd"), y.flat)}
+    for j, mode in enumerate(("cm", "dm")):
+        row[mode].update(i_re_a=drive[j].real, i_im_a=drive[j].imag,
+                         residual_ua=float(np.sqrt(np.mean(abs(source[:, j]-drive[j])**2))*1e6))
+    return y, drive
+
+
+def solve(hz, group, args, reasons, coupled):
     fit = [(z, v) for role, z, v in group.values() if role == "fit"]
     row = dict(hz=hz, fit_count=len(fit), checks=[], status="partial", reasons=reasons)
-    if len({tuple(z) for z, _ in fit}) < 2:
+    if len({tuple(z) for z, _ in fit}) < (3 if coupled else 2):
         row["reasons"].append("need_distinct_fit_loads")
         return row
     z, v = map(np.array, zip(*fit))
@@ -65,27 +85,35 @@ def solve(hz, group, args, reasons):
     current = (v/z) @ PAIR / 2
     du = u-u.mean(axis=0)
     span = np.sqrt(np.mean(abs(du)**2, axis=0))*1e6
-    ys, drive = [], []
     for j, mode in enumerate(("cm", "dm")):
         row[mode] = dict(spread_uv=float(span[j]))
-        if span[j] < args.min_spread_uv:
-            row["reasons"].append(mode+"_low_spread")
-            continue
-        y = -np.vdot(du[:, j], current[:, j]-current[:, j].mean())/np.vdot(du[:, j], du[:, j])
-        if not y:
-            row["reasons"].append(mode+"_zero_admittance")
-            continue
-        source = current[:, j]+y*u[:, j]
-        i = source.mean()
-        ys.append(y)
-        drive.append(i)
-        row[mode].update(z_re=(1/y).real, z_im=(1/y).imag, i_re_a=i.real, i_im_a=i.imag,
-                         residual_ua=float(np.sqrt(np.mean(abs(source-i)**2))*1e6))
+    if coupled:
+        fit_result = coupled_fit(row, u, current, du, args.min_spread_uv)
+        if fit_result is None:
+            return row
+        modal, drive = fit_result
+    else:
+        ys, drive = [], []
+        for j, mode in enumerate(("cm", "dm")):
+            if span[j] < args.min_spread_uv:
+                row["reasons"].append(mode+"_low_spread")
+                continue
+            y = -np.vdot(du[:, j], current[:, j]-current[:, j].mean())/np.vdot(du[:, j], du[:, j])
+            if not y:
+                row["reasons"].append(mode+"_zero_admittance")
+                continue
+            source = current[:, j]+y*u[:, j]
+            i = source.mean()
+            ys.append(y)
+            drive.append(i)
+            row[mode].update(z_re=(1/y).real, z_im=(1/y).imag, i_re_a=i.real, i_im_a=i.imag,
+                             residual_ua=float(np.sqrt(np.mean(abs(source-i)**2))*1e6))
+        modal = np.diag(ys)
     if row["reasons"]:
         return row
     if args.reference not in group or group[args.reference][0] != "fit":
         row["reasons"].append("missing_fit_reference")
-    matrix = PAIR @ np.diag(ys) @ PAIR/2
+    matrix = PAIR @ modal @ PAIR/2
     for name, (role, load, measured) in group.items():
         if role != "check":
             continue
@@ -109,7 +137,9 @@ def solve(hz, group, args, reasons):
     return row
 
 
-def export(path, groups, rows, reference):
+def export(path, groups, rows, reference, coupled):
+    columns = (["source_y_"+key for key in ("cc", "cd", "dc", "dd")] if coupled
+               else ["source_cm", "source_dm"])
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as directory:
         tmp = Path(directory)/"source.csv"
@@ -117,21 +147,28 @@ def export(path, groups, rows, reference):
             writer = csv.writer(f)
             writer.writerow(["hz", "status", "v1_re_v", "v1_im_v", "v2_re_v", "v2_im_v",
                              "load_plus_re", "load_plus_im", "load_minus_re", "load_minus_im",
-                             "source_cm_re", "source_cm_im", "source_dm_re", "source_dm_im"])
+                             *(key+part for key in columns for part in ("_re", "_im"))])
             for row in rows:
                 hz = row["hz"]
                 if row["status"] != "ok":
-                    writer.writerow([hz, row["status"], *([""]*12)])
+                    writer.writerow([hz, row["status"], *([""]*(8+2*len(columns)))])
                     continue
                 _, load, voltage = groups[hz][reference]
+                params = ([part for key in ("cc", "cd", "dc", "dd") for part in row["admittance_s"][key]]
+                          if coupled else [row[mode][k] for mode in ("cm", "dm") for k in ("z_re", "z_im")])
                 writer.writerow([hz, "ok", *(t for x in [*voltage, *load] for t in (x.real, x.imag)),
-                                 *(row[mode][k] for mode in ("cm", "dm") for k in ("z_re", "z_im"))])
+                                 *params])
         tmp.replace(path)
 
 
 def analyze(args):
     groups, skipped = read(args.capture)
-    rows = [solve(hz, groups[hz], args, skipped.get(hz, [])) for hz in sorted(groups)]
+    rows = [solve(hz, groups[hz], args, skipped.get(hz, []).copy(), args.coupled) for hz in sorted(groups)]
+    if args.coupled:
+        for row in rows:
+            hz = row["hz"]
+            diagonal = solve(hz, groups[hz], args, skipped.get(hz, []).copy(), False)
+            row["diagonal_error_uv"] = max((c["error_uv"] for c in diagonal["checks"]), default=None)
     checks = [item for row in rows for item in row["checks"]]
     incomplete = any(row["reasons"] for row in rows)
     over = sum(row["status"] == "over" for row in rows)
@@ -141,8 +178,11 @@ def analyze(args):
             sources.extend(args.capture.parent/c["capture"] for c in json.loads(args.capture.read_text()).values())
         if args.export.resolve() in {p.resolve() for p in sources}:
             raise ValueError("Choose a separate export path")
-        export(args.export, groups, rows, args.reference)
-    return dict(tones=rows, reference=args.reference, min_spread_uv=args.min_spread_uv,
+        export(args.export, groups, rows, args.reference, args.coupled)
+    return dict(tones=rows, model="coupled" if args.coupled else "diagonal",
+                min_joint_spread_uv=min((r["weakest_spread_uv"] for r in rows if "weakest_spread_uv" in r), default=None),
+                diagonal_worst_uv=max((r["diagonal_error_uv"] for r in rows if r.get("diagonal_error_uv") is not None), default=None),
+                reference=args.reference, min_spread_uv=args.min_spread_uv,
                 max_error_uv=args.max_error_uv, worst=max(checks, key=lambda c: c["error_uv"], default=None),
                 accepted=sum(row["status"] == "ok" for row in rows), violations=over, incomplete=incomplete,
                 sampled_status="over" if over else "partial" if incomplete else "within")
@@ -151,6 +191,7 @@ def analyze(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path)
+    parser.add_argument("--coupled", action="store_true", help="Fit a full complex 2x2 modal admittance")
     parser.add_argument("--reference", required=True)
     parser.add_argument("--min-spread-uv", type=number, required=True)
     parser.add_argument("--max-error-uv", type=number, required=True)
@@ -161,6 +202,6 @@ if __name__ == "__main__":
     try:
         report = analyze(args)
         print(json.dumps(report, indent=2, allow_nan=False))
-    except (OSError, ValueError, TypeError, KeyError, ArithmeticError, AttributeError, csv.Error) as exc:
+    except (OSError, ValueError, TypeError, KeyError, ArithmeticError, AttributeError, np.linalg.LinAlgError, csv.Error) as exc:
         parser.error(str(exc))
     raise SystemExit({"within": 0, "over": 1, "partial": 3}[report["sampled_status"]])
