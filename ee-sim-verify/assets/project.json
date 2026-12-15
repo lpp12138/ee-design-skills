@@ -353,6 +353,19 @@
       ]
     },
     {
+      "id": "PCB-09",
+      "name": "玻纤编织与差分偏斜",
+      "tool": "weave",
+      "args": ["../../ee-pcb-layout/assets/weave.json"],
+      "evidence": "等长折线对，合成周期时延模型，两种布纹工况和六种拼板方向",
+      "source": "示例限值 4 ps，另留 0.5 ps，不含未建模的工况",
+      "metrics": [
+        {"path": "installed.worst_abs_ps", "label": "现有角度绝对偏斜", "unit": "ps", "max": 3.5},
+        {"path": "best.angle_deg", "label": "候选板图角", "unit": "°"},
+        {"path": "best.margin_ps", "label": "候选最差裕量", "unit": "ps"}
+      ]
+    },
+    {
       "id": "SI-01",
       "sweep": {"required_hz": [1e8, 2e8, 3e8], "max_gap_hz": 1e8},
       "name": "差模转共模",
