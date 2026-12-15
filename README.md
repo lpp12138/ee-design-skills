@@ -8,7 +8,7 @@
 | [ee-power-emi](ee-power-emi/SKILL.md) | Buck 热回路在哪里？加输入滤波器后为何振荡？ | [设计依据](ee-power-emi/references/design.md) · [阻尼实验与预扫](ee-power-emi/references/lab.md) |
 | [ee-rf](ee-rf/SKILL.md) | 模组净空如何留？装壳后 S11 改善但距离下降怎么办？ | [参考设计](ee-rf/references/vendors.md) · [VNA、匹配候选计算与 OTA](ee-rf/references/lab.md) |
 | [ee-analog-precision](ee-analog-precision/SKILL.md) | ADC 切换通道后首个采样偏高，如何区分建立误差和干扰？ | [误差预算与对照实验](ee-analog-precision/references/bench.md) |
-| [ee-sim-verify](ee-sim-verify/SKILL.md) | 如何用网表、双端口 Touchstone、扫描数据做量化复查？ | [命令、文件格式与工具选择](ee-sim-verify/references/tools.md) |
+| [ee-sim-verify](ee-sim-verify/SKILL.md) | 如何用网表、双端口及四端口 Touchstone、扫描数据做量化复查？ | [命令和工具选择](ee-sim-verify/references/tools.md) · [混合模和群延时](ee-sim-verify/references/mixed.md) |
 
 ## 安装
 
