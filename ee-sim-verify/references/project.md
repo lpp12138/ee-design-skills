@@ -43,6 +43,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | ringing | [示波器 CSV](../../ee-power-emi/references/ringing.md)，拟合各组振铃、校正阻尼、推算回路损耗，继续筛选 RC。示例 PWR-05 使用此入口 |
 | snubber | [开关节点振铃](../../ee-power-emi/references/snubber.md)，拟合回路 LC，用 ngspice 筛选双边超调和电阻功耗均满足的串联 RC。PWR-06 覆盖[工作点与公差](../../ee-power-emi/references/snubber-corners.md) |
 | damping | 复阻抗扫频和阻尼候选表，检查不同工况的阻抗、纹波与热耗 |
+| choke | [共模扼流圈](../../ee-power-emi/references/choke.md)，同步双通道复电压、四端口 S4P 和不对称端接下的逐线裕量 |
 | insertion | [差模插入损耗](../../ee-power-emi/references/insertion.md)，比较复阻抗和 50 Ω 端接，按已装方案计算传导噪声裕量 |
 | interaction | 复阻抗 CSV 或 ngspice 网表，比较输入滤波方案的阻抗间隔及阻抗比到 −1 的距离 |
 | loop、rail、pdn、pulse、prescan | 环路扫频、示波器波形、PDN 阻抗、负载脉冲或接收机扫频 |

@@ -42,6 +42,7 @@ TOOLS = {
     "aliasing": "ee-analog-precision",
     "noise": "ee-analog-precision",
     "histogram": "ee-analog-precision",
+    "choke": "ee-power-emi",
     "insertion": "ee-power-emi",
     "burst": "ee-power-emi",
     "transfer": "ee-power-emi",
@@ -113,7 +114,7 @@ def classify(tool, data, code, metrics):
 
 
 def execute(tool, script, args, item, directory, record):
-    runner = ["uv", "run"] if tool in ("deskew", "channel", "check", "burst", "transfer", "shunt", "skew", "ringing", "mux", "transducer", "edge", "coupling", "passivity", "stability", "match", "cascade", "deembed", "tdr", "modes", "irdrop", "sheet", "bridge", "fft", "impedance", "return_path", "stitch", "stubs", "crosstalk") else [sys.executable]
+    runner = ["uv", "run"] if tool in ("choke", "deskew", "channel", "check", "burst", "transfer", "shunt", "skew", "ringing", "mux", "transducer", "edge", "coupling", "passivity", "stability", "match", "cascade", "deembed", "tdr", "modes", "irdrop", "sheet", "bridge", "fft", "impedance", "return_path", "stitch", "stubs", "crosstalk") else [sys.executable]
     opts = dict(cwd=directory, capture_output=True, text=True)
     if "routes" not in item:
         return subprocess.run([*runner, script, *args], **opts)
