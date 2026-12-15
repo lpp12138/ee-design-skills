@@ -1,0 +1,5 @@
+{
+  "ps_per_mm": {"F.Cu": 6, "B.Cu": 6.5},
+  "via_ps": {"F.Cu/B.Cu": 5},
+  "paths": {"DP": {"package_ps": 10}, "DM": {"package_ps": 15}}
+}

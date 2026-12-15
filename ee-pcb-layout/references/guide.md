@@ -38,3 +38,27 @@ python3 scripts/delay.py assets/delay.csv --limit-ps 10 --reference A
 - via_ps 为本段附带的额外过孔延时总和，每个过孔只计一次。package_ps 为整条路径两端封装延时之和，在同一路径的各行重复填写，程序只计一次。仅核对 PCB 时指定 --pcb-only，封装列可统一填 0。模型已包含的效应避免重复叠加，未知值不得直接视为零。
 - 按层汇总长度乘延时密度后加过孔延时得到 pcb_ps，再按范围加入封装延时得到 total_ps。默认以最快路径为基准，检查组内最慢与最快之差。指定 --reference DQS 时按各路径相对 DQS 的最大绝对偏差判断，delta_ps 正值表示更晚。裕量等于允许偏差减组级预留量再减最差绝对偏差。退出码 0 表示裕量非负，1 表示超限，2 表示输入问题。
 - 此模型适用于对称的零中心延时偏差限值。存在目标相移、非对称建立保持窗口、串扰或训练要求时，另外执行接口时序分析和 SI 仿真。
+
+## 从 KiCad 提取路径
+
+在技能目录运行，使用新的 CSV 文件路径保存输出。原板只读。
+
+```sh
+uv run scripts/kicad_routes.py assets/pair.kicad_pcb assets/pair.json > routes.csv
+python3 scripts/delay.py routes.csv --limit-ps 12
+```
+
+按 [KiCad PCB 格式](https://dev-docs.kicad.org/en/file-formats/sexpr-pcb/index.html) 提取顶层 segment、arc 和 via。示例 DP 延时为 5×6 + 5×6.5 + 5 + 10 = 77.5 ps。DM 的第一段为半径 2 mm 的半圆，封装额外慢 5 ps，偏差约 12.70 ps，因而第二条命令返回 1。该测试板用于检查路径计算，未优化阻抗或耦合。
+
+将 [配置](../assets/pair.json) 中的 ps_per_mm 改为实际逐层延时。via_ps 按实际进出层从板顶向下命名，例如 F.Cu/In2.Cu，包含单个过孔的额外延时。过孔输出为独立零长度行。paths 的键是路径名，默认也是网络名。每条路径填写两端合计 package_ps。纯板级比较时显式填 0 并加 --pcb-only。同层截面有变化或同跨度过孔模型不同时，导出后分行修正。
+
+无分支路径自动选两端。树形网络可在 paths 下按接收端指定多条路径，各自填写现有走线节点的层及板文件绝对坐标（mm）。例如下面是示意配置，实际板需替换坐标。
+
+```json
+{
+  "CK_A": {"net": "CK", "from": ["F.Cu", 10, 10], "to": ["B.Cu", 20, 10], "package_ps": 12},
+  "CK_B": {"net": "CK", "from": ["F.Cu", 10, 10], "to": ["F.Cu", 15, 13], "package_ps": 16}
+}
+```
+
+按纳米坐标匹配同层端点，过孔需在跨度内接触两个走线层。多层分叉过孔、环路、未分段的中途相接、仅通过焊盘或覆铜相连的路径需要人工拆分。工具不提取焊盘内部时延，也不验证端点是否真正连到引脚。先复核 KiCad DRC、未布线项和网络高亮。各支路几何时延未包含支节反射。

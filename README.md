@@ -15,7 +15,7 @@
 在 macOS 或 Linux 上保留本地仓库。只阅读教程可直接打开上表链接。
 
 ```sh
-git clone https://github.com/lpp12138/ee-design-skills.git
+git clone --branch feature/measurement-tools https://github.com/lpp12138/ee-design-skills.git
 cd ee-design-skills
 make install
 ```
@@ -38,7 +38,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 回归测试覆盖传输线、PDN、RC 建立、输入滤波阻尼、S11、频段越界与 EMI 超限。最后一条命令的示例网络在约 11.09 MHz 出现约 0.487 Ω 峰值。没有产品阈值时返回 unrated。make clean 仅清理仓库的 Python 测试缓存。仿真临时文件在每次正常运行结束时自动清理。
 
-示例采用理想模型和合成数据。KiCad、Cadence 和 openEMS 部分提供接入步骤，需另备工具及工程数据。实际设计还需板厂叠层、器件模型和测量证据。
+示例采用理想模型和合成数据。可直接从 [KiCad 板文件提取走线延时](ee-pcb-layout/references/guide.md#从-kicad-提取路径)，无需本机安装 KiCad。原生 DRC、Cadence 和 openEMS 部分，需另备工具及工程数据。实际设计还需板厂叠层、器件模型和测量证据。
 
 ## 快速检查设计裕量
 
