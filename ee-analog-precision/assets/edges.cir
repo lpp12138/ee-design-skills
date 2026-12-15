@@ -1,0 +1,12 @@
+125 MHz clock with sinusoidal phase modulation equivalent to 2 ps peak
+.param fc=125Meg fm=3.90625Meg dt=2p
+Bclock clk 0 V=0.9+0.8*sin(2*pi*fc*(time-2n-dt*sin(2*pi*fm*time)))
+Rload clk 0 1k
+.control
+set wr_singlescale
+set numdgt=15
+tran 50p 2048n
+wrdata clock.dat v(clk)
+quit
+.endc
+.end
