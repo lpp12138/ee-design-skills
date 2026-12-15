@@ -1,0 +1,16 @@
+6.0206 dB T pad in 50 ohms
+.temp 16.85
+V1 src 0 dc 0 ac 1
+Rs src in 50
+R1 in mid 16.6666666666667
+R2 mid 0 66.6666666666667
+R3 mid out 16.6666666666667
+Gload out 0 out 0 0.02
+.control
+set numdgt=14
+noise v(out) V1 lin 2 1k 2k
+setplot noise1
+print frequency onoise_spectrum inoise_spectrum
+quit
+.endc
+.end

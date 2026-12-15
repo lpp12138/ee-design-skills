@@ -1,0 +1,16 @@
+{
+  "source_k": 290,
+  "required_snr_db": 10,
+  "response_csv": "channel.csv",
+  "max_sensitivity_dbm": -101,
+  "stages": {
+    "feed": {"loss_db": 0.5, "physical_k": 310},
+    "filter": {"loss_db": 2, "physical_k": 290},
+    "lna": {"gain_db": 18, "nf_db": 1.2},
+    "if": {"gain_db": 20, "nf_db": 7}
+  },
+  "chains": {
+    "filter_first": ["feed", "filter", "lna", "if"],
+    "lna_first": ["feed", "lna", "filter", "if"]
+  }
+}
