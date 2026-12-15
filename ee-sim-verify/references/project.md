@@ -19,6 +19,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | strobe | [源同步接收时序](../../ee-pcb-layout/references/strobe.md)，根据同步采集的时钟与多条数据线检查建立保持和共用延迟 |
 | deskew | [差分对延迟选档](../../ee-pcb-layout/references/deskew.md)，按固定接收时钟与各工况实际延迟评估同一个发送档位 |
 | channel | [S2P 通道眼图](../../ee-pcb-layout/references/channel.md) 和 [S4P 差分接收](../../ee-pcb-layout/references/differential.md)，差分模式另查共模和可选单腿电压限值 |
+| placement | [源端电阻位置](../../ee-pcb-layout/references/placement.md)，保持总飞行时间与采样时刻，扫描电阻前后的走线比例与阻值。见 TERM-02 |
 | termination | [源端串联匹配](../../ee-pcb-layout/references/termination.md)，ngspice 传输线瞬态与固定参考眼图，按已装阻值和公差端点评级 |
 | eye | [NRZ 眼图](../../ee-pcb-layout/references/eye.md)，已知码型与波形 CSV，缺失 UI 单列，按完整建立保持窗口判定 |
 | tia | [光电跨阻放大器](../../ee-analog-precision/references/tia.md)，按已装反馈电容检查稳定性、带宽与积分噪声 |

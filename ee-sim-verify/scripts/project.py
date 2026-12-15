@@ -21,6 +21,7 @@ TOOLS = {
     "deskew": "ee-pcb-layout",
     "channel": "ee-pcb-layout",
     "termination": "ee-pcb-layout",
+    "placement": "ee-pcb-layout",
     "eye": "ee-pcb-layout",
     "crystal": "ee-pcb-layout",
     "crosstalk": "ee-pcb-layout",

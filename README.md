@@ -48,6 +48,8 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 仿真源端串联匹配
 
+[源端电阻位置](ee-pcb-layout/references/placement.md) 将走线按串联电阻位置分段，固定接收时钟，对比改位置和同时改阻值的效果。示例说明采样窗口通过时峰值仍可能超限。
+
 [源端电阻选型](ee-pcb-layout/references/termination.md) 用 ngspice 传输线模型扫描驱动、走线、负载和电阻公差，导出网表、两端波形和接收眼图。示例中 39 Ω 在标称阻值下通过，计入 1% 公差后采样窗口超限。
 
 [从 S2P 重建通道眼图](ee-pcb-layout/references/channel.md) 将完整两端口、源阻抗和接收端 RC 负载合并，计算周期码型的接收波形，并用独立 ngspice 电路复核。
@@ -152,7 +154,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、54 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、55 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 [扫频覆盖示例](ee-sim-verify/references/project.md#检查扫频覆盖) 展示了相同频段、点数和最大间隔如何漏掉 100 MHz 陷波。可用 sweep 指定必测点，查看各级插值位置和复测区间。用 [retest.py 生成复测清单](ee-sim-verify/references/project.md#从报告生成复测清单)，可为两版的各级输入分别补齐直接采样点。
 

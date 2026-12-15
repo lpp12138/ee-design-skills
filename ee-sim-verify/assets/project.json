@@ -725,6 +725,21 @@
       ]
     },
     {
+      "id": "TERM-02",
+      "name": "源端串联电阻位置与阻值",
+      "tool": "placement",
+      "args": ["../../ee-pcb-layout/assets/placement.json"],
+      "evidence": "50 mm 合成传输线，4 个电阻位置、2 个阻值、3 个角点与 ±1% 公差端点，已装 33 Ω 距驱动端 15 mm",
+      "source": "采样时钟固定，接收端示例范围 −0.16 至 1.36 V，检查建立保持窗口和全码型峰值",
+      "metrics": [
+        {"path": "installed.margin_v", "label": "已装最差裕量", "unit": "V", "min": 0},
+        {"path": "installed.aperture_margin_v", "label": "已装采样窗口裕量", "unit": "V", "min": 0},
+        {"path": "farthest_tested_mm", "label": "保持阻值时通过的最远测试位置", "unit": "mm"},
+        {"path": "recommended.lead_mm", "label": "候选位置", "unit": "mm"},
+        {"path": "recommended.series_ohm", "label": "候选阻值", "unit": "Ω"}
+      ]
+    },
+    {
       "id": "EYE-01",
       "name": "接收端 NRZ 眼图",
       "tool": "eye",
