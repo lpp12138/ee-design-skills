@@ -87,3 +87,5 @@ I = (Ys + YL) V₀
 - worst、sampled_status 和命令退出码只评价原始端接。load_cases 下各组分别列出最差点、超限频点数与逐频结果。plus_through_re_v、plus_through_im_v 记录重算的正线直通相量，负线同理。
 - envelope_worst 取原始和所有备选负载中裕量最小的有效样本。若项目要求所有负载都满足，在[整板报告](../../ee-sim-verify/references/project.md)里为 envelope_worst.margin_db 加上最小值 0 的约束。同时核对 incomplete 和 skipped，避免把缺测当作达标。
 - [独立网表](../assets/choke_load.cir)将四组电路接到相同的受控源模型。测试分别激励两线，复算两种端接、三个频点、直通与滤后的 24 个复电压。实测换线束或切换负载后若工作模式、偏置或源阻抗发生变化，应重新采集基线。
+
+若源阻抗未知，可先用[多端接辨识](norton.md)生成带逐频阻抗的直通表，再通过 --capture 载入，核对 skipped 和样本总数。

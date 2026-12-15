@@ -1,0 +1,26 @@
+Fixed two-line Norton excitation and four independent load states
+.subckt setup p n params: rp=45 rn=55 cl=1f
+Ip 0 p dc 0 ac 74u 25
+In 0 n dc 0 ac 54u 165
+Rsp p 0 100
+Rsn n 0 100
+Csp p 0 1n
+Csn n 0 1n
+Rsd p n {1/.095}
+Csd p n 2n
+Rlp p 0 {rp}
+Rln n 0 {rn}
+Clp p 0 {cl}
+.ends
+Xref a b setup cl=0
+Xlow c d setup rp=16 rn=24 cl=0
+Xhigh e f setup rp=90 rn=82 cl=0
+Xcheck g h setup rp=33 rn=60 cl=2n
+.control
+set wr_singlescale
+set numdgt=15
+ac lin 3 800k 2.4Meg
+wrdata norton.dat v(a) v(b) v(c) v(d) v(e) v(f) v(g) v(h)
+quit
+.endc
+.end
