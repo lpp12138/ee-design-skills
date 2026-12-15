@@ -22,6 +22,7 @@ TOOLS = {
     "channel": "ee-pcb-layout",
     "termination": "ee-pcb-layout",
     "placement": "ee-pcb-layout",
+    "series_route": "ee-pcb-layout",
     "eye": "ee-pcb-layout",
     "crystal": "ee-pcb-layout",
     "crosstalk": "ee-pcb-layout",
@@ -123,7 +124,7 @@ def classify(tool, data, code, metrics):
 
 
 def execute(tool, script, args, item, directory, record):
-    runner = ["uv", "run"] if tool in ("norton", "choke", "deskew", "channel", "check", "burst", "transfer", "shunt", "skew", "ringing", "dual_feedback", "mux", "transducer", "edge", "xtiming", "xtscope", "coupling", "passivity", "stability", "match", "cascade", "deembed", "tdr", "modes", "irdrop", "sheet", "bridge", "fft", "impedance", "return_path", "stitch", "stubs", "crosstalk") else [sys.executable]
+    runner = ["uv", "run"] if tool in ("norton", "choke", "deskew", "channel", "check", "burst", "transfer", "shunt", "skew", "ringing", "dual_feedback", "mux", "transducer", "edge", "xtiming", "xtscope", "coupling", "passivity", "stability", "match", "cascade", "deembed", "tdr", "modes", "irdrop", "sheet", "bridge", "fft", "impedance", "return_path", "series_route", "stitch", "stubs", "crosstalk") else [sys.executable]
     opts = dict(cwd=directory, capture_output=True, text=True)
     if "routes" not in item:
         return subprocess.run([*runner, script, *args], **opts)

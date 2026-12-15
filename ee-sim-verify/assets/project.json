@@ -740,6 +740,21 @@
       ]
     },
     {
+      "id": "TERM-03",
+      "name": "KiCad 串联电阻前后分段延时与峰值",
+      "tool": "series_route",
+      "args": ["../../ee-pcb-layout/assets/placement.kicad_pcb", "../../ee-pcb-layout/assets/series-route.json"],
+      "evidence": "合成 KiCad 双层板 U1.1 至 R1.1、R1.2 至 U2.1，按各层线长和过孔延时计算，3 个角点与 ±1% 公差端点",
+      "source": "固定实际位置，接收端示例范围 −0.16 至 1.36 V，检查建立保持窗口和全码型峰值",
+      "metrics": [
+        {"path": "paths.lead.length_mm", "label": "驱动引脚至电阻线长", "unit": "mm"},
+        {"path": "delays.nominal.lead.total_ps", "label": "标称前段延时", "unit": "ps"},
+        {"path": "delays.nominal.post.total_ps", "label": "标称后段延时", "unit": "ps"},
+        {"path": "installed.max_rx_v", "label": "最高接收电压", "unit": "V", "max": 1.36},
+        {"path": "installed.margin_v", "label": "已装最差裕量", "unit": "V", "min": 0}
+      ]
+    },
+    {
       "id": "EYE-01",
       "name": "接收端 NRZ 眼图",
       "tool": "eye",
