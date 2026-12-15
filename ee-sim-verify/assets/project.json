@@ -104,6 +104,19 @@
       ]
     },
     {
+      "id": "PCB-05",
+      "name": "走线自热与供电预算",
+      "tool": "irdrop",
+      "args": ["../../ee-pcb-layout/assets/supply.kicad_pcb", "../../ee-pcb-layout/assets/thermal.json"],
+      "evidence": "环境 40 °C，公共热阻 150 K/W，线段和过孔局部热阻分别假设为 800 和 200 K/W",
+      "source": "独立示例，TP2 和 TP3 稳态压降预算分别为 15 和 12.8 mV",
+      "metrics": [
+        {"path": "loads.TP3.cold_drop_mv", "unit": "mV", "label": "TP3 冷态压降"},
+        {"path": "loads.TP3.drop_mv", "unit": "mV", "label": "TP3 热态压降"},
+        {"path": "thermal.peak_c", "unit": "°C", "label": "最高等效铜温"}
+      ]
+    },
+    {
       "id": "SI-01",
       "name": "差模转共模",
       "tool": "check",

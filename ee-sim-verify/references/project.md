@@ -16,7 +16,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | --- | --- |
 | check | 首个参数为 spice、rf 或 emi，随后是网表、Touchstone 或已修正 CSV |
 | delay、impedance、return_path、stitch | 分层路径 CSV、截面参数 JSON、KiCad 参考铜投影或换层回流过孔检查 |
-| irdrop | KiCad 板文件、取电点、铜厚与恒流负载配置，计算各支路直流压降 |
+| irdrop | KiCad 板文件、取电点、铜厚与恒流负载配置，计算各支路直流压降，可用 [热阻配置](../../ee-pcb-layout/references/thermal.md) 对比冷态与稳态 |
 | sheet | KiCad 单层铺铜与接触框，复核压降与网格加密变化 |
 | bridge | KiCad 多层铺铜、孔壁与接触区配置，求跨层压降和各孔电流 |
 | i2c | 每线上拉参数 JSON，可附示波器 CSV 和实测供电 |
