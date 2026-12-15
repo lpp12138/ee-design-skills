@@ -99,3 +99,56 @@ class EdgeTests(unittest.TestCase):
         self.assertEqual(far["above_ps"],0)
         self.assertAlmostEqual(far["sample_mv"],-2.639125065)
         self.solve(extra=["--sample-ps","4000"],code=2)
+
+    def test_window_across_period_and_subsample(self):
+        opts = ["--receiver","near","--levels-mv","100","140","850","900"]
+        wrapped = self.solve(extra=[*opts,"--window-ps","3750","750"])["receiver"]
+        self.assertEqual(wrapped["width_ps"], 1000)
+        self.assertAlmostEqual(wrapped["low_peak_mv"], 110.018721916)
+        self.assertEqual(wrapped["high_violation_ps"], 0)
+        tiny = self.solve(extra=[*opts,"--window-ps","101.01","101.02","--sample-ps","101.01"])
+        value = tiny["signals"]["near"]["sample_mv"]
+        window = tiny["receiver"]
+        self.assertTrue(any(abs(x-value) < 1e-9 for x in (window["low_peak_mv"]-100, window["high_min_mv"]-900)))
+        low = self.solve(extra=["--receiver","near","--levels-mv","150","140","850","900",
+                                "--window-ps","3900","100"],code=1)["receiver"]
+        self.assertAlmostEqual(low["low_violation_ps"], 200)
+        self.assertEqual(low["worst_state"], "low")
+        self.solve(extra=[*opts,"--window-ps","100","100"],code=2)
+        self.solve(extra=["--receiver","far"],code=2)
+        self.solve(extra=["--pf","0","1","2","-1"],code=2)
+
+    def test_probe_hides_violation_against_spice(self):
+        path = self.tmp/"wide.s4p"
+        path.write_bytes(subprocess.check_output([sys.executable,ROOT/"scripts/modal_line.py",
+            "--even","55","80","--odd","45","76","--steps","200","--stop-hz","50e9"]))
+        subprocess.run(["ngspice","-n","-b",ROOT/"assets/receiver_margin.cir"],cwd=self.tmp,
+                       check=True,capture_output=True)
+        for pf, name, code in [(3,"pins",1),(8,"probe",0)]:
+            d = self.solve(path,ohm=(35,75,35,10000),limit=50,code=code,
+                           extra=["--csv","rc.csv","--pf","1","3","1",str(pf),"--receiver","far",
+                                  "--levels-mv","290","300","800","810","--window-ps","100","1200"])
+            with (self.tmp/"rc.csv").open() as f:
+                wave = list(csv.reader(f))[1:]
+            lines = (self.tmp/(name+".dat")).read_text().splitlines()
+            self.assertGreater(len(lines),3500)
+            squares = [0.]*4
+            values = []
+            for line in lines:
+                t,*voltages = map(float,line.split())
+                ps = t*1e12-16000
+                if 100 <= ps <= 1200:
+                    values.append(voltages[3]*1000)
+                index = ps/d["step_ps"]
+                j = math.floor(index)
+                for k,v in enumerate(voltages):
+                    a = float(wave[j%len(wave)][k+2])
+                    b = float(wave[(j+1)%len(wave)][k+2])
+                    squares[k] += (a+(b-a)*(index-j)-v*1000)**2
+            for total in squares:
+                self.assertLess(math.sqrt(total/len(lines)),.05)
+            logic = d["receiver"]
+            self.assertAlmostEqual(logic["high_margin_mv"],10+min(values),delta=.03)
+            self.assertAlmostEqual(logic["low_margin_mv"],10-max(values),delta=.05)
+            self.assertGreater(d["margin_mv"],0)
+            self.assertEqual(logic["high_violation_ps"]>0, bool(code))
