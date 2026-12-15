@@ -1,0 +1,5 @@
+net,layer,length_mm,ps_per_mm,via_ps,package_ps
+A,L1,12,6,5,10
+A,L3,8,6.5,0,10
+B,L1,10,6,5,15
+B,L3,8,6.5,0,15
