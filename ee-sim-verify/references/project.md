@@ -69,6 +69,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | passivity | [多端口 Touchstone](../../ee-rf/references/passivity.md)，检查相干最大功率比，可选互易和无损误差上限 |
 | stability | 放大器 S2P，检查带内外无条件稳定判据、双向 μ 裕量和最差端接 |
 | cascade | 按信号方向排列的多个 S2P，复核插损与两端回波损耗 |
+| match_loss | [匹配网络耗散](../../ee-rf/references/match_loss.md)，检查标称值、公差组合和负载净吸收功率 |
 | feed | [天线馈点去嵌](../../ee-rf/references/feed.md)，从 S1P 和馈线 S2P 还原馈点反射，按误差区间判断回损 |
 | deembed | 组合 S2P 和左右夹具或 2xThru，提取器件 S 参数并回代 |
 | tdr | 等间隔复数反射数据，计算时窗内的表观阻抗和连续超限区间 |
@@ -123,6 +124,7 @@ python3 ee-sim-verify/scripts/retest.py reports/grid-a.json --align-with reports
 
 | 来源 | 接收方 | 自动传递的数据 |
 |---|---|---|
+| feed | match_loss | 馈点标称反射 S1P。接收方保留配置文件并省略 --load。源端无法恢复完整数据时不回退到示例负载。报告以 export_s1p 保存标称结果 |
 | norton | choke | 参考端接的直通复电压、负载和逐频源阻抗或完整导纳矩阵 |
 | modes | choke | 通道校准后的同步复电压，源阻抗和负载取自扼流圈配置 |
 | insertion | interaction | 每个滤波方案的复输出阻抗及变换器输入阻抗 |
@@ -152,7 +154,7 @@ python3 ee-sim-verify/scripts/retest.py reports/grid-a.json --align-with reports
 
 源模型通过了三个频点的独立验证，装入扼流圈后仍在 0.8 MHz 正线超出目标约 7 dB。另一组 EMI-03 和 EMI-08 复用同一套模型，阻尼候选的差模噪声裕量为 +3.87 dB，但仍有 129 个频点不满足阻抗交互判据。两次检查分别评级，前一项超限不影响后一项使用有效数据。
 
-- JSON 的来源检查记录保留 export_csv，可提取复算。临时文件在本轮结束时清理。若来源执行异常，接收方报告所引用的 ID 和错误，其他独立检查继续运行。
+- JSON 的来源检查记录保留 export_csv 或 export_s1p，可提取复算。临时文件在本轮结束时清理。若来源执行异常，接收方报告所引用的 ID 和错误，其他独立检查继续运行。
 - 当源辨识验证失败或相量未校准时，choke 跳过对应行。Markdown 预览前四个跳过频点及原因，JSON 的 data.skipped 保留完整列表。若有效点仍有超限，报告同时标注覆盖不全。若没有可用点，报告证据不足。
 - 计划中每条路径仍需一致的端口顺序、参考面和偏置条件。modes 的输入必须是未装扼流圈时的直通测量。已装器件的波形若再次作为输入，会重复计入滤波效果。
 
@@ -171,7 +173,7 @@ python3 ee-sim-verify/scripts/retest.py reports/grid-a.json --align-with reports
 - required_hz 和 max_gap_hz 可只用其一。最大间隔只检查相邻点，至少需要两个原始点。要保证两端覆盖，显式列出带边。tolerance_hz 为匹配必测点时允许的绝对频差，默认 0。每个原始点最多匹配一个不同的目标频率。
 - JSON 的 coverage.hz 记录实际分析频率。级联、去嵌入和换能增益的 interpolated_hz 分别记录各级或各输入插值的频率。只要任一输入在该处做了插值，该点就不能满足直接采样要求，也不能用来缩短原始点间隔。direct_count 只反映提供给工具的数据，无法识别仪器内部处理或上游已完成的插值。
 - missing_hz 列出未命中的目标，excess_gaps 列出过大的相邻间隔。已知超限保留，另注覆盖不全。仅有覆盖缺口时判定证据不足。报告对比会检查完整频率序列、插值位置与 sweep 条件，任何变化都会停止对该项计算改善量，即使两版极值相近。
-- 支持 check 的 rf 和 emi 模式、skew、edge、xtiming、match、cascade、deembed、feed、passivity、stability、transducer、coupling、prescan、modes、insertion、interaction、norton 和 choke。modes 和 prescan 使用可评估频点，norton 使用通过独立验证的点，choke 使用参与预测的点。通用 SPICE 结果的横轴可能是时间，不能直接套用此规则。
+- 支持 check 的 rf 和 emi 模式、skew、edge、xtiming、match、match_loss、cascade、deembed、feed、passivity、stability、transducer、coupling、prescan、modes、insertion、interaction、norton 和 choke。modes 和 prescan 使用可评估频点，norton 使用通过独立验证的点，choke 使用参与预测的点。通用 SPICE 结果的横轴可能是时间，不能直接套用此规则。
 
 ### 复现一次漏测
 

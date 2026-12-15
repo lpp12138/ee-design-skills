@@ -31,6 +31,7 @@ TOOLS = {
     "receiver": "ee-rf",
     "transducer": "ee-rf",
     "feed": "ee-rf",
+    "match_loss": "ee-rf",
     "edge": "ee-rf",
     "xtiming": "ee-rf",
     "xtscope": "ee-rf",
@@ -125,7 +126,7 @@ def classify(tool, data, code, metrics):
 
 
 def execute(tool, script, args, item, directory, record):
-    runner = ["uv", "run"] if tool in ("norton", "choke", "deskew", "channel", "check", "burst", "transfer", "shunt", "skew", "ringing", "dual_feedback", "mux", "transducer", "feed", "edge", "xtiming", "xtscope", "coupling", "passivity", "stability", "match", "cascade", "deembed", "tdr", "modes", "irdrop", "sheet", "bridge", "fft", "impedance", "return_path", "series_route", "stitch", "stubs", "crosstalk") else [sys.executable]
+    runner = ["uv", "run"] if tool in ("norton", "choke", "deskew", "channel", "check", "burst", "transfer", "shunt", "skew", "ringing", "dual_feedback", "mux", "transducer", "feed", "match_loss", "edge", "xtiming", "xtscope", "coupling", "passivity", "stability", "match", "cascade", "deembed", "tdr", "modes", "irdrop", "sheet", "bridge", "fft", "impedance", "return_path", "series_route", "stitch", "stubs", "crosstalk") else [sys.executable]
     opts = dict(cwd=directory, capture_output=True, text=True)
     if "routes" not in item:
         return subprocess.run([*runner, script, *args], **opts)
@@ -147,9 +148,9 @@ def execute(tool, script, args, item, directory, record):
         return subprocess.run([*runner, script, data, *args], **opts)
 
 
-# Producer, CSV output option, and compatible consumer. Inputs always come
+# Producer, output option, and compatible consumer. Inputs always come
 # from this invocation, even when the requested checks are out of order.
-LINKS = {"norton": ("--export", "choke"), "modes": ("--csv", "choke"),
+LINKS = {"feed": ("--export", "match_loss"), "norton": ("--export", "choke"), "modes": ("--csv", "choke"),
          "insertion": ("--impedance", "interaction")}
 
 
@@ -163,7 +164,8 @@ def run_plan(checks, directory):
             if isinstance(ref, str) and ref in specs:
                 link = LINKS.get(specs[ref].get("tool"))
                 if link and link[1] == item.get("tool") and ref not in files:
-                    files[ref] = Path(tmp)/f"input-{len(files)}.csv"
+                    ext = "s1p" if specs[ref]["tool"]=="feed" else "csv"
+                    files[ref] = Path(tmp)/f"input-{len(files)}.{ext}"
         # Only producers run early. Keep report order independent of execution order.
         for key, path in files.items():
             results[key] = run_one(specs[key], directory, output=path)
@@ -187,7 +189,14 @@ def run_one(item, directory, output=None, inputs=None, previous=None):
                 raise ValueError(f"Missing or incompatible input_from: {ref}")
             if previous[ref]["status"] == "error":
                 raise ValueError(f"Cannot use {ref}: {previous[ref]['error']}")
-            if tool == "choke":
+            if tool == "match_loss":
+                if any(arg.split("=")[0] == "--load" for arg in args):
+                    raise ValueError("Choose input_from or --load")
+                if not inputs[ref].exists():
+                    return dict(record,status="incomplete",incomplete=True,
+                                error=f"{ref} 未能还原完整的无源负载 S1P")
+                args = [*args,"--load",str(inputs[ref])]
+            elif tool == "choke":
                 if any(arg.split("=")[0] == "--capture" for arg in args):
                     raise ValueError("Choose input_from or --capture")
                 args = [*args, "--capture", str(inputs[ref])]
@@ -206,8 +215,16 @@ def run_one(item, directory, output=None, inputs=None, previous=None):
             raise ValueError(result.stderr.strip() or "No JSON output")
         data = json.loads(result.stdout)
         record["data"] = data
-        if output is not None:
+        if output is not None and tool=="feed":
+            if output.exists():
+                record["export_s1p"] = output.read_text(encoding="ascii")
+                data["exported"] = "export_s1p"
+        elif output is not None:
             record["export_csv"] = output.read_text(encoding="utf-8")
+        if tool=="match_loss" and "input_from" in item:
+            data["inputs"] = previous[ref]["data"]["inputs"]
+            data["file"] = ref
+            data["incomplete"] = previous[ref]["incomplete"]
         for spec in item.get("metrics", []):
             record["metrics"].append(metric(data, spec))
         record["status"], record["incomplete"] = classify(tool, data, result.returncode, record["metrics"])

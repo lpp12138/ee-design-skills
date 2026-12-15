@@ -14,7 +14,7 @@ def separate(row):
     tool, data = row["spec"]["tool"], row["data"]
     if tool == "cascade":
         stages = {str(i): stage for i, stage in enumerate(data["stages"], 1)}
-    elif tool in ("deembed", "transducer", "feed"):
+    elif tool in ("deembed", "transducer", "feed") or (tool=="match_loss" and "inputs" in data):
         stages = data["inputs"]
     else:
         args = row["spec"].get("args", [])

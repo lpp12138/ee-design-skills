@@ -39,7 +39,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 13, "outside": 57, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 13, "outside": 58, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -70,7 +70,13 @@ class ProjectTests(unittest.TestCase):
         self.assertAlmostEqual(skew["metrics"][0]["value"], -9.996904839)
         self.assertEqual(skew["metrics"][4]["value"], 24)
         self.assertAlmostEqual(skew["metrics"][5]["value"], -26.020599913)
+        lossy = by_id["RF-16"]
+        self.assertEqual(lossy["status"], "outside")
+        self.assertEqual(lossy["data"]["file"], "RF-15")
+        self.assertAlmostEqual(lossy["metrics"][1]["value"], 88.814412279)
+        self.assertEqual(lossy["metrics"][3]["value"], "alternate")
         feed = by_id["RF-15"]
+        self.assertIn("# Hz S RI", feed["export_s1p"])
         self.assertEqual(feed["status"], "outside")
         self.assertEqual(feed["coverage"]["direct_count"], 3)
         self.assertAlmostEqual(feed["metrics"][0]["value"], 11.13489215)
@@ -372,6 +378,18 @@ class ProjectTests(unittest.TestCase):
         row = dict(id="pdn", tool="pdn", args=[str(POWER/"pdn.csv"), "--step-a", "0.1", "--droop-mv", "50"])
         data, _ = self.execute([row], code=1)
         self.assertEqual(data["results"][0]["status"], "outside")
+
+    def test_no_match_on_missing_feed(self):
+        rf = ROOT.parent/"ee-rf/assets"
+        with tempfile.TemporaryDirectory() as tmp:
+            line = Path(tmp)/"blocked.s2p"
+            line.write_text("# Hz S RI R 50\n2400000000 0 0 0 0 0 0 0 0\n")
+            parent = dict(id="source",tool="feed",args=[str(rf/"fed.s1p"),str(line),"--min-rl-db","10",
+                                                        "--lo","2.4e9","--hi","2.4e9"])
+            target = dict(id="network",tool="match_loss",input_from="source",args=[str(rf/"match-loss.json")])
+            d,_ = self.execute([target,parent],code=3)
+            self.assertEqual(d["counts"],{"incomplete":2})
+            self.assertNotIn("export_s1p",d["results"][1])
 
     def test_linked_partial_coverage(self):
         source = dict(id="fit", tool="norton", args=[str(POWER/"norton_mixed.csv"), "--reference", "ref",
