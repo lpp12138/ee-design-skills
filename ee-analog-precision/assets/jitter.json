@@ -1,0 +1,15 @@
+{
+  "clock_hz": 125000000,
+  "band_hz": [1000, 20000000],
+  "spectrum": "clock.csv",
+  "aperture_fs": 100,
+  "buffer_fs": 65,
+  "spurs": [
+    {"offset_hz": 100000, "ssb_dbc": -85},
+    {"offset_hz": 1250000, "ssb_dbc": -92}
+  ],
+  "cases": {
+    "baseband": {"input_hz": 10000000, "other_snr_db": 80, "min_snr_db": 75},
+    "if": {"input_hz": 180000000, "other_snr_db": 80, "min_snr_db": 75}
+  }
+}
