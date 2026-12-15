@@ -776,6 +776,21 @@
       ]
     },
     {
+      "id": "EMI-03",
+      "name": "π 型输入滤波器差模传导噪声",
+      "tool": "insertion",
+      "args": ["../../ee-power-emi/assets/insertion.json"],
+      "evidence": "合成变换器和 LISN 复阻抗、直通差模电平及寄生参数模型",
+      "source": "演示限值 55 dBµV，预留 3 dB，仅按已装 π 型方案评级",
+      "metrics": [
+        {"path": "cases.pi.worst.margin_db", "label": "已装方案最小裕量", "unit": "dB", "min": 0},
+        {"path": "cases.pi.worst.hz", "label": "最差频点", "unit": "Hz"},
+        {"path": "cases.pi.worst.matched_db", "label": "同频 50 Ω 插损", "unit": "dB"},
+        {"path": "cases.pi.worst.insertion_db", "label": "同频复阻抗插损", "unit": "dB"},
+        {"path": "cases.damped.worst.margin_db", "label": "阻尼候选最小裕量", "unit": "dB"}
+      ]
+    },
+    {
       "id": "EMI-01",
       "name": "辐射预扫复测筛选",
       "tool": "prescan",

@@ -42,6 +42,7 @@ TOOLS = {
     "aliasing": "ee-analog-precision",
     "noise": "ee-analog-precision",
     "histogram": "ee-analog-precision",
+    "insertion": "ee-power-emi",
     "burst": "ee-power-emi",
     "transfer": "ee-power-emi",
     "shunt": "ee-power-emi",

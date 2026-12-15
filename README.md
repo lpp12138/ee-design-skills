@@ -148,7 +148,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 11 项满足、44 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 11 项满足、45 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
@@ -187,6 +187,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 - [RC 工况与公差扫描](ee-power-emi/references/snubber-corners.md) 比较两个驱动工况下的 108 个样点，定位最小电压裕量、最小功耗裕量和电阻脉冲负荷。
 - [开关能量与探头时延](ee-power-emi/references/switching.md) 从同步电压、电流计算两段窗口的净能量，示例中 4 ns 边沿在中心校正时为 32 mW，残余时延扫描中最高为 33.44 mW。
 - [RC 阻尼选型](ee-power-emi/references/damping.md) 交叉检查有效容值、阻抗间隔、支路纹波和电阻功耗。16 个合成组合中有 3 个在两个工况下都满足示例预算。
+- [差模插入损耗](ee-power-emi/references/insertion.md) 对照 50 Ω 夹具和变换器、LISN 复阻抗。在示例的 513 kHz 附近，同一滤波器从衰减 24.23 dB 变为放大 3.92 dB。
 - [输入滤波器阻抗交互](ee-power-emi/references/interaction.md) 比较源侧与变换器的复阻抗，定位最小间隔和最大端口扰动增益。示例 RC 阻尼将峰值增益从 14.67 dB 降至 0.75 dB。
 - [环路扫频与 ngspice 网表](ee-power-emi/references/loop.md) 提取所有增益与相位交越，区分多次交越、扫频不足和已观察到的裕量不足。
 - [示波器 CSV](ee-power-emi/references/rail.md) 分开报告瞬态跌落、过冲、最后一次入带后的保持时长和稳态纹波。
