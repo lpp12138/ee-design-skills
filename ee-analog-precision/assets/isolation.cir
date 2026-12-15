@@ -1,0 +1,25 @@
+AC loop check, unity follower with 47 ohms driving 470 pF and 10 kohms
+Vtest in 0 dc 0 ac 1
+Gfirst 0 a in 0 1
+Rfirst a 0 100k
+Cfirst a 0 15.91549430919n
+Gsecond 0 b a 0 1m
+Rsecond b 0 1k
+Csecond b 0 3.978873577297p
+Ebuf src 0 b 0 1
+Ro src pin 50
+Riso pin load 47
+Cload load 0 470p
+Rload load 0 10k
+.control
+set wr_singlescale
+set numdgt=14
+ac dec 1000 1Meg 10Meg
+let gp=db(v(pin))
+let gl=db(v(load))
+let pp=180+180/pi*cph(v(pin))
+let pl=180+180/pi*cph(v(load))
+wrdata loop.dat gp pp gl pl
+quit
+.endc
+.end

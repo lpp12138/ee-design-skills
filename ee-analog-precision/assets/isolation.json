@@ -1,0 +1,19 @@
+{
+  "dc_gain": 100000,
+  "gbw_hz": 10000000,
+  "second_pole_hz": 40000000,
+  "output_ohm": 50,
+  "load_ohm": 10000,
+  "loads_pf": [470, 1000, 1500],
+  "installed_ohm": 0,
+  "candidates_ohm": [10, 22, 33, 47, 68, 100],
+  "feedback": "pin",
+  "min_phase_deg": 50,
+  "max_overshoot_pct": 10,
+  "max_dc_error_pct": 0.6,
+  "settle_band_pct": 0.1,
+  "max_settle_ns": 700,
+  "hold_ns": 300,
+  "rise_ns": 2,
+  "step_ns": 0.5
+}
