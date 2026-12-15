@@ -146,6 +146,22 @@
       ]
     },
     {
+      "id": "ADC-03",
+      "name": "ADC 端点线性度与零命中码",
+      "tool": "histogram",
+      "args": ["../../ee-analog-precision/assets/ramp.csv", "--bits", "4", "--stimulus", "ramp",
+               "--min-expected-hits", "500", "--max-abs-dnl", "0.8", "--max-abs-inl", "0.6",
+               "--require-all-codes"],
+      "evidence": "合成四位匀速斜坡直方图，首末转换点拟合，内部码理想命中 1000 次",
+      "source": "示例绝对 DNL ≤0.8 LSB、绝对 INL ≤0.6 LSB，要求所有码出现",
+      "metrics": [
+        {"path": "dnl.max_abs_lsb", "label": "最大绝对 DNL", "unit": "LSB", "max": 0.8},
+        {"path": "inl.max_abs_lsb", "label": "最大绝对 INL", "unit": "LSB", "max": 0.6},
+        {"path": "dnl.worst_code", "label": "最差码"},
+        {"path": "zero_hit_codes", "label": "内部零命中码数"}
+      ]
+    },
+    {
       "id": "BUS-01",
       "name": "I²C 快速模式上升时间",
       "tool": "i2c",

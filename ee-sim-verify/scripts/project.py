@@ -15,6 +15,7 @@ TOOLS = {
     "check": "ee-sim-verify", "match": "ee-rf", "cascade": "ee-rf", "deembed": "ee-rf", "tdr": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
     "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "i2c": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
+    "histogram": "ee-analog-precision",
     "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "rail": "ee-power-emi",
     "loop": "ee-power-emi",
 }

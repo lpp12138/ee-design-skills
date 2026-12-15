@@ -84,7 +84,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 4 项满足、9 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 4 项满足、10 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
@@ -100,6 +100,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 
 ## 分析仪器导出的数据
 
+- [ADC 码密度](ee-analog-precision/references/histogram.md) 从斜坡或正弦采样估算 DNL、端点 INL 与缺码候选，支持原始码流和汇总计数。
 - [ADC 单音 FFT](ee-analog-precision/references/fft.md) 规划相干采样频率，从码流计算 SNR、SINAD、THD、SFDR 和 ENOB，并列出折叠后的谐波位置。
 - [环路扫频与 ngspice 网表](ee-power-emi/references/loop.md) 提取所有增益与相位交越，区分多次交越、扫频不足和已观察到的裕量不足。
 - [示波器 CSV](ee-power-emi/references/rail.md) 分开报告瞬态跌落、过冲、最后一次入带后的保持时长和稳态纹波。

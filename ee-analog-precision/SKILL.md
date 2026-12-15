@@ -1,6 +1,6 @@
 ---
 name: ee-analog-precision
-description: 设计或诊断精密模拟前端、SAR ADC 驱动、运放容性负载、分流电阻电流检测、采样噪声、漂移、相干单音 FFT、SNR、SINAD、THD、SFDR 和 ENOB。适用于分析读数随 PWM、通道切换或源阻抗变化的问题。
+description: 设计或诊断精密模拟前端、SAR ADC 驱动、运放容性负载、分流电阻电流检测、采样噪声、漂移、ADC 码密度、DNL、INL、缺码、相干单音 FFT、SNR、SINAD、THD、SFDR 和 ENOB。适用于分析读数随 PWM、通道切换或源阻抗变化的问题。
 ---
 
 先画传感器、激励、回路、放大器、滤波、ADC、基准到数字码的链路。标出实际共模、差模极值、供电、温度、采样时间、MUX 顺序和输出带宽。缺失值保留符号，给出能缩小范围的测量。
@@ -11,5 +11,7 @@ description: 设计或诊断精密模拟前端、SAR ADC 驱动、运放容性�
 4. 输出每项误差的输入等效值、码数、工况、证据与剩余预算。把相关性写成待验证假设。给出可以区分供电耦合、混叠与未充分建立的下一次实验。
 
 对于单极点 SAR 采样链路，按 [预算脚本用例](references/bench.md#用脚本分配确定性误差预算) 运行 `python3 scripts/adc.py`，报告最短采集时间、确定性裕量和独立 RMS 噪声。
+
+测静态线性度时，按 [码密度与端点拟合](references/histogram.md) 用 scripts/histogram.py 处理斜坡或正弦数据。明确直线定义、覆盖范围和最低样本要求。内部零命中码需要复测确认。
 
 需要测 ADC 动态指标时，按 [单音动态测试](references/fft.md) 用 scripts/fft.py 规划相干频率并分析连续原始码。注明输入幅度、频率、采样率、带宽和排除的谐波阶次。保留未归一化结果。
