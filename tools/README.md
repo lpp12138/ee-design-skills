@@ -25,7 +25,7 @@ make verify > /tmp/ee-verify.json
 
 ### 本机 Linux 或本地虚拟机
 
-Debian 12 的 octave-openems 包提供示例所需的 Octave 接口。检查 `octave-cli -qfH --eval 'pkg load csxcad; pkg load openems;'` 和 `openEMS` 是否可用。验证会运行 4 mm、3 mm 两个网格，检查谐振偏移、方向图积分、效率和 scikit-rf 回读。另运行[屏蔽残桩算例](../ee-pcb-layout/references/stubs.md#用三维场求解检查理想公式)的五组扫描，核对直通、功率和、网格频移及短残桩趋势。细网格两处陷波分别应落在 21.75 和 25.15 GHz 的 ±0.5 GHz 范围。仿真输出位于临时目录。
+Debian 12 的 octave-openems 包提供示例所需的 Octave 接口。检查 `octave-cli -qfH --eval 'pkg load csxcad; pkg load openems;'` 和 `openEMS` 是否可用。验证会运行 4 mm、3 mm 两个网格，检查谐振偏移、方向图积分、效率和 scikit-rf 回读。另运行[屏蔽残桩算例](../ee-pcb-layout/references/stubs.md#用三维场求解检查理想公式)的五组双向扫描，每组分别激励两端，用 scikit-rf 从五个 S2P 文件回读 6420 个复数并逐项对照 CSV，核对直通、功率和、网格频移及短残桩趋势。细网格两处陷波分别应落在 21.75 和 25.15 GHz 的 ±0.5 GHz 范围。仿真输出位于临时目录。
 
 如果 macOS 上没有 Octave 接口，可以使用一台已运行的本地 Lima Linux 实例。将**当前仓库**只读挂载到虚拟机 /repo。请先确认来宾系统的 PATH 中有 make、python3、uv、ngspice、octave-cli 和 openEMS。主机仍需 make test 的工具及 KiCad。
 

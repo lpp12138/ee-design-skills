@@ -70,7 +70,10 @@ def run(directory):
         patterns[cell] = read_json(directory, sys.executable, RF/"pattern.py", trace.with_suffix(".csv"))
     reader = read_json(directory, "uv", "run", CHECK, "rf", directory/"mesh-3.s1p")
     delta, errors = verify(rows, patterns, reader)
-    stub = read_json(directory, sys.executable, ROOT/"ee-pcb-layout/scripts/stub_em.py", directory/"stub.csv")
+    stub = read_json(directory, sys.executable, ROOT/"ee-pcb-layout/scripts/stub_em.py", directory/"stub.csv",
+                     "--touchstone", directory/"ports")
+    stub["readback"] = read_json(directory, "uv", "run", Path(__file__).resolve().with_name("stub_readback.py"),
+                                 directory/"stub.csv", directory/"ports")
     for key, expected in (("fine", 21.75), ("short", 25.15)):
         if abs(stub["cases"][key]["notch_ghz"]-expected) > .5:
             errors.append(f"Unexpected {key} stub frequency")
