@@ -1,0 +1,5 @@
+! Synthetic directional two-port. Columns S11 S21 S12 S22 in RI.
+# MHz S RI R 50
+100 0.1 0 0.8 0 0.01 0 0.2 0
+200 0.2 0 0 -0.5 0.02 0 0.1 0
+300 0.1 0 -0.7 0 0.01 0 0.3 0

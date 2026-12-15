@@ -1,6 +1,6 @@
 ---
 name: ee-sim-verify
-description: 执行电子硬件仿真和量化验证，用 ngspice 比较传输线反射、PDN 阻抗和采样建立，用 scikit-rf 检查 Touchstone S11，分析 EMI 扫描 CSV，规划 ERC/DRC、场求解与实测关联。
+description: 执行电子硬件仿真和量化验证，用 ngspice 比较传输线反射、PDN 阻抗和采样建立，用 scikit-rf 检查 Touchstone S11、S21、S12、S22 和双边限值，分析 EMI 扫描 CSV，规划 ERC/DRC、场求解与实测关联。
 ---
 
 先明确待验证指标、单位、工况、阈值出处与参考面。根据 [工具与判读](references/tools.md) 选择模型。使用本技能目录作为工作路径，项目数据和新模型使用绝对路径，保留原始数据。缺少模型时先做带明确假设的灵敏度分析。
