@@ -39,7 +39,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 13, "outside": 52, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 13, "outside": 53, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -112,6 +112,11 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(corners["status"], "outside")
         self.assertEqual([m["value"] for m in corners["metrics"][:3]], [6, 18, 0])
         self.assertAlmostEqual(corners["metrics"][4]["value"], 63.2, delta=.15)
+        inductor = by_id["PWR-08"]
+        self.assertEqual(inductor["status"], "outside")
+        self.assertAlmostEqual(inductor["metrics"][0]["margin"], -.149437037)
+        self.assertAlmostEqual(inductor["metrics"][2]["value"], 115.312351217)
+        self.assertEqual(inductor["metrics"][4]["value"], "wide")
         switching = by_id["PWR-07"]
         self.assertEqual(switching["status"], "outside")
         self.assertAlmostEqual(switching["metrics"][2]["value"], 32)

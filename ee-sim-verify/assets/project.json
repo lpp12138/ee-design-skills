@@ -103,6 +103,21 @@
       ]
     },
     {
+      "id": "PWR-08",
+      "name": "降压电感偏流、纹波与热态损耗",
+      "tool": "inductor",
+      "args": ["../../ee-power-emi/assets/inductor.json"],
+      "evidence": "两组理想 CCM 工况，合成增量电感曲线和附加损耗，热阻按示例板条件假设",
+      "source": "已装 compact 的峰值不超过 3.8 A，纹波不超过 1.6 A，器件温度上限 110 °C，逐工况另查开关峰值与有效电流",
+      "metrics": [
+        {"path": "installed.worst_peak.peak_a", "label": "最大峰值电流", "unit": "A", "max": 3.8},
+        {"path": "installed.worst_peak.ripple_a", "label": "该工况峰峰纹波", "unit": "A", "max": 1.6},
+        {"path": "installed.hottest.temp_c", "label": "最高估算温度", "unit": "°C", "max": 110},
+        {"path": "installed.hottest.winding_mw", "label": "该工况热态基础铜损", "unit": "mW"},
+        {"path": "recommended.name", "label": "合格方案中最差损耗最低的型号"}
+      ]
+    },
+    {
       "id": "PDN-01",
       "name": "去耦网络目标阻抗",
       "tool": "pdn",
