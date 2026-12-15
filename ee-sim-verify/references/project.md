@@ -24,6 +24,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | loop、rail、pdn、pulse、prescan | 环路扫频、示波器波形、PDN 阻抗、负载脉冲或接收机扫频 |
 | modes | 同步双通道 LISN 时域 CSV，分离每线共模与差模频谱 |
 | adc、fft、histogram | SAR 参数、单音采样数据、斜坡或正弦码密度 |
+| stability | 放大器 S2P，检查带内外无条件稳定判据、双向 μ 裕量和最差端接 |
 | cascade | 按信号方向排列的多个 S2P，复核插损与两端回波损耗 |
 | deembed | 组合 S2P 和左右夹具或 2xThru，提取器件 S 参数并回代 |
 | tdr | 等间隔复数反射数据，计算时窗内的表观阻抗和连续超限区间 |

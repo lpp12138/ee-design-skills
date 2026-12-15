@@ -186,6 +186,19 @@
       ]
     },
     {
+      "id": "RF-04",
+      "name": "放大器带内与带外稳定性",
+      "tool": "stability",
+      "args": ["../../ee-rf/assets/amplifier.s2p", "--min-mu", "1.1"],
+      "evidence": "合成 50 Ω 双端口，输入为端口 1，100 MHz 至 2.4 GHz 共四个小信号采样点",
+      "source": "各点满足无条件稳定判据，示例额外要求双向 μ 均不低于 1.1",
+      "metrics": [
+        {"path": "minimum_mu", "label": "双向最小 μ", "min": 1.1},
+        {"path": "at_hz", "label": "对应频率", "unit": "Hz"},
+        {"path": "conditional_count", "label": "未满足无条件稳定的点数"}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",
