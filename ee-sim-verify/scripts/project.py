@@ -58,6 +58,7 @@ TOOLS = {
     "ringing": "ee-power-emi",
     "switching": "ee-power-emi",
     "inductor": "ee-power-emi",
+    "flux": "ee-power-emi",
     "snubber": "ee-power-emi",
     "damping": "ee-power-emi",
     "interaction": "ee-power-emi", "loop": "ee-power-emi",

@@ -118,6 +118,21 @@
       ]
     },
     {
+      "id": "PWR-09",
+      "name": "示波器电感偏流曲线对照",
+      "tool": "flux",
+      "args": ["../../ee-power-emi/assets/flux.json"],
+      "evidence": "PWR-08 高温工况的 ngspice 合成波形，加入绕组压降、通道时差与零偏，分四个电流区间积分",
+      "source": "区间电感至少 1.5 µH，升降段差异和相对模型的绝对偏差各不超过 1%",
+      "metrics": [
+        {"path": "minimum.uh", "label": "最小区间电感", "unit": "µH", "min": 1.5},
+        {"path": "minimum.low_a", "label": "对应区间起点", "unit": "A"},
+        {"path": "minimum.high_a", "label": "对应区间终点", "unit": "A"},
+        {"path": "max_error_pct", "label": "最大模型偏差", "unit": "%", "max": 1},
+        {"path": "max_split_pct", "label": "最大升降差异", "unit": "%", "max": 1}
+      ]
+    },
+    {
       "id": "PDN-01",
       "name": "去耦网络目标阻抗",
       "tool": "pdn",
