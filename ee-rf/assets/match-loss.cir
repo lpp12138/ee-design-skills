@@ -1,0 +1,24 @@
+Normalized 1 W available power with 50 ohm source (AC phasors taken as RMS)
+Vdrive src 0 dc 0 ac 14.142135623730951
+Rsrc src input 50
+Rcap input a 0.12
+Lesl a b 0.15n
+Cmatch b port 10p
+Cpar port 0 0.08p
+Rcoil port c 0.8
+Lmatch c 0 3.3n
+* 25 - j25 ohm load at 2.45 GHz
+Rload port d 25
+Cload d 0 2.598448050479924p
+.control
+set wr_singlescale
+set numdgt=15
+ac lin 1 2.45G 2.45G
+let pload = mag(v(port,d))^2/25
+let pcoil = mag(v(port,c))^2/0.8
+let pcap = mag(v(input,a))^2/0.12
+let reflected = mag(2*v(input)/v(src)-1)^2
+wrdata match.dat pload pcoil pcap reflected
+quit
+.endc
+.end

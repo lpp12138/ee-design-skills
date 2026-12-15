@@ -1,0 +1,16 @@
+{
+  "load": "load.s1p",
+  "min_rl_db": 15,
+  "min_delivered_pct": 94,
+  "require_reactance": true,
+  "installed": "compact",
+  "candidates": {
+    "compact": [{"kind":"PL","value":3.3,"tolerance_pct":5,"esr_ohm":5,"parallel_pf":0.08}],
+    "low_esr": [{"kind":"PL","value":3.3,"tolerance_pct":5,"esr_ohm":0.8,"parallel_pf":0.08}],
+    "alternate": [{"kind":"PL","value":3.0,"tolerance_pct":5,"esr_ohm":0.8,"parallel_pf":0.08}],
+    "two_parts": [
+      {"kind":"PL","value":3.3,"tolerance_pct":5,"esr_ohm":0.8,"parallel_pf":0.08},
+      {"kind":"SC","value":10,"tolerance_pct":5,"esr_ohm":0.12,"series_nh":0.15}
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="930" height="398" viewBox="0 0 930 398"><rect width="930" height="398" fill="#fafdff"/><g fill="#123451" font-family="Helvetica,Arial,sans-serif" font-size="15">
+<text x="465" y="34" font-size="22" fill="#123451" text-anchor="middle">Power split at the lowest delivery point of each candidate</text>
+<rect x="245" y="55" width="20" height="14" fill="#056b73"/>
+<text x="273" y="68" font-size="16" fill="#123451" text-anchor="start">Load</text>
+<rect x="425" y="55" width="20" height="14" fill="#bb480b"/>
+<text x="453" y="68" font-size="16" fill="#123451" text-anchor="start">Matching loss</text>
+<rect x="605" y="55" width="20" height="14" fill="#6574ae"/>
+<text x="633" y="68" font-size="16" fill="#123451" text-anchor="start">Reflected</text>
+<text x="660" y="110" font-size="15" fill="#056b73" text-anchor="middle">Load</text>
+<text x="757" y="110" font-size="15" fill="#bb480b" text-anchor="middle">Loss</text>
+<text x="854" y="110" font-size="15" fill="#6574ae" text-anchor="middle">Reflected</text>
+<text x="130" y="148" font-size="16" fill="#123451" text-anchor="end">compact</text>
+<rect x="150" y="130" width="399.66485525574706" height="26" fill="#056b73"/>
+<text x="660" y="149" font-size="16" fill="#056b73" text-anchor="middle">88.81%</text>
+<rect x="549.664855255747" y="130" width="46.017351442900264" height="26" fill="#bb480b"/>
+<text x="757" y="149" font-size="16" fill="#bb480b" text-anchor="middle">10.23%</text>
+<rect x="595.6822066986473" y="130" width="4.31779330135264" height="26" fill="#6574ae"/>
+<text x="854" y="149" font-size="16" fill="#6574ae" text-anchor="middle">0.96%</text>
+<text x="130" y="205" font-size="16" fill="#123451" text-anchor="end">low_esr</text>
+<rect x="150" y="187" width="434.43999616845974" height="26" fill="#056b73"/>
+<text x="660" y="206" font-size="16" fill="#056b73" text-anchor="middle">96.54%</text>
+<rect x="584.4399961684597" y="187" width="6.623284280533822" height="26" fill="#bb480b"/>
+<text x="757" y="206" font-size="16" fill="#bb480b" text-anchor="middle">1.47%</text>
+<rect x="591.0632804489935" y="187" width="8.93671955100645" height="26" fill="#6574ae"/>
+<text x="854" y="206" font-size="16" fill="#6574ae" text-anchor="middle">1.99%</text>
+<text x="130" y="262" font-size="16" fill="#123451" text-anchor="end">alternate</text>
+<rect x="150" y="244" width="435.83173068198704" height="26" fill="#056b73"/>
+<text x="660" y="263" font-size="16" fill="#056b73" text-anchor="middle">96.85%</text>
+<rect x="585.831730681987" y="244" width="8.594117611052326" height="26" fill="#bb480b"/>
+<text x="757" y="263" font-size="16" fill="#bb480b" text-anchor="middle">1.91%</text>
+<rect x="594.4258482930393" y="244" width="5.574151706960675" height="26" fill="#6574ae"/>
+<text x="854" y="263" font-size="16" fill="#6574ae" text-anchor="middle">1.24%</text>
+<text x="130" y="319" font-size="16" fill="#123451" text-anchor="end">two_parts</text>
+<rect x="150" y="301" width="426.7567671746148" height="26" fill="#056b73"/>
+<text x="660" y="320" font-size="16" fill="#056b73" text-anchor="middle">94.83%</text>
+<rect x="576.7567671746149" y="301" width="7.604065342780946" height="26" fill="#bb480b"/>
+<text x="757" y="320" font-size="16" fill="#bb480b" text-anchor="middle">1.69%</text>
+<rect x="584.3608325173958" y="301" width="15.63916748260416" height="26" fill="#6574ae"/>
+<text x="854" y="320" font-size="16" fill="#6574ae" text-anchor="middle">3.48%</text>
+<path d="M573 114V340" stroke="#182241" stroke-width="2" stroke-dasharray="4 3"/>
+<text x="573" y="365" font-size="15" fill="#123451" text-anchor="middle">94% delivery target</text>
+</g></svg>
