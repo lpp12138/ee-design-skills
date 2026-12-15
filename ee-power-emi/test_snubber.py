@@ -76,3 +76,45 @@ class SnubberTests(unittest.TestCase):
             self.plan[field] = original
         self.plan["measurements"][-1]["ring_mhz"] = 200
         self.run_plan(2)
+
+    def test_independent_voltage_and_power_corners(self):
+        self.plan = json.loads((ROOT/"assets/snubber-corners.json").read_text())
+        self.plan.update(resistors_ohm=[12], capacitors_pf=[330])
+        report = self.run_plan(1)
+        self.assertEqual(report["samples_per_candidate"], 18)
+        self.assertEqual((report["nominal_feasible"], report["feasible"]), (1, 0))
+        c = report["candidates"][0]
+        self.assertEqual(c["voltage_corner"]["point"], "high_line")
+        self.assertEqual(c["voltage_corner"]["c_pf"], 313.5)
+        self.assertEqual(c["power_corner"]["c_pf"], 346.5)
+        self.assertAlmostEqual(c["excursion_v"], 4.098, delta=.02)
+        self.assertAlmostEqual(c["resistor_mw"], 63.2, delta=.15)
+        for row in c["samples"]:
+            khz = report["operating_points"][row["point"]]["settings"]["switch_khz"]
+            energy = row["rise"]["energy_nj"]+row["fall"]["energy_nj"]
+            self.assertAlmostEqual(energy*khz/1000, row["resistor_mw"], delta=.01)
+            self.assertGreater(row["rise"]["peak_w"], 4)
+
+    def test_operating_point_derating_and_effective_components(self):
+        self.plan.update(resistors_ohm=[12], capacitors_pf=[330], max_excursion_v=6,
+                         operating_points={"hot": {"c_factor": .8, "r_factor": 1.02, "max_resistor_mw": 35}})
+        item = self.run_plan(1)["candidates"][0]
+        hot = item["power_corner"]
+        self.assertAlmostEqual(hot["r_ohm"], 12.24)
+        self.assertAlmostEqual(hot["c_pf"], 264)
+        self.assertLess(hot["resistor_mw"], item["resistor_mw"])
+        self.assertLess(item["power_margin_mw"], 0)
+
+    def test_all_points_required(self):
+        self.plan = json.loads((ROOT/"assets/snubber-corners.json").read_text())
+        self.plan.update(resistors_ohm=[15], capacitors_pf=[330], max_resistor_mw=65)
+        row = self.run_plan()["selected"]
+        self.assertAlmostEqual(row["resistor_mw"], 64.57, delta=.15)
+        self.assertTrue(all(item["status"] == "within" for item in row["samples"]))
+
+    def test_bad_tolerance(self):
+        self.plan["r_tolerance_percent"] = 100
+        self.run_plan(2)
+        self.plan["r_tolerance_percent"] = 0
+        self.plan["operating_points"] = {"nominal": {}}
+        self.run_plan(2)

@@ -53,6 +53,11 @@ def deck(plan, model, candidates, step_ns):
                          f"meas tran lo{i}_{j} min v(sw{i}) {window}"]
             if c:
                 measures.append(f"meas tran pw{i}_{j} avg heat{i} {window}")
+        if c:
+            for label, start, stop in (("rise", 2, 2.5), ("fall", 2.5, 3)):
+                window = f"from={start*period}n to={stop*period}n"
+                measures += [f"meas tran {label}p{i} max heat{i} {window}",
+                             f"meas tran {label}e{i} integ heat{i} {window}"]
     lines += [".control", "set numdgt=14", f"tran {step_ns}n {3*period}n 0 {step_ns}n",
               *measures, "quit", ".endc", ".end"]
     return "\n".join(lines)+"\n"
@@ -69,25 +74,23 @@ def simulate(text, candidates):
     data = {k: float(v) for k, v in re.findall(r"^((?:hi|lo|pw)\d+_[12])\s*=\s*(\S+)", proc.stdout, re.M)}
     if len(data) != 6*len(candidates)-2 or not all(map(math.isfinite, data.values())):
         raise ValueError("Incomplete ngspice measurements: "+proc.stdout[-500:])
+    pulses = {k: float(v) for k, v in re.findall(r"^((?:rise|fall)[pe]\d+)\s*=\s*(\S+)", proc.stdout, re.M)}
+    if len(pulses) != 4*(len(candidates)-1) or not all(map(math.isfinite, pulses.values())):
+        raise ValueError("Incomplete edge measurements: "+proc.stdout[-500:])
     return [[(data[f"hi{i}_{j}"], data[f"lo{i}_{j}"], 1000*data.get(f"pw{i}_{j}", 0))
-             for j in (1, 2)] for i in range(len(candidates))]
+             for j in (1, 2)] for i in range(len(candidates))], pulses
 
 
-def analyze(plan, export=None):
-    model = fit(plan)
+def sweep(plan, model, candidates, export):
     for key in ("swing_v", "switch_khz", "edge_ns", "loop_ohm", "max_excursion_v",
                 "max_resistor_mw", "max_fit_percent"):
         value(plan[key])
     if plan["edge_ns"] >= 5e5/plan["switch_khz"]:
         raise ValueError("Each transition must fit in half a switching period")
-    choices = [list(dict.fromkeys(map(value, plan[key]))) for key in ("resistors_ohm", "capacitors_pf")]
-    if not all(choices):
-        raise ValueError("Supply at least one R and C")
-    candidates = [(0, 0), *itertools.product(*choices)]
     step = min(plan["edge_ns"]/10, 1000/model["unprobed_mhz"]/50)
-    coarse = simulate(deck(plan, model, candidates, step), candidates)
+    coarse, _ = simulate(deck(plan, model, candidates, step), candidates)
     fine_deck = deck(plan, model, candidates, step/2)
-    fine = simulate(fine_deck, candidates)
+    fine, pulses = simulate(fine_deck, candidates)
     if export:
         export.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=export.parent) as tmp:
@@ -109,11 +112,77 @@ def analyze(plan, export=None):
                          resistor_mw=mw, cv2f_mw=c*plan["swing_v"]**2*plan["switch_khz"]*1e-6,
                          voltage_margin_v=vm, power_margin_mw=pm, voltage_change_v=max(dv, dl),
                          power_change_mw=dp, status=status))
-    baseline, *options = rows
+        if c:
+            i = len(rows)-1
+            for edge in ("rise", "fall"):
+                rows[-1][edge] = dict(peak_w=pulses[f"{edge}p{i}"], energy_nj=pulses[f"{edge}e{i}"]*1e9)
+    return dict(step_ns=step/2, baseline=rows[0], candidates=rows[1:])
+
+
+def scales(plan, key):
+    tolerance = value(plan.get(key, 0), True)/100
+    if tolerance >= 1:
+        raise ValueError(f"{key} must be less than 100 percent")
+    return [1, 1-tolerance, 1+tolerance] if tolerance else [1]
+
+
+def analyze(plan, export=None):
+    model = fit(plan)
+    choices = [list(dict.fromkeys(map(value, plan[key]))) for key in ("resistors_ohm", "capacitors_pf")]
+    if not all(choices):
+        raise ValueError("Supply at least one R and C")
+    nominal = list(itertools.product(*choices))
+    points = plan.get("operating_points", {})
+    if not isinstance(points, dict) or "nominal" in points:
+        raise ValueError("Use named operating points other than nominal")
+    axes = list(itertools.product(scales(plan, "r_tolerance_percent"),
+                                  scales(plan, "c_tolerance_percent")))
+    settings = ("swing_v", "switch_khz", "edge_ns", "loop_ohm", "max_excursion_v", "max_resistor_mw")
+    runs = {}
+    settings += ("r_factor", "c_factor")
+    for index, (name, changes) in enumerate({"nominal": {}, **points}.items()):
+        if not name or not isinstance(changes, dict) or set(changes)-set(settings):
+            raise ValueError(f"Unsupported operating point: {name}")
+        case = {**plan, "r_factor": 1, "c_factor": 1, **changes}
+        rf, cf = value(case["r_factor"]), value(case["c_factor"])
+        effective = [(r*kr*rf, c*kc*cf) for r, c in nominal for kr, kc in axes]
+        dest = export
+        if index and export:
+            dest = export.with_name(f"{export.stem}-{index}.cir")
+        run = sweep(case, model, [(0, 0), *effective], dest)
+        run.update(settings={k: case[k] for k in settings}, export=dest.name if dest else None)
+        runs[name] = run
+
+    options = []
+    width = len(axes)
+    for i, (r, c) in enumerate(nominal):
+        samples = []
+        for name, run in runs.items():
+            for j, (kr, kc) in enumerate(axes):
+                pos = i*width+j
+                samples.append(dict(point=name, deck_index=pos+1, r_scale=kr, c_scale=kc,
+                                    **run["candidates"][pos]))
+        statuses = {row["status"] for row in samples}
+        status = "over" if "over" in statuses else "unconfirmed" if "unconfirmed" in statuses else "within"
+        voltage = min(samples, key=lambda x: x["voltage_margin_v"])
+        power = min(samples, key=lambda x: x["power_margin_mw"])
+        summary = dict(r_ohm=r, c_pf=c, status=status, nominal=samples[0],
+                       voltage_margin_v=voltage["voltage_margin_v"], power_margin_mw=power["power_margin_mw"],
+                       excursion_v=max(x["excursion_v"] for x in samples),
+                       resistor_mw=max(x["resistor_mw"] for x in samples),
+                       voltage_corner=voltage, power_corner=power, samples=samples)
+        if len(samples) == 1:
+            summary.update(samples[0])
+        options.append(summary)
+    baseline = runs["nominal"]["baseline"]
+    for run in runs.values():
+        del run["candidates"]
     good = [row for row in options if row["status"] == "within"]
     best = min(good, key=lambda x: (x["resistor_mw"], x["excursion_v"]), default=None)
     unresolved = sum(row["status"] == "unconfirmed" for row in options)
-    return dict(model=model, step_ns=step/2, baseline=baseline, candidates=options,
+    return dict(model=model, step_ns=runs["nominal"]["step_ns"], baseline=baseline, candidates=options,
+                operating_points=runs, samples_per_candidate=len(runs)*width,
+                nominal_feasible=sum(x["nominal"]["status"] == "within" for x in options),
                 evaluated=len(options), feasible=len(good), unresolved=unresolved, selected=best,
                 sampled_status="within" if good else "unconfirmed" if unresolved else "over")
 
