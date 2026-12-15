@@ -26,6 +26,20 @@
       ]
     },
     {
+      "id": "PWR-03",
+      "name": "输入滤波器阻尼对照",
+      "tool": "interaction",
+      "args": ["../../ee-power-emi/assets/interaction.cir", "--min-separation-db", "6", "--min-distance", "0.5"],
+      "evidence": "ngspice，100 Hz 至 1 MHz，负增量导纳单极点模型，对比原滤波器和串联 RC 阻尼支路",
+      "source": "两种方案分别要求采样阻抗间隔至少 6 dB，阻抗比到 −1 的距离至少 0.5",
+      "metrics": [
+        {"path": "cases.bare.max_ratio.separation_db", "label": "原始最小间隔", "unit": "dB", "min": 6},
+        {"path": "cases.damped.max_ratio.separation_db", "label": "阻尼后最小间隔", "unit": "dB", "min": 6},
+        {"path": "cases.bare.closest.distance", "label": "原始最小距离", "min": 0.5},
+        {"path": "cases.damped.closest.distance", "label": "阻尼后最小距离", "min": 0.5}
+      ]
+    },
+    {
       "id": "PDN-01",
       "name": "去耦网络目标阻抗",
       "tool": "pdn",
