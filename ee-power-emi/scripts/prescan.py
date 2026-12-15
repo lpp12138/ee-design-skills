@@ -107,7 +107,7 @@ def analyze(path, cfg, reserve):
     if not points and not missing:
         raise ValueError("No samples")
     clusters.sort(key=lambda group: group["peak"]["remaining_db"])
-    report = dict(setup=cfg["setup"], file=path.name, unit=cfg["unit"],
+    report = dict(frequency_hz=[p["hz"] for p in points], setup=cfg["setup"], file=path.name, unit=cfg["unit"],
                   reserve_db=reserve, evaluated=len(points), unrated=missing,
                   worst=min(points, key=lambda p: p["margin_db"], default=None),
                   above_limit=sum(p["margin_db"] < 0 for p in points),

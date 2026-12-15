@@ -122,7 +122,7 @@ def analyze(path,export=None,impedance=None):
     feasible = [name for name,c in cases.items() if not missing and not c["violations"]]
     best = max(feasible,key=lambda k:cases[k]["worst"]["margin_db"],default=None)
     return dict(installed=installed,cases=cases,feasible=feasible,recommended=best,
-                samples=len(data),reserve_db=reserve,unrated_hz=missing,incomplete=bool(missing),
+                frequency_hz=[r[0] for r in data], samples=len(data),reserve_db=reserve,unrated_hz=missing,incomplete=bool(missing),
                 sampled_status="over" if current["violations"] else "partial" if missing else "within")
 
 

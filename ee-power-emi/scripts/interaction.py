@@ -100,7 +100,7 @@ def analyze(args):
     trace = next(iter(traces.values()))
     incomplete = any(c["incomplete"] for c in cases.values())
     failed = [key for key, c in cases.items() if c["violations"]]
-    return dict(samples=len(trace), first_hz=trace[0][0], last_hz=trace[-1][0],
+    return dict(frequency_hz=[r[0] for r in trace], samples=len(trace), first_hz=trace[0][0], last_hz=trace[-1][0],
                 max_frequency_ratio=max(b[0]/a[0] for a, b in zip(trace, trace[1:])),
                 min_separation_db=args.min_separation_db, min_distance=args.min_distance,
                 cases=cases, failed=failed, incomplete=incomplete,

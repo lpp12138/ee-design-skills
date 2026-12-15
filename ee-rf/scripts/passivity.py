@@ -58,7 +58,7 @@ def analyze(args):
     witness = dict(hz=float(freq[k]), reference_port=pivot+1, inputs=waves(drive),
                    outputs=waves(s[k] @ drive), single_port_max=float(one_port[k]))
     result = dict(file=args.file.name, ports=net.nports, z0_ohm=net.z0[0].real.tolist(),
-                  samples=len(freq), first_hz=float(freq[0]), last_hz=float(freq[-1]),
+                  frequency_hz=freq.tolist(), samples=len(freq), first_hz=float(freq[0]), last_hz=float(freq[-1]),
                   max_gap_hz=float(np.diff(freq).max()) if len(freq)>1 else None,
                   max_sigma=float(sigma[k, 0]), max_single_port_ratio=float(one_port.max()),
                   raw_excess_samples=int((power > 1).sum()), tests=tests, worst_drive=witness,

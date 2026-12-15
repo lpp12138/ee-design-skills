@@ -62,7 +62,7 @@ def analyze(a):
     table = {"v1_dbuv": dbuv(x), "v2_dbuv": dbuv(y),
              "cm_dbuv": dbuv(cm), "dm_dbuv": dbuv(dm)}
     skipped = int((band & ~valid).sum())
-    report = dict(samples=n, fs_hz=fs, bin_hz=fs/n, enbw_hz=enbw, window=a.window,
+    report = dict(frequency_hz=f[valid].tolist(), samples=n, fs_hz=fs, bin_hz=fs/n, enbw_hz=enbw, window=a.window,
                   lo_hz=a.lo, hi_hz=a.hi, analyzed_bins=int(valid.sum()), skipped_bins=skipped,
                   calibration=a.calibration.name if a.calibration else None,
                   cal_min_dbuv=a.cal_min_dbuv, incomplete=bool(skipped))

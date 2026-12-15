@@ -113,6 +113,8 @@ def evaluate(a):
                   minimum_at=float(x[y.argmin()]), worst_at=worst, margin=margin,
                   violations=violations, lower_limit=a.lower, upper_limit=limit,
                   target=a.target, sampled_status=status)
+    if a.mode in ("rf", "emi"):
+        report["frequency_hz"] = x.tolist()
     if a.mode == "rf":
         report.update(metadata)
         if a.complex_trace:

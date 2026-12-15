@@ -78,7 +78,7 @@ def analyze(args):
                                for f,v,u,m in zip(hz,level,bound,margin)]
         paths[name] = entry
     return dict(file=args.file.name, mask=args.mask.name, ports=args.ports, z0_ohm=net.z0[0].real.tolist(),
-                samples=len(hz), first_hz=float(hz[0]), last_hz=float(hz[-1]), max_gap_hz=gap,
+                frequency_hz=hz.tolist(), samples=len(hz), first_hz=float(hz[0]), last_hz=float(hz[-1]), max_gap_hz=gap,
                 gap_limit_hz=args.max_gap_hz, missing_mask_hz=missing, paths=paths,
                 violations=int(failed.sum()), failed_hz=hz[failed].tolist(), incomplete=incomplete,
                 sampled_status="over" if failed.any() else "unconfirmed" if incomplete else "within")

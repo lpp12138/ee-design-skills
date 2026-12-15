@@ -82,7 +82,7 @@ def analyze(a):
     best = min(candidates, key=lambda row: (row["max_scd_db"], abs(row["trim_ps"])))
     incomplete = len(valid) != len(intervals)
     result = dict(file=a.file.name, ports=a.ports, z0_ohm=float(z.real), samples=len(f),
-                  first_hz=float(f[0]), last_hz=float(f[-1]), bound_ps=a.bound_ps, floor_db=a.floor_db,
+                  frequency_hz=f.tolist(), first_hz=float(f[0]), last_hz=float(f[-1]), bound_ps=a.bound_ps, floor_db=a.floor_db,
                   max_scd_db=db(cd[worst]), limit_db=a.max_scd_db, worst_hz=float(f[worst]),
                   min_sdd21_db=db(min(abs(dd))), max_sdd11_db=db(max(abs(reflection))),
                   max_sdd22_db=db(max(abs(output_reflection))),
