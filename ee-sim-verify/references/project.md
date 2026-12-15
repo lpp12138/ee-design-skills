@@ -8,6 +8,20 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 
 [示例计划](../assets/project.json) 覆盖电源环路、PDN 扫频和负载脉冲、负载恢复、布线偏差、走线和铜面直流压降、I²C 上拉、边沿与时钟脉宽、模式转换、双端口级联、去嵌入、时域反射、SAR 误差、码密度线性度、单音频谱、传导干扰分离和辐射预扫。复制到项目目录后，把 args 里的数据路径改为相对计划所在目录或绝对路径。--out 相对运行命令的当前目录，生成同名前缀的 .md 和 .json。每个文件单独替换，重用前缀会替换旧报告。需要对比版次时使用不同前缀。
 
+## 并行执行与进度
+
+```sh
+mkdir -p reports
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json \
+  --out reports/board --jobs 4 --progress 2> reports/progress.jsonl
+```
+
+默认串行。`-j N` 或 `--jobs N` 最多同时运行 N 项检查，N 为正整数。仿真器自身也可能使用多个线程，按可用内存和 CPU 调整并发数。共享来源只执行一次，依赖它的检查等待来源完成。用 `input_from` 显式声明依赖，执行器不会从文件名推断先后顺序。各检查的手动导出文件应使用不同路径。
+
+`--progress` 将进度逐行写到标准错误。每条 JSON 包含检查 `id`、状态 `state`、已完成数 `completed` 和总数 `total`。启动时状态为 `started`，结束时为该项的判定。完成顺序可以变化，报告仍按计划顺序排列，标准输出保留最终计数。
+
+在检查期间按 Ctrl-C 会停止调度并终止正在运行的检查，退出码为 130。此时保留原报告并清理临时目录。已经写出的自定义导出文件不会回滚。最终写报告时，Markdown 和 JSON 各自独立替换。
+
 ## 写一条检查
 
 每条检查用唯一字符串 id。name 为报告标题，evidence 写数据来源、板版次、测量面、工况和仪器或模型版本，source 写规格编号、版本、条款和判据。args 是命令行参数的字符串数组。不要把管道、重定向或程序名写进 args。工具和对应脚本同名。
