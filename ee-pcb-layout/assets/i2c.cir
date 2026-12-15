@@ -1,0 +1,8 @@
+Passive pullup rise at SDA high R and high C corner
+Vrail rail 0 3.3
+R1 rail sda 4935
+R2 rail sda 4935
+Cbus sda 0 140p IC=0
+.tran 0.5n 2u UIC
+.meas tran rise_s TRIG v(sda) VAL=0.99 RISE=1 TARG v(sda) VAL=2.31 RISE=1
+.end

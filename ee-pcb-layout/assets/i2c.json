@@ -1,0 +1,6 @@
+{
+  "mode": "fast",
+  "vdd_max_v": 3.465,
+  "scl": {"pullups_ohm": [2200], "tolerance_pct": 5, "cb_pf": [80, 120], "vol_max_v": 0.4, "iol_ma": 3},
+  "sda": {"pullups_ohm": [4700, 4700], "tolerance_pct": 5, "cb_pf": [100, 140], "vol_max_v": 0.4, "iol_ma": 3}
+}
