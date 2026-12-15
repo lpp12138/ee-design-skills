@@ -49,13 +49,11 @@ def loss(s):
     return -20*np.log10(np.maximum(np.abs(s), 1e-15))
 
 
-def analyze(a):
+def aligned(a):
     nets, z0 = load(a.files, a.reverse)
     f = grid(nets, a)
     stages = []
-    total = None
-    summed = np.zeros(len(f))
-    correction = np.zeros(len(f))
+    selected = []
     for index, net in enumerate(nets, 1):
         present = np.isin(f, net.f)
         missing = int((~present).sum())
@@ -67,15 +65,12 @@ def analyze(a):
             net = net[np.searchsorted(net.f, f)]
         stages.append(dict(file=a.files[index-1].name, reversed=index in a.reverse,
                            interpolated=missing, interpolated_hz=f[~present].tolist()))
-        summed += loss(net.s[:, 1, 0])
-        if total is None:
-            total = net
-        else:
-            denominator = 1 - total.s[:, 1, 1]*net.s[:, 0, 0]
-            if np.any(abs(denominator) < 1e-12):
-                raise ValueError(f"Singular junction before stage {index}")
-            correction += 20*np.log10(abs(denominator))
-            total = skrf.network.cascade(total, net)
+        selected.append(net)
+    return selected, stages, f, z0
+
+
+def summarize(total, a):
+    f = total.f
     if not np.isfinite(total.s).all():
         raise ValueError("Nonfinite cascade result")
     il = loss(total.s[:, 1, 0])
@@ -97,13 +92,13 @@ def analyze(a):
             failed |= row["violations"] > 0
         metrics[name] = row
     rated = any(m["limit_db"] is not None for m in metrics.values())
-    peak = int(np.argmax(np.abs(correction)))
-    report = dict(z0_ohm=z0, stages=stages, samples=len(f), **metrics,
-                  sampled_status="over" if failed else "within" if rated else "unrated",
-                  largest_correction_db=float(correction[peak]), correction_at_hz=float(f[peak]),
-                  hz=f.tolist(), insertion_loss_db=il.tolist(), summed_loss_db=summed.tolist(),
-                  mismatch_correction_db=correction.tolist(), input_rl_db=rl1.tolist(),
-                  output_rl_db=rl2.tolist())
+    return dict(**metrics, sampled_status="over" if failed else "within" if rated else "unrated",
+                hz=f.tolist(), insertion_loss_db=il.tolist(), input_rl_db=rl1.tolist(),
+                output_rl_db=rl2.tolist())
+
+
+def export(total, a, z0):
+    f = total.f
     if a.export:
         if a.export.suffix.lower() != ".s2p" or a.export.resolve() in [p.resolve() for p in a.files]:
             raise ValueError("Choose a separate .s2p output")
@@ -116,13 +111,32 @@ def analyze(a):
                 for freq, s in zip(f, total.s):
                     print(freq, *(v for z in s.T.flat for v in (z.real, z.imag)), file=stream)
             output.replace(a.export)
+
+
+def analyze(a):
+    nets, stages, f, z0 = aligned(a)
+    total = None
+    summed = np.zeros(len(f))
+    correction = np.zeros(len(f))
+    for index, net in enumerate(nets, 1):
+        summed += loss(net.s[:, 1, 0])
+        if total is None:
+            total = net
+        else:
+            denominator = 1 - total.s[:, 1, 1]*net.s[:, 0, 0]
+            if np.any(abs(denominator) < 1e-12):
+                raise ValueError(f"Singular junction before stage {index}")
+            correction += 20*np.log10(abs(denominator))
+            total = skrf.network.cascade(total, net)
+    peak = int(np.argmax(np.abs(correction)))
+    report = dict(z0_ohm=z0, stages=stages, samples=len(f), **summarize(total, a),
+                  largest_correction_db=float(correction[peak]), correction_at_hz=float(f[peak]),
+                  summed_loss_db=summed.tolist(), mismatch_correction_db=correction.tolist())
+    export(total, a, z0)
     return report
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("files", nargs="+", type=Path, help="S2P stages from source to load")
-    p.add_argument("--reverse", type=int, action="append", default=[], help="Flip stage N, one-based")
+def options(p):
     p.add_argument("--lo", type=float, help="Lower band edge in Hz")
     p.add_argument("--hi", type=float, help="Upper band edge in Hz")
     p.add_argument("--interpolate", action="store_true", help="Linear complex interpolation, no extrapolation")
@@ -130,6 +144,13 @@ def main():
     p.add_argument("--min-input-rl-db", type=float)
     p.add_argument("--min-output-rl-db", type=float)
     p.add_argument("--export", type=Path, help="Write combined .s2p")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("files", nargs="+", type=Path, help="S2P stages from source to load")
+    p.add_argument("--reverse", type=int, action="append", default=[], help="Flip stage N, one-based")
+    options(p)
     args = p.parse_args()
     try:
         report = analyze(args)
