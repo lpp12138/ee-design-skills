@@ -1,0 +1,18 @@
+{
+  "setup": "Synthetic 3 m vertical, peak, RBW 120 kHz",
+  "skip": 1,
+  "frequency": "Frequency (MHz)",
+  "scale_hz": 1000000,
+  "reading": "Peak (dBuV)",
+  "unit": "dBuV/m",
+  "corrections": {
+    "antenna_factor": [[30000000, 10], [120000000, 16]],
+    "cable_loss": [[30000000, 1], [120000000, 4]],
+    "attenuator_loss": 3,
+    "preamp_gain": 20
+  },
+  "limits": [
+    [30000000, 60000000, 50, 48, "log"],
+    [60000000, 120000000, 44, 44, "linear"]
+  ]
+}

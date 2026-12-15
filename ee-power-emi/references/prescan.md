@@ -1,0 +1,52 @@
+# EMI 预扫与复测
+
+## 先确定比较对象
+
+从适用规范和项目要求抄录版本、设备类别、端口、频段、测试距离、检波器、测量带宽、驻留时间、限值和单位。每种组合独立保存。保留仪器原始文件、校准数据和现场照片。规范不明时只报告工况差异和待复测点。
+
+- **传导发射**。参考 [Keysight 预符合性基础，图 5](https://www.keysight.com/zz/en/learn/hubs/manufacturing-test/fundamentals-of-emc-pre-compliance.html)，按端口要求配置人工网络（如 LISN）、限幅器和接收机。记录参考平面、线束走向、供电、负载和被测导线。分别保存各导线数据。按仪器和附件校准表折算至指定测量面，传导电压用 dBµV，不能加天线因子。
+- **辐射发射**。参考 [Tektronix EMCVu，图 14–15、19](https://www.tek.com/en/documents/application-note/emi-pre-compliance-testing-and-troubleshooting-tektronix-emcvu)，按规定距离布置校准天线，记录高度、极化和样机方位。先关机记录背景，再开机测量，改板后复用同一布置。与背景重合的峰标为待分辨，可在屏蔽环境复测。两条对数曲线的差值表示相对变化，不能直接当作设备独立发射场强。
+
+## 校正幅值
+
+按 Tektronix 图 14 的测量链，接收机原始读数为 dBµV 时，逐频点计算场强。电缆与衰减器用正损耗，前放用正增益，天线因子单位为 dB/m。
+
+> 场强（dBµV/m）= 读数 + 天线因子 + 线缆损耗 + 外部衰减器损耗 − 外部前放增益
+
+例如同频点读数 42、天线因子 15、线损 2、外部衰减 6、前放增益 20，结果为 45 dBµV/m。若该工况的示例限值是 47 dBµV/m，物理裕量为 +2 dB。若项目另要求 3 dB 余量，则还差 1 dB。两个判断分开报告。核对仪器已启用的修正项，避免重复计入。校准曲线范围之外的频点标为未覆盖。
+
+## 从快扫到定点复测
+
+1. 用峰值检波和最大保持覆盖待测工作周期，包含启动、周期唤醒和突发通信。对间歇信号增加观测时间，改变扫速并复查峰值是否稳定。参见 [Rohde & Schwarz 预扫调试笔记，图 8](https://cdn.rohde-schwarz.com/pws/campaigns/rsa/Rohde_Schwarz_Precompliance_EMI_Debug_AppNote_V1.pdf#page=11)。
+2. 按修正后裕量从小到大排序。相邻超限样点归为候选频段，保留各段最差点、限值跳变两侧和接近限值的点。频率步进太大可能漏峰，局部加密重扫。
+3. 用规定的接收机滤波器、检波器和驻留时间复测。核对带宽的定义，例如 CISPR 6 dB 滤波器与同标称值的 3 dB 滤波器响应不同。峰值、准峰值、平均值分表比较，不能用一个固定差值互换。参见 [R&S FPL1-K54 测量应用，第一页](https://scdn.rohde-schwarz.com/ur/pws/dl_downloads/dl_common_library/dl_brochures_and_datasheets/pdf_1/Option_sheet__FPL1-K54_EMI_measurement_application_3609-1762-32_v1.10.pdf#page=1)。
+4. 对候选峰逐项记录频率、工况、原始值、修正明细、限值来源、裕量、背景重叠和复测结论。每次只改一个变量，检查原峰下降时其他频段是否出现新峰。预扫结果只用于设计迭代和安排复测。
+
+## 把仪器 CSV 变成复测清单
+
+在技能目录执行。所有示例频点和限值均为合成数据，不代表特定标准。
+
+```sh
+python3 scripts/prescan.py assets/prescan.csv assets/prescan.json --reserve-db 3 --csv corrected.csv
+```
+
+[示例配置](../assets/prescan.json) 可按下表修改。每次只处理一个工况和一个检波器。文件需为 UTF-8，频率严格递增，使用小数点。
+
+| 字段 | 含义 |
+| --- | --- |
+| setup | 写明标准与版本、工况、检波器、带宽、端口或距离与极化，原样进入报告 |
+| skip、delimiter | 跳过表头前的物理行数，默认 0。分隔符默认逗号 |
+| frequency、scale_hz、reading | 频率列名、换算到 Hz 的乘数、读数列名。输入读数用 dBµV 或已修正的目标单位，不能直接填 dBm |
+| unit | 最终单位 dBuV 或 dBuV/m |
+| corrections | 每项可填常数或按 Hz 递增的 [频率, 数值] 列表，表内按线性频率插值。antenna_factor、cable_loss、attenuator_loss 和带符号的 transducer_correction 相加，preamp_gain 相减。仪器完成全部修正时填空对象 {} |
+| limits | 每段为 [下界 Hz, 上界 Hz, 左端限值, 右端限值, 频率轴]。linear 使用线性频率，log 使用对数频率。两端均包含，重叠频点取最低限值。按实际条款核对边界归属 |
+
+示例的 60 MHz 读数为 50，修正后为 50 + 12 + 2 + 3 − 20 = 47 dBµV/m。该点处于两个频段交界，取 44，得到 margin_db = −3 dB。再扣除项目预留 3 dB 得到 remaining_db = −6 dB。120 MHz 恰好保留 3 dB，满足预留。above_limit 是超出原限值的样点数，below_reserve 是达不到预留的样点数。retest 按连续不足的样点分组，各组按最小剩余裕量排序，分组边界不代表实际占用带宽。
+
+预留满足返回 0，低于预留返回 1。校准或限值未覆盖时返回 2，并在 JSON 的 unrated 列出未评级样点。输入格式错误也返回 2，错误说明写入标准错误流。--csv 只导出已评级行，限值列未扣除预留。若返回 partial，保留完整 JSON，先补齐缺失数据再判定。没有采样的频率不会自动判定，也不会自动添加漏测频段。
+
+在包含 ee-sim-verify 的仓库中，完整覆盖时可用以下命令独立核对最小裕量。输出 CSV 会替换指定路径，使用单独的新文件名。
+
+```sh
+uv run ../ee-sim-verify/scripts/check.py emi corrected.csv --limit -3
+```

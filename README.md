@@ -40,6 +40,18 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 示例采用理想模型和合成数据。可直接从 [KiCad 板文件提取走线延时](ee-pcb-layout/references/guide.md#从-kicad-提取路径)，无需本机安装 KiCad。原生 DRC、Cadence 和 openEMS 部分，需另备工具及工程数据。实际设计还需板厂叠层、器件模型和测量证据。
 
+## 分析仪器导出的数据
+
+- [示波器 CSV](ee-power-emi/references/rail.md) 分开报告瞬态跌落、过冲、最后一次入带后的保持时长和稳态纹波。
+- [EMI 接收机 CSV](ee-power-emi/references/prescan.md) 按校准表和分段限值计算逐点裕量，生成复测清单，可导出给 ee-sim-verify 复核。
+
+在仓库根目录运行以下合成示例。第一条命令测得 3 µs 建立时间。第二条在 60 MHz 处超出示例限值 3 dB，预期退出码为 1。
+
+```sh
+python3 ee-power-emi/scripts/rail.py ee-power-emi/assets/rail.csv --target-v 3.3 --start-s 0 --band-mv 20 --hold-s 2e-6 --max-settle-s 4e-6
+python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/prescan.csv ee-power-emi/assets/prescan.json --reserve-db 3
+```
+
 ## 快速检查设计裕量
 
 以下四个例子分别检查端到端偏差、ADC 建立预算、PDN 降容和正向传输。均从仓库根目录运行，输出 JSON。示例特意保留负裕量，退出码为 1。逐条执行即可看到具体原因。
