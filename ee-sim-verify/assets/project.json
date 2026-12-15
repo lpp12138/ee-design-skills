@@ -741,6 +741,21 @@
       ]
     },
     {
+      "id": "AMP-02",
+      "name": "双反馈跟随器的过冲与建立时间",
+      "tool": "dual_feedback",
+      "args": ["../../ee-analog-precision/assets/dual_feedback.json"],
+      "evidence": "合成双极点跟随器，47 Ω 隔离，10 kΩ 远端反馈，已装 10 pF，分别仿真 470、1000、1500 pF 负载",
+      "source": "相位裕量至少 50°，过冲 ≤10%，直流误差 ≤0.01%，3.5 µs 内进入终值 ±0.1% 并保持至 5.3 µs",
+      "metrics": [
+        {"path": "installed.worst_phase.phase_deg", "label": "最小相位裕量", "unit": "°", "min": 50},
+        {"path": "installed.worst_overshoot_pct", "label": "最大负载过冲", "unit": "%", "max": 10},
+        {"path": "installed.worst_settle_ns", "label": "最长建立时间", "unit": "ns", "max": 3500},
+        {"path": "installed.dc_error_pct", "label": "静态误差", "unit": "%", "max": 0.01},
+        {"path": "recommended.cf_pf", "label": "合格方案中建立最快的反馈电容", "unit": "pF"}
+      ]
+    },
+    {
       "id": "XTAL-01",
       "name": "晶振负载与起振",
       "tool": "crystal",

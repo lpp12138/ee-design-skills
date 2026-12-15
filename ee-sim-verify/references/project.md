@@ -22,6 +22,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | termination | [源端串联匹配](../../ee-pcb-layout/references/termination.md)，ngspice 传输线瞬态与固定参考眼图，按已装阻值和公差端点评级 |
 | eye | [NRZ 眼图](../../ee-pcb-layout/references/eye.md)，已知码型与波形 CSV，缺失 UI 单列，按完整建立保持窗口判定 |
 | tia | [光电跨阻放大器](../../ee-analog-precision/references/tia.md)，按已装反馈电容检查稳定性、带宽与积分噪声 |
+| dual_feedback | [跟随器双反馈](../../ee-analog-precision/references/dual_feedback.md)，检查各交越及闭环极点，用 ngspice 扫描反馈电容、过冲与建立时间 |
 | isolation | [跟随器隔离电阻](../../ee-analog-precision/references/isolation.md)，扫描多个负载点，需 ngspice，按已装阻值判定 |
 | edges | [时钟边沿测量](../../ee-analog-precision/references/edges.md)，时间戳或电压波形 CSV、标称频率和时域限值 |
 | jitter | [时钟相噪与抖动](../../ee-analog-precision/references/jitter.md)，单边带相噪 CSV、独立抖动与多输入频率 SNR 目标 |
