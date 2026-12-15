@@ -150,7 +150,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 
 [采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、48 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
-[扫频覆盖示例](ee-sim-verify/references/project.md#检查扫频覆盖) 展示了相同频段、点数和最大间隔如何漏掉 100 MHz 陷波。可用 sweep 指定必测点，查看各级插值位置和复测区间。
+[扫频覆盖示例](ee-sim-verify/references/project.md#检查扫频覆盖) 展示了相同频段、点数和最大间隔如何漏掉 100 MHz 陷波。可用 sweep 指定必测点，查看各级插值位置和复测区间。用 [retest.py 生成复测清单](ee-sim-verify/references/project.md#从报告生成复测清单)，可为两版的各级输入分别补齐直接采样点。
 
 ## 对比两版验证结果
 

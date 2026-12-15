@@ -86,6 +86,29 @@ metrics 选择要展示的数字，path 用点分隔嵌套字段，例如 worst.
 }
 ```
 
+### 从报告生成复测清单
+
+运行上面的 A、B 两个方案后，直接用报告 JSON 生成 CSV。第一条只补 B 版计划的覆盖缺口。第二条为两版安排共同的直接采样频率。
+
+```sh
+python3 ee-sim-verify/scripts/retest.py reports/grid-b.json --out reports/retest-b.csv
+python3 ee-sim-verify/scripts/retest.py reports/grid-a.json --align-with reports/grid-b.json --out reports/retest-both.csv
+```
+
+单独检查 B 只需补 100 MHz。对齐两版时，A 已经有 100 MHz 但缺 120 MHz，B 正好相反。复测清单会列出两条请求。
+
+| check_id | report | stage | file | hz | reason |
+|---|---|---|---|---:|---|
+| RF-100 | reports/grid-b.json | input | sweep-b.s2p | 100000000 | align |
+| RF-100 | reports/grid-a.json | input | sweep-a.s2p | 120000000 | align |
+
+- required 表示补测计划规定的频点。容差范围重叠时，一个原始点只能用于一次匹配。例如要求 100、101、102 Hz，允许偏差 1 Hz，已有 101 和 102 Hz 时，会请求 100 Hz。
+- gap 表示在已有直接采样点和待补必测点之间等分过宽的区段。例如 100、300 MHz 之间要求测 150 MHz，最大间隔为 75 MHz，工具会先加入 150 MHz 再补 225 MHz。
+- align 表示在两份报告相同 ID、相同工具的检查中，补齐任一方已经使用的频点，包括插值位置。两版的最大间隔要求不同时采用较小值。仍须统一分析频段、测试条件和判据后再对比。
+- 级联的 stage 是从 1 开始的级号，去嵌入和换能增益使用输入角色名。只有缺少直接数据的输入会收到请求。其他工具按整项列出 input。file 是数据来源提示，可能是配置文件或空值。多端接辨识要在目标频点重新取得各个拟合和验证端接的相量。
+- 标准输出的 requests 按检查、报告和输入统计。返回 0 表示已生成计划，即使清单只有表头。若只有一个锚点且仅指定间隔，工具无法推断带边，在 unresolved 中记录 need_band_edges。对齐时缺少对应报告项、覆盖数据或工具不一致，记录 missing_or_incompatible_grid。这两种情况返回 3 并保留其他可执行请求。输入或输出错误返回 2。
+- 工具只规划频率覆盖，不能恢复校准、操作仪器或确认产品达标。按仪器频率分辨率核对拟补频点，复测后将新的原始数据交给 project.py 重跑。若仪器更改点数后需要重新校准或全带重扫，应以完整新扫频替换旧数据。
+
 ## 在一次运行中传递测量数据
 
 给接收方设置 input_from，值为同一计划中的来源检查 ID。脚本按依赖先运行来源检查，每个来源只计算一次，多个接收方可复用同一份数据。报告仍按计划顺序排列。支持以下组合。
