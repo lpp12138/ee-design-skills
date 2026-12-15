@@ -80,3 +80,54 @@ class DropTests(unittest.TestCase):
     def test_bad_model(self):
         self.cfg["copper_um"]["F.Cu"] = 0
         self.assertIn("positive", self.solve(code=2))
+
+    def thermal(self):
+        self.cfg = json.loads((ROOT / "assets/thermal.json").read_text())
+        return self.cfg["thermal"]
+
+    def test_common_temperature_closed_form(self):
+        self.cfg["copper_c"] = 20
+        p20 = self.solve(code=0)["total_loss_mw"]/1000
+        model = self.thermal()
+        model["local_k_w"] = {"segment": 0, "via": 0}
+        model["board_k_w"] = 500
+        result = self.solve()
+        # Uniform temperature scales every resistance equally, preserving currents.
+        power = p20*1.078/(1-.0039*500*p20)
+        self.assertAlmostEqual(result["thermal"]["peak_c"], 40+500*power, places=5)
+        self.assertAlmostEqual(result["total_loss_mw"], power*1000, places=5)
+
+    def test_hot_deck_and_budget(self):
+        self.thermal()
+        result = self.solve()
+        self.assertLess(result["thermal"]["residual_c"], 1e-6)
+        load = result["loads"]["TP3"]
+        self.assertLess(load["cold_drop_mv"], load["max_drop_mv"])
+        self.assertLess(load["margin_mv"], 0)
+        text = subprocess.check_output(["ngspice", "-n", "-b", "verify.cir"], cwd=self.base, text=True)
+        nodes = dict(re.findall(r"v\(n(\d+)\)\s*=\s*(\S+)", text))
+        self.assertAlmostEqual(float(nodes[str(load["node"])]), load["voltage_v"], places=7)
+        for edge in result["edges"]:
+            theta = self.cfg["thermal"]["local_k_w"][edge["kind"]]
+            self.assertAlmostEqual(edge["copper_c"], result["thermal"]["board_c"]+
+                                   theta*edge["loss_mw"]/1000, places=5)
+
+    def test_redistribution(self):
+        model = self.thermal()
+        model["local_k_w"]["arc"] = 0
+        arc = '(arc (start 10 10) (mid 12.5 7.5) (end 15 10) (width 1) (layer "F.Cu") (net 1))'
+        result = self.solve(BOARD.rstrip()[:-1]+arc+")", code=0)
+        row, = [e for e in result["edges"] if e["kind"] == "arc"]
+        self.assertGreater(row["current_a"], row["cold_current_a"])
+        self.assertAlmostEqual(result["total_loss_mw"], sum(load["current_a"]*load["drop_mv"]
+                                                             for load in result["loads"].values()))
+
+    def test_unresolved_feedback(self):
+        model = self.thermal()
+        model["board_k_w"] = 20000
+        self.assertIn("converge", self.solve(code=3)["reason"])
+        self.assertFalse((self.base / "verify.cir").exists())
+        model["board_k_w"] = -1
+        self.assertIn("positive", self.solve(code=2))
+        self.cfg["copper_c"] = 70
+        self.assertIn("Choose", self.solve(code=2))

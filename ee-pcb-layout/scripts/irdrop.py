@@ -97,8 +97,61 @@ def extract(board, config, factor):
     return index, edges
 
 
+def electrical(edges, currents):
+    # Conductance in 1/milliohm and voltage drop in mV. Ground the source drop.
+    rows, cols, values = [], [], []
+    for i, j, row in edges:
+        g = 1/row["resistance_mohm"]
+        rows.extend([i, j, i, j])
+        cols.extend([i, j, j, i])
+        values.extend([g, g, -g, -g])
+    matrix = coo_matrix((values, (rows, cols)), shape=(len(currents),)*2).tocsr()
+    drops = np.r_[0., spsolve(matrix[1:, 1:], currents[1:])]
+    if not np.isfinite(drops).all():
+        raise Incomplete("Cannot solve the selected copper network")
+    for i, j, row in edges:
+        delta = float(drops[j]-drops[i])
+        amps = delta/row["resistance_mohm"]
+        row.update(current_a=amps, drop_mv=delta, loss_mw=amps*delta)
+    return drops
+
+
+def theta(value):
+    return 0.0 if type(value) in (int, float) and value == 0 else positive(value)
+
+
+def equilibrium(edges, currents, model, ambient, factor):
+    board = theta(model["board_k_w"])
+    local = [theta(model["local_k_w"][r["kind"]]) for _, _, r in edges]
+    base = [r["resistance_mohm"]/factor for _, _, r in edges]
+    temperatures = [ambient]*len(edges)
+    for iteration in range(1, 81):
+        drops = electrical(edges, currents)
+        if iteration == 1:
+            cold = drops
+            for _, _, r in edges:
+                r["cold_current_a"] = r["current_a"]
+        board_c = ambient + board*sum(r["loss_mw"] for _, _, r in edges)/1000
+        target = [board_c + t*r["loss_mw"]/1000 for t, (_, _, r) in zip(local, edges)]
+        if not all(map(math.isfinite, target)):
+            raise Incomplete("Nonfinite electrothermal estimate")
+        residual = max(abs(t-u) for t, u in zip(target, temperatures))
+        if residual <= 1e-6:
+            for t, (_, _, r) in zip(temperatures, edges):
+                r["copper_c"] = t
+            return drops, cold, dict(ambient_c=ambient, board_c=board_c, peak_c=max(temperatures),
+                                     iterations=iteration, residual_c=residual)
+        for t, r20, (_, _, r) in zip(target, base, edges):
+            r["resistance_mohm"] = r20*(1 + .0039*(t-20))
+        temperatures = target
+    raise Incomplete("Electrothermal iteration did not converge in 80 solves")
+
+
 def solve(board, cfg):
-    temp = cfg["copper_c"]
+    coupled = "thermal" in cfg
+    if coupled and "copper_c" in cfg:
+        raise ValueError("Choose thermal or copper_c")
+    temp = cfg["thermal"]["ambient_c"] if coupled else cfg["copper_c"]
     factor = positive(1 + .0039*(temp-20))
     supply = positive(cfg["source_v"])
     index, edges = extract(board, cfg, factor)
@@ -114,30 +167,24 @@ def solve(board, cfg):
         loads[name] = dict(at=coords(pt), current_a=amps, node=i, max_drop_mv=positive(spec["max_drop_mv"]))
     if not loads:
         raise ValueError("Specify at least one load")
-    # Conductance in 1/milliohm and voltage drop in mV. Ground the source drop.
-    rows, cols, values = [], [], []
-    for i, j, row in edges:
-        g = 1/row["resistance_mohm"]
-        rows.extend([i, j, i, j])
-        cols.extend([i, j, j, i])
-        values.extend([g, g, -g, -g])
-    matrix = coo_matrix((values, (rows, cols)), shape=(len(index),)*2).tocsr()
-    drops = np.r_[0., spsolve(matrix[1:, 1:], currents[1:])]
-    if not np.isfinite(drops).all():
-        raise Incomplete("Cannot solve the selected copper network")
+    if coupled:
+        drops, cold, thermal = equilibrium(edges, currents, cfg["thermal"], temp, factor)
+        for load in loads.values():
+            load["cold_drop_mv"] = float(cold[load["node"]])
+    else:
+        drops = electrical(edges, currents)
     for load in loads.values():
         drop = float(drops[load["node"]])
         load.update(drop_mv=drop, voltage_v=supply-drop/1000, margin_mv=load["max_drop_mv"]-drop)
-    for i, j, row in edges:
-        delta = float(drops[j]-drops[i])
-        amps = delta/row["resistance_mohm"]
-        row.update(current_a=amps, drop_mv=delta, loss_mw=amps*delta)
     worst = min(loads, key=lambda name: loads[name]["margin_mv"])
     ranked = sorted((row for i, j, row in edges), key=lambda r: -r["loss_mw"])
     result = dict(net=cfg["net"], source=cfg["source"], source_v=supply, copper_c=temp,
                   total_current_a=float(currents.sum()), total_loss_mw=sum(r["loss_mw"] for r in ranked),
                   worst_load=worst, margin_mv=loads[worst]["margin_mv"], loads=loads, edges=ranked,
                   sampled_status="over" if loads[worst]["margin_mv"] < 0 else "within", incomplete=False)
+    if coupled:
+        del result["copper_c"]
+        result["thermal"] = thermal
     deck = ["KiCad routed copper DC model", f"Vsrc n0 0 {supply}"]
     for k, (i, j, row) in enumerate(edges):
         deck.append(f"R{k} n{i} n{j} {row['resistance_mohm']*1e-3}")
@@ -171,7 +218,7 @@ def main():
         return int(result["sampled_status"] == "over")
     except Incomplete as exc:
         print(json.dumps(dict(sampled_status="unconfirmed", incomplete=True, reason=str(exc),
-                              loads=None, edges=None, margin_mv=None, total_loss_mw=None)))
+                              thermal=None, loads=None, edges=None, margin_mv=None, total_loss_mw=None)))
         return 3
     except (ValueError, OSError, TypeError, KeyError, IndexError, ArithmeticError, AttributeError,
             sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
