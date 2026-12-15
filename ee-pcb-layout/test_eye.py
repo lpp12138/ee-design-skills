@@ -51,6 +51,14 @@ class EyeTests(unittest.TestCase):
         self.wave.write_text("\n".join(lines))
         self.assertEqual(self.run_case()["skipped"],[15])
 
+    def test_nearby_samples_at_ui_boundary(self):
+        with self.wave.open("a") as f:
+            f.write("1.6999999999999024e-08,0.001\n1.6999999999999997e-08,0.001\n")
+        self.assertEqual(self.run_case()["skipped"],[])
+        with self.wave.open("a") as f:
+            f.write("1.6999999999999997e-08,0.001\n")
+        self.assertIsNone(self.run_case(2))
+
     def test_gap_and_observed_failure(self):
         lines = self.wave.read_text().splitlines()
         del lines[12:16]

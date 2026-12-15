@@ -28,13 +28,17 @@ def traces(cfg, folder):
     with (folder/cfg["waveform"]).open(encoding="utf-8-sig",newline="") as stream:
         for row in csv.DictReader(stream):
             t = finite((Decimal(row["time_s"])-start)*Decimal(str(rate)))
-            # Linearized simulator exports can round an exact UI boundary down.
-            if abs(t-round(t)) <= 1e-12:
-                t = float(round(t))
             if times and t<=times[-1]:
                 raise ValueError("Expected increasing sample times")
             times.append(t)
             volts.append(finite(row["voltage_v"]))
+    # Extend coverage only at the record boundaries. Snapping internal
+    # samples can collapse consecutive adaptive ngspice time steps.
+    if len(times)>=2:
+        if 0<times[0]<=1e-12:
+            times[0] = 0.
+        if 0<len(bits)-times[-1]<=1e-12:
+            times[-1] = float(len(bits))
     rows, skipped = [], []
     for i,bit in enumerate(bits):
         a,b = bisect_right(times,i)-1, bisect_left(times,i+1)
