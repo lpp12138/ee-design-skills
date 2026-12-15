@@ -93,6 +93,20 @@
       ]
     },
     {
+      "id": "RF-02",
+      "name": "双夹具去嵌后的滤波器插损",
+      "tool": "deembed",
+      "args": ["../../ee-rf/assets/embedded.s2p", "--left", "../../ee-rf/assets/feed.s2p",
+               "--right", "../../ee-rf/assets/feed.s2p", "--flip-right", "--max-il-db", "3"],
+      "evidence": "合成双夹具与滤波器，右夹具反向，三个原始频点，固定夹具模型",
+      "source": "示例 DUT 插损上限 3 dB，回代误差和局部放大倍数仅供复核",
+      "metrics": [
+        {"path": "insertion_loss.worst_db", "label": "器件插损", "unit": "dB", "max": 3},
+        {"path": "max_residual", "label": "回代最大复数误差"},
+        {"path": "max_noise_gain", "label": "最大局部误差放大倍数"}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",
