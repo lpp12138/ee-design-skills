@@ -16,7 +16,7 @@ TOOLS = {
     "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "i2c": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
     "histogram": "ee-analog-precision",
-    "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "rail": "ee-power-emi",
+    "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "modes": "ee-power-emi", "rail": "ee-power-emi",
     "loop": "ee-power-emi",
 }
 LABELS = {"within": "满足", "outside": "超限", "incomplete": "证据不足",
@@ -78,7 +78,7 @@ def classify(tool, data, code, metrics):
 
 
 def execute(tool, script, args, item, directory, record):
-    runner = ["uv", "run"] if tool in ("check", "match", "cascade", "deembed", "tdr", "fft", "impedance", "return_path", "stitch") else [sys.executable]
+    runner = ["uv", "run"] if tool in ("check", "match", "cascade", "deembed", "tdr", "modes", "fft", "impedance", "return_path", "stitch") else [sys.executable]
     opts = dict(cwd=directory, capture_output=True, text=True)
     if "routes" not in item:
         return subprocess.run([*runner, script, *args], **opts)

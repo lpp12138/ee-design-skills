@@ -84,7 +84,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 4 项满足、10 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 4 项满足、11 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
@@ -104,6 +104,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 - [ADC 单音 FFT](ee-analog-precision/references/fft.md) 规划相干采样频率，从码流计算 SNR、SINAD、THD、SFDR 和 ENOB，并列出折叠后的谐波位置。
 - [环路扫频与 ngspice 网表](ee-power-emi/references/loop.md) 提取所有增益与相位交越，区分多次交越、扫频不足和已观察到的裕量不足。
 - [示波器 CSV](ee-power-emi/references/rail.md) 分开报告瞬态跌落、过冲、最后一次入带后的保持时长和稳态纹波。
+- [传导干扰分离](ee-power-emi/references/modes.md) 用两路同步 LISN 波形区分共模和差模，支持逐频点增益与相位校正。
 - [EMI 接收机 CSV](ee-power-emi/references/prescan.md) 按校准表和分段限值计算逐点裕量，生成复测清单，可导出给 ee-sim-verify 复核。
 
 在仓库根目录运行以下合成示例。第一条命令测得 3 µs 建立时间。第二条在 60 MHz 处超出示例限值 3 dB，预期退出码为 1。

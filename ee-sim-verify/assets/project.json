@@ -188,6 +188,22 @@
       ]
     },
     {
+      "id": "EMI-02",
+      "name": "传导干扰共模与差模定位",
+      "tool": "modes",
+      "args": ["../../ee-power-emi/assets/modes.csv", "--lo", "150000", "--hi", "5000000",
+               "--max-cm-dbuv", "55", "--max-dm-dbuv", "50"],
+      "evidence": "两路同步合成电压，假设通道一致，Hann 窗，每线单音 RMS，频点间隔 100 kHz",
+      "source": "排查用示例阈值，共模 55 dBµV、差模 50 dBµV，不作合规判定",
+      "metrics": [
+        {"path": "cm.peak_dbuv", "label": "共模峰值", "unit": "dBµV", "max": 55},
+        {"path": "cm.hz", "label": "共模频率", "unit": "Hz"},
+        {"path": "dm.peak_dbuv", "label": "差模峰值", "unit": "dBµV", "max": 50},
+        {"path": "dm.hz", "label": "差模频率", "unit": "Hz"},
+        {"path": "skipped_bins", "label": "跳过频点数"}
+      ]
+    },
+    {
       "id": "EMI-01",
       "name": "辐射预扫复测筛选",
       "tool": "prescan",
