@@ -133,6 +133,22 @@
       ]
     },
     {
+      "id": "PWR-10",
+      "name": "输入电容纹波电流与损耗",
+      "tool": "cap_current",
+      "args": ["../../ee-power-emi/assets/cap_current.csv", "--esr-table", "../../ee-power-emi/assets/cap_esr.csv", "--max-rms-a", "1.5", "--max-loss-mw", "50", "--max-abs-dc-a", "0.01"],
+      "input_indices": [0],
+      "evidence": "单支路双频合成电流，32 MS/s，4 个基波周期，示例 ESR 曲线",
+      "source": "示例要求交流有效值不超过 1.5 A，纹波损耗不超过 50 mW，直流偏移绝对值不超过 10 mA",
+      "metrics": [
+        {"path": "ac_rms_a", "label": "交流有效值", "unit": "A", "max": 1.5},
+        {"path": "loss_mw", "label": "逐频损耗合计", "unit": "mW", "max": 50},
+        {"path": "dc_a", "label": "直流分量", "unit": "A", "min": -0.01, "max": 0.01},
+        {"path": "known_loss_mw", "label": "已覆盖频段损耗下限", "unit": "mW", "max": 50},
+        {"path": "missing_rms_a", "label": "缺少 ESR 的频段电流", "unit": "A"}
+      ]
+    },
+    {
       "id": "PDN-01",
       "name": "去耦网络目标阻抗",
       "tool": "pdn",

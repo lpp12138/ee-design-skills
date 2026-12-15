@@ -28,6 +28,22 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_partial_esr_curve(self):
+        item = next(c for c in json.loads(EXAMPLE.read_text())["checks"] if c["id"] == "PWR-10")
+        with tempfile.TemporaryDirectory() as folder:
+            curve = Path(folder)/"partial.csv"
+            curve.write_text("hz,esr_mohm\n500000,30\n1000000,30\n")
+            item["args"] = [str(POWER/"cap_current.csv"), "--esr-table", str(curve)]
+            report, _ = self.execute([item], code=1)
+            row = report["results"][0]
+            self.assertTrue(row["incomplete"])
+            self.assertEqual(row["status"], "outside")
+            self.assertIsNone(row["metrics"][1]["value"])
+            self.assertAlmostEqual(row["metrics"][3]["margin"], -10)
+            curve.write_text("hz,esr_mohm\n500000,20\n1000000,20\n")
+            report, _ = self.execute([item], code=3)
+            self.assertEqual(report["counts"], {"incomplete": 1})
+
     def test_missing_clock_edge(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)/"gap.csv"
@@ -40,7 +56,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 13, "outside": 58, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 13, "outside": 59, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -126,6 +142,10 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(corners["status"], "outside")
         self.assertEqual([m["value"] for m in corners["metrics"][:3]], [6, 18, 0])
         self.assertAlmostEqual(corners["metrics"][4]["value"], 63.2, delta=.15)
+        cap = by_id["PWR-10"]
+        self.assertEqual(cap["status"], "outside")
+        self.assertGreater(cap["metrics"][0]["margin"], 0)
+        self.assertAlmostEqual(cap["metrics"][1]["margin"], -11.25)
         flux = by_id["PWR-09"]
         self.assertEqual(flux["status"], "outside")
         self.assertAlmostEqual(flux["metrics"][0]["margin"], -.120346755)

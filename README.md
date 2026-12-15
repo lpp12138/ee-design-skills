@@ -164,7 +164,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --only RF-16 --only EMI-07 --out reports/selected
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、58 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、59 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 [扫频覆盖示例](ee-sim-verify/references/project.md#检查扫频覆盖) 展示了相同频段、点数和最大间隔如何漏掉 100 MHz 陷波。可用 sweep 指定必测点，查看各级插值位置和复测区间。用 [retest.py 生成复测清单](ee-sim-verify/references/project.md#从报告生成复测清单)，可为两版的各级输入分别补齐直接采样点。
 
@@ -204,6 +204,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 - [从示波器 CSV 反推回路参数](ee-power-emi/references/ringing.md) 同时提取振铃频率和衰减率，检查多组波形是否支持同一组 RLC 参数，直接给出 RC 候选。
 - [开关节点 RC 吸收](ee-power-emi/references/snubber.md) 从加电容前后的振铃频率反推寄生参数，用 ngspice 对照上升沿过冲、下降沿负峰和电阻平均功耗。示例 12 组候选中有 2 组满足两项预算。
 - [RC 工况与公差扫描](ee-power-emi/references/snubber-corners.md) 比较两个驱动工况下的 108 个样点，定位最小电压裕量、最小功耗裕量和电阻脉冲负荷。
+- [输入电容纹波与损耗](ee-power-emi/references/cap_current.md) 按支路电流频谱和 ESR 曲线计算发热。双频示例的有效值在预算内，纹波损耗超出 11.25 mW。
 - [示波器电感偏流测量](ee-power-emi/references/flux.md) 从绕组端电压和电流 CSV 分段积分，校正通道时差、零点和热态压降，对照增量电感曲线。
 - [Buck 电感偏流与温升](ee-power-emi/references/inductor.md) 在相同标称电感量下比较偏流曲线、峰值、纹波和热态铜损。示例中有效电流低于额定值，器件温度仍超出预算 5.3 °C。
 - [开关能量与探头时延](ee-power-emi/references/switching.md) 从同步电压、电流计算两段窗口的净能量，示例中 4 ns 边沿在中心校正时为 32 mW，残余时延扫描中最高为 33.44 mW。

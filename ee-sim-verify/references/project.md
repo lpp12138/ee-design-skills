@@ -83,6 +83,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --rer
 | sheet | KiCad 单层铺铜与接触框，复核压降与网格加密变化 |
 | bridge | KiCad 多层铺铜、孔壁与接触区配置，求跨层压降和各孔电流 |
 | i2c | 每线上拉参数 JSON，可附示波器 CSV 和实测供电 |
+| cap_current | [输入电容纹波与损耗](../../ee-power-emi/references/cap_current.md)，从支路电流逐频核算 ESR 发热，单独检查直流偏移。见 PWR-10 |
 | flux | [示波器电感测量](../../ee-power-emi/references/flux.md)，从端电压和支路电流复算各区间电感，对照偏流曲线。见 PWR-09 |
 | inductor | [降压电感选型](../../ee-power-emi/references/inductor.md)，从增量电感曲线计算正电流 CCM 峰谷值、纹波和热态损耗。见 PWR-08 |
 | switching | [开关能量与探头时延](../../ee-power-emi/references/switching.md)，同一时基的电压与电流 CSV，逐点比较开通、关断净能量及相应功率。见 PWR-07 |

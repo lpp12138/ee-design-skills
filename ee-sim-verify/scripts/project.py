@@ -66,6 +66,7 @@ TOOLS = {
     "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "modes": "ee-power-emi", "rail": "ee-power-emi",
     "ringing": "ee-power-emi",
     "switching": "ee-power-emi",
+    "cap_current": "ee-power-emi",
     "inductor": "ee-power-emi",
     "flux": "ee-power-emi",
     "snubber": "ee-power-emi",
