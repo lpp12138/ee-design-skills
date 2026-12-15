@@ -32,6 +32,10 @@ def traces(cfg, folder):
                 raise ValueError("Expected increasing sample times")
             times.append(t)
             volts.append(finite(row["voltage_v"]))
+    return fold(bits,times,volts,gap)
+
+
+def fold(bits,times,volts,gap):
     # Extend coverage only at the record boundaries. Snapping internal
     # samples can collapse consecutive adaptive ngspice time steps.
     if len(times)>=2:

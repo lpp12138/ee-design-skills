@@ -1,0 +1,21 @@
+Periodic 00101101, 1 Gb/s, 100 ps ramp, 1.2 V open circuit
+Vsrc gen 0 PWL(0 0 2n 0 2.1n 1.2 3n 1.2 3.1n 0 4n 0 4.1n 1.2 6n 1.2 6.1n 0 7n 0 7.1n 1.2
++ 8n 1.2 8.1n 0 10n 0 10.1n 1.2 11n 1.2 11.1n 0 12n 0 12.1n 1.2 14n 1.2 14.1n 0 15n 0 15.1n 1.2
++ 16n 1.2 16.1n 0 18n 0 18.1n 1.2 19n 1.2 19.1n 0 20n 0 20.1n 1.2 22n 1.2 22.1n 0 23n 0 23.1n 1.2
++ 24n 1.2 24.1n 0 26n 0)
+Rdriver gen tx 50
+Tfirst tx 0 a 0 Z0=50 TD=180p
+Rvia a b 5
+Cpad b 0 4p
+Tsecond b 0 rx 0 Z0=50 TD=140p
+Rload rx 0 10k
+Cload rx 0 2p
+.options reltol=1e-6
+.control
+set wr_singlescale
+set numdgt=15
+tran 1p 25n 0 0.5p
+wrdata channel.dat v(rx)
+quit
+.endc
+.end

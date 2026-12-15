@@ -1,0 +1,18 @@
+{
+  "network": "channel.s2p",
+  "stop_hz": 20000000000,
+  "bits": "00101101",
+  "rate_bps": 1000000000,
+  "swing_v": 1.2,
+  "edge_ps": 100,
+  "source_ohm": 50,
+  "load_ohm": 10000,
+  "load_pf": 2,
+  "reference_delay_ps": 320,
+  "sample_ui": 0.55,
+  "setup_ps": 180,
+  "hold_ps": 150,
+  "vil_v": 0.36,
+  "vih_v": 0.84,
+  "samples_per_ui": 256
+}
