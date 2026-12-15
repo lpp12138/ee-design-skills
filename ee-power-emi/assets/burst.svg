@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="380" viewBox="0 0 760 380" font-family="Helvetica,Arial,sans-serif" font-size="14" fill="#153856">
+<title>ADC droop vs relative load start, worst sampled offset 190 ns</title>
+<rect width="760" height="380" rx="12" fill="#f6f9fc"/>
+<text x="26" y="34" font-size="18" font-weight="bold">ADC droop (mV)</text>
+<text x="271" y="34" fill="#0062a5" font-weight="bold">10 ns sweep</text>
+<circle cx="410" cy="29" r="4" fill="#0062a5"/>
+<text x="423" y="34">100 ns samples</text>
+<text x="585" y="34" fill="#007b61">660 ns ± 100 ns</text>
+<rect x="70" y="58" width="650" height="248" fill="white"/>
+<rect x="70" y="58" width="650" height="130" fill="#fff2ed"/>
+<rect x="600" y="58" width="100" height="248" fill="#dbf4ed"/>
+<text x="55" y="311" text-anchor="end">8</text><path d="M70 306H720" stroke="#d8e3ea"/>
+<text x="55" y="252" text-anchor="end">9</text><path d="M70 247H720" stroke="#d8e3ea"/>
+<text x="55" y="193" text-anchor="end">10</text><path d="M70 188H720" stroke="#d8e3ea"/>
+<text x="55" y="134" text-anchor="end">11</text><path d="M70 129H720" stroke="#d8e3ea"/>
+<text x="55" y="75" text-anchor="end">12</text><path d="M70 70H720" stroke="#d8e3ea"/>
+<path d="M70.0 58V306" stroke="#d8e3ea"/><text x="70.0" y="330" text-anchor="middle">-500</text>
+<path d="M120.0 58V306" stroke="#d8e3ea"/><text x="120.0" y="330" text-anchor="middle">-400</text>
+<path d="M170.0 58V306" stroke="#d8e3ea"/><text x="170.0" y="330" text-anchor="middle">-300</text>
+<path d="M220.0 58V306" stroke="#d8e3ea"/><text x="220.0" y="330" text-anchor="middle">-200</text>
+<path d="M270.0 58V306" stroke="#d8e3ea"/><text x="270.0" y="330" text-anchor="middle">-100</text>
+<path d="M320.0 58V306" stroke="#d8e3ea"/><text x="320.0" y="330" text-anchor="middle">0</text>
+<path d="M370.0 58V306" stroke="#d8e3ea"/><text x="370.0" y="330" text-anchor="middle">100</text>
+<path d="M420.0 58V306" stroke="#d8e3ea"/><text x="420.0" y="330" text-anchor="middle">200</text>
+<path d="M470.0 58V306" stroke="#d8e3ea"/><text x="470.0" y="330" text-anchor="middle">300</text>
+<path d="M520.0 58V306" stroke="#d8e3ea"/><text x="520.0" y="330" text-anchor="middle">400</text>
+<path d="M570.0 58V306" stroke="#d8e3ea"/><text x="570.0" y="330" text-anchor="middle">500</text>
+<path d="M620.0 58V306" stroke="#d8e3ea"/><text x="620.0" y="330" text-anchor="middle">600</text>
+<path d="M670.0 58V306" stroke="#d8e3ea"/><text x="670.0" y="330" text-anchor="middle">700</text>
+<path d="M720.0 58V306" stroke="#d8e3ea"/><text x="720.0" y="330" text-anchor="middle">800</text>
+<text x="395" y="360" text-anchor="middle">ADC start relative to CPU (ns)</text><path d="M70 188H720" stroke="#ac4317" stroke-dasharray="6 3"/><text x="83" y="176" fill="#ac4317">10 mV limit</text><path d="M320 58V306" stroke="#57718c" stroke-dasharray="3 4"/>
+<polyline points="70.0,258.9 75.0,259.0 80.0,259.1 85.0,259.5 90.0,260.1 95.0,260.9 100.0,262.0 105.0,263.2 110.0,264.6 115.0,266.3 120.0,268.1 125.0,270.1 130.0,272.2 135.0,274.3 140.0,276.5 145.0,278.6 150.0,280.4 155.0,281.8 160.0,282.4 165.0,281.7 170.0,279.6 175.0,276.0 180.0,271.3 185.0,265.8 190.0,259.9 195.0,253.8 200.0,247.9 205.0,242.2 210.0,236.9 215.0,232.2 220.0,228.1 225.0,224.6 230.0,221.9 235.0,219.9 240.0,218.7 245.0,218.2 250.0,218.5 255.0,219.5 260.0,221.2 265.0,223.5 270.0,226.4 275.0,229.9 280.0,233.9 285.0,238.3 290.0,243.0 295.0,248.0 300.0,253.1 305.0,258.3 310.0,263.5 315.0,245.8 320.0,229.0 325.0,214.3 330.0,201.8 335.0,191.4 340.0,183.2 345.0,176.8 350.0,169.0 355.0,159.7 360.0,149.9 365.0,140.3 370.0,131.0 375.0,122.4 380.0,114.6 385.0,107.7 390.0,101.8 395.0,96.9 400.0,93.0 405.0,90.1 410.0,88.3 415.0,87.5 420.0,87.7 425.0,88.7 430.0,90.6 435.0,93.3 440.0,95.1 445.0,91.1 450.0,88.7 455.0,87.9 460.0,88.4 465.0,90.1 470.0,92.7 475.0,96.2 480.0,100.2 485.0,104.8 490.0,109.7 495.0,114.8 500.0,120.0 505.0,125.2 510.0,130.3 515.0,135.3 520.0,140.1 525.0,144.8 530.0,149.2 535.0,153.4 540.0,157.4 545.0,161.3 550.0,164.9 555.0,168.4 560.0,171.7 565.0,175.0 570.0,178.1 575.0,181.1 580.0,187.5 585.0,222.7 590.0,244.5 595.0,246.6 600.0,260.0 605.0,260.0 610.0,260.0 615.0,260.0 620.0,260.0 625.0,260.0 630.0,260.0 635.0,260.0 640.0,260.0 645.0,260.0 650.0,260.0 655.0,260.0 660.0,260.0 665.0,260.0 670.0,260.0 675.0,260.0 680.0,260.0 685.0,260.0 690.0,260.0 695.0,260.0 700.0,260.0 705.0,260.0 710.0,260.0 715.0,260.0 720.0,260.0" fill="none" stroke="#0062a5" stroke-width="2.5" stroke-linejoin="round"/>
+<circle cx="70.0" cy="258.9" r="4" fill="#0062a5"/>
+<circle cx="120.0" cy="268.1" r="4" fill="#0062a5"/>
+<circle cx="170.0" cy="279.6" r="4" fill="#0062a5"/>
+<circle cx="220.0" cy="228.1" r="4" fill="#0062a5"/>
+<circle cx="270.0" cy="226.4" r="4" fill="#0062a5"/>
+<circle cx="320.0" cy="229.0" r="4" fill="#0062a5"/>
+<circle cx="370.0" cy="131.0" r="4" fill="#0062a5"/>
+<circle cx="420.0" cy="87.7" r="4" fill="#0062a5"/>
+<circle cx="470.0" cy="92.7" r="4" fill="#0062a5"/>
+<circle cx="520.0" cy="140.1" r="4" fill="#0062a5"/>
+<circle cx="570.0" cy="178.1" r="4" fill="#0062a5"/>
+<circle cx="620.0" cy="260.0" r="4" fill="#0062a5"/>
+<circle cx="670.0" cy="260.0" r="4" fill="#0062a5"/>
+<circle cx="720.0" cy="260.0" r="4" fill="#0062a5"/>
+</svg>

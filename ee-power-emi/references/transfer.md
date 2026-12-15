@@ -85,3 +85,5 @@ python3 -B -m unittest discover -s ee-power-emi -p test_transfer.py
 ```
 
 导入实际 SnP 时，`--order` 按仪器上的端口顺序列出逻辑名称。工具用完整矩阵换算开路阻抗，若 D 为各端口正实参考阻抗平方根组成的对角矩阵，则 Z = D(I − S)⁻¹(I + S)D。此时使用文件中的原始频点，在配置频带内取样，忽略 `branches` 与 `samples`。仍需指定端口电流和相位、各端口电压预算与扫频范围。校准面、参考回流和端口配对需与仿真一致。低阻网络的转换可能对反射误差很敏感，工具没有传播仪器不确定度。用标准件和独立测点复测，并按 [Cadence 关于 PDN 测点几何影响的说明](https://www.cadence.com/en_US/home/resources/white-papers/3d-connection-artifacts-in-pdn-measurements-wp.html)检查探头连接。
+
+需要比较任务启动间隔时，使用同一网络运行[多负载错峰瞬态](burst.md)。

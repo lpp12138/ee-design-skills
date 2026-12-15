@@ -1,0 +1,13 @@
+{
+  "network": "transfer.json",
+  "pulses": {
+    "cpu": {"step_a": 0.6, "rise_ns": 30, "hold_ns": 500, "fall_ns": 30, "start_ns": 500},
+    "adc": {"step_a": 0.08, "rise_ns": 20, "hold_ns": 180, "fall_ns": 20, "start_ns": 500}
+  },
+  "shift_port": "adc",
+  "offsets_ns": [-500, -400, -300, -200, -100, 0, 100, 200, 300, 400, 500, 600, 700, 800],
+  "jitter_ns": 100,
+  "observe_ns": 1500,
+  "step_ns": 1,
+  "tolerance_mv": 0.02
+}
