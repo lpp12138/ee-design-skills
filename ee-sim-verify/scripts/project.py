@@ -22,6 +22,7 @@ TOOLS = {
     "thermal_fit": "ee-pcb-layout",
     "irdrop": "ee-pcb-layout", "sheet": "ee-pcb-layout", "bridge": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
+    "aliasing": "ee-analog-precision",
     "noise": "ee-analog-precision",
     "histogram": "ee-analog-precision",
     "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "modes": "ee-power-emi", "rail": "ee-power-emi",

@@ -112,7 +112,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 8 项满足、20 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 8 项满足、21 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
@@ -128,6 +128,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 
 ## 分析仪器导出的数据
 
+- [宽带噪声折叠](ee-analog-precision/references/aliasing.md) 从驱动级模型或单边噪声密度 CSV 计算采样后的带内噪声，分开报告原始通带与各镜像的贡献。
 - [运放噪声预算](ee-analog-precision/references/noise.md) 按频率积分电阻热噪声和运放电压、电流噪声，用 ngspice 复核白噪声。示例比较两种源阻抗对应的 ADC 输入 RMS 码数。
 - [ADC 码密度](ee-analog-precision/references/histogram.md) 从斜坡或正弦采样估算 DNL、端点 INL 与缺码候选，支持原始码流和汇总计数。
 - [ADC 单音 FFT](ee-analog-precision/references/fft.md) 规划相干采样频率，从码流计算 SNR、SINAD、THD、SFDR 和 ENOB，并列出折叠后的谐波位置。

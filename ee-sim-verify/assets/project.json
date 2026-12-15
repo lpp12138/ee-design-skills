@@ -333,6 +333,20 @@
       ]
     },
     {
+      "id": "ADC-05",
+      "name": "前端宽带噪声折叠",
+      "tool": "aliasing",
+      "args": ["../../ee-analog-precision/assets/noise.json", "--sample-hz", "20000", "100000",
+               "--band-hz", "1", "4000", "--max-rms-uv", "15"],
+      "evidence": "复用 ADC-04，模拟谱截到 1 MHz，理想实数采样，保留 1 Hz 至 4 kHz",
+      "source": "示例要求每种源与采样率下的带内总噪声不超过 15 µV RMS",
+      "metrics": [
+        {"path": "cases.sensor.0.total_rms_uv", "label": "高阻源 20 kS/s", "unit": "µV", "max": 15},
+        {"path": "cases.sensor.1.total_rms_uv", "label": "高阻源 100 kS/s", "unit": "µV", "max": 15},
+        {"path": "cases.sensor.0.increase_db", "label": "20 kS/s 折叠增量", "unit": "dB"}
+      ]
+    },
+    {
       "id": "BUS-01",
       "name": "I²C 快速模式上升时间",
       "tool": "i2c",
