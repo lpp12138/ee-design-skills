@@ -1,0 +1,19 @@
+Differential 0011, P and N delay imbalance with a floating 100 ohm receiver
+Vp p 0 PULSE(0.8 1.6 2n 150p 150p 1.85n 4n)
+Vn n 0 PULSE(1.6 0.8 2.02n 150p 150p 1.85n 4n)
+Rp p tp 45
+Rn n tn 55
+Tp tp 0 qp 0 Z0=50 TD=270p
+Tn tn 0 qn 0 Z0=50 TD=330p
+Rterm qp qn 100
+Cp qp 0 1p
+Cn qn 0 1.5p
+.options reltol=1e-6
+.control
+set wr_singlescale
+set numdgt=15
+tran 1p 17n 0 0.5p
+wrdata pair.dat v(qp) v(qn)
+quit
+.endc
+.end

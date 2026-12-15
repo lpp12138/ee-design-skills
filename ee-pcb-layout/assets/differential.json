@@ -1,0 +1,26 @@
+{
+  "network": "differential.s4p",
+  "stop_hz": 20000000000,
+  "bits": "0011",
+  "rate_bps": 1000000000,
+  "swing_v": 0.8,
+  "edge_ps": 150,
+  "reference_delay_ps": 300,
+  "sample_ui": 0.55,
+  "setup_ps": 150,
+  "hold_ps": 150,
+  "vil_v": -0.15,
+  "vih_v": 0.15,
+  "samples_per_ui": 256,
+  "differential": {
+    "ports": [1, 3, 2, 4],
+    "source_ohm": [45, 55],
+    "pin_range_v": [0.7, 1.7],
+    "common_v": 1.2,
+    "negative_skew_ps": 20,
+    "bridge_ohm": 100,
+    "load_pf": [1, 1.5],
+    "min_common_v": 1.1,
+    "max_common_v": 1.3
+  }
+}
