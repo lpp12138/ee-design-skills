@@ -1,0 +1,16 @@
+1 Gb/s NRZ synthetic receiver with deterministic launch skew and RC loading
+Vtx src 0 PWL(0 0 2.04n 0 2.12n 1.2 3.01n 1.2 3.09n 0
++ 3.98n 0 4.06n 1.2 7.07n 1.2 7.15n 0 8.09n 0 8.17n 1.2
++ 8.96n 1.2 9.04n 0 11n 0 11.08n 1.2 13.04n 1.2 13.12n 0
++ 14.03n 0 14.11n 1.2 15n 1.2 15.08n 0 16n 0)
+Rtx src rx 50
+Cload rx 0 3p
+.control
+set wr_singlescale
+set numdgt=14
+tran 25p 16n 0 2p
+linearize v(rx)
+wrdata eye.dat v(rx)
+quit
+.endc
+.end

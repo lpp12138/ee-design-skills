@@ -1,0 +1,12 @@
+{
+  "waveform": "eye.csv",
+  "bits": "0010111010011010",
+  "start_s": 0,
+  "rate_bps": 1000000000,
+  "sample_ui": 0.5,
+  "setup_ps": 230,
+  "hold_ps": 150,
+  "vil_v": 0.36,
+  "vih_v": 0.84,
+  "max_gap_ui": 0.04
+}
