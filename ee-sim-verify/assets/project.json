@@ -571,6 +571,21 @@
       ]
     },
     {
+      "id": "BUS-03",
+      "name": "源同步双沿接收时序",
+      "tool": "strobe",
+      "args": ["../../ee-pcb-layout/assets/strobe.json"],
+      "evidence": "双通道合成波形，500 MHz 转发时钟，8 个有效采样沿，未加时钟延迟",
+      "source": "按 strobe.json 的 180 ps 建立、200 ps 保持及 0.36 V 和 0.84 V 门限检查",
+      "metrics": [
+        {"path": "failed", "label": "窗口违规数", "max": 0},
+        {"path": "worst_setup.setup_margin_ps", "label": "最小建立裕量", "unit": "ps"},
+        {"path": "worst_hold.hold_margin_ps", "label": "最小保持裕量", "unit": "ps"},
+        {"path": "worst_voltage.aperture_margin_v", "label": "最小窗口电压裕量", "unit": "V"},
+        {"path": "clock_delay_range.mid_ps", "label": "公共延迟中点", "unit": "ps"}
+      ]
+    },
+    {
       "id": "EYE-01",
       "name": "接收端 NRZ 眼图",
       "tool": "eye",

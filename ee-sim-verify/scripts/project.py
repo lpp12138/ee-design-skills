@@ -15,6 +15,7 @@ TOOLS = {
     "skew": "ee-sim-verify",
     "check": "ee-sim-verify", "match": "ee-rf", "cascade": "ee-rf", "deembed": "ee-rf", "tdr": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
     "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "stubs": "ee-pcb-layout", "i2c": "ee-pcb-layout",
+    "strobe": "ee-pcb-layout",
     "eye": "ee-pcb-layout",
     "crystal": "ee-pcb-layout",
     "crosstalk": "ee-pcb-layout",
