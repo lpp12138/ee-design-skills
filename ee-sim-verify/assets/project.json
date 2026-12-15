@@ -571,6 +571,22 @@
       ]
     },
     {
+      "id": "EYE-01",
+      "name": "接收端 NRZ 眼图",
+      "tool": "eye",
+      "args": ["../../ee-pcb-layout/assets/eye.json"],
+      "evidence": "1 Gb/s、16 位已知码型，ngspice 合成单端波形，固定 0.5 UI 采样",
+      "source": "示例门限 0.36 V 和 0.84 V，建立 230 ps、保持 150 ps，整个窗口需满足逻辑电平",
+      "metrics": [
+        {"path": "eye_height_v", "label": "采样眼高", "unit": "V"},
+        {"path": "eye_width_ps", "label": "最长连续有效窗口", "unit": "ps"},
+        {"path": "sample_margin_v", "label": "采样中心裕量", "unit": "V"},
+        {"path": "aperture_margin_v", "label": "窗口最小裕量", "unit": "V", "min": 0},
+        {"path": "setup_margin_ps", "label": "建立裕量", "unit": "ps"},
+        {"path": "hold_margin_ps", "label": "保持裕量", "unit": "ps"}
+      ]
+    },
+    {
       "id": "TIA-01",
       "name": "光电跨阻放大器补偿",
       "tool": "tia",
