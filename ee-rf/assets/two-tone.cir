@@ -5,6 +5,10 @@ Rin in 0 50
 B1 out 0 v=v(in)-(40/3)*v(in)^3
 Rout out 0 50
 .options plotwinsize=0
-.tran 10p 400n
-.four 5Meg v(out)
+.tran 2p 400n 0 2p
+* Synchronous projections over one full beat period. Cubic IM3 is in antiphase.
+Bmix1 low 0 v=-2*v(out)*sin(2*pi*10Meg*time)
+Bmix2 high 0 v=-2*v(out)*sin(2*pi*25Meg*time)
+.meas tran peak_low avg v(low) from=200n to=400n
+.meas tran peak_high avg v(high) from=200n to=400n
 .end

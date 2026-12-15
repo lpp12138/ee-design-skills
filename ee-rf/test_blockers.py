@@ -1,5 +1,6 @@
 import json
 import math
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -43,14 +44,15 @@ class BlockerTests(unittest.TestCase):
 
     def test_unequal_tones_against_spice(self):
         text = subprocess.check_output(["ngspice", "-n", "-b", ROOT / "assets/two-tone.cir"], text=True)
-        peaks = {int(fields[0]): float(fields[2]) for fields in map(str.split, text.splitlines())
-                 if len(fields) == 6 and fields[0].isdigit()}
+        peaks = {name: float(val) for name, val in re.findall(r"peak_(low|high)\s*=\s*(\S+)", text)}
+        self.assertEqual(set(peaks), {"low", "high"}, text)
         self.tones[1]["power_dbm"] = -30-20*math.log10(2)
-        for offsets, harmonic in [([5e6, 10e6], 2), ([-10e6, -5e6], 5)]:
+        for offsets, side in [([5e6, 10e6], "low"), ([-10e6, -5e6], "high")]:
             for row, f in zip(self.tones, offsets):
                 row["offset_hz"] = f
             actual = self.solve()["chains"]["rx"]["im3_upper_dbm"]
-            self.assertAlmostEqual(actual, 10*math.log10(peaks[harmonic]**2/100*1000), delta=.03)
+            self.assertGreater(peaks[side], 0)
+            self.assertAlmostEqual(actual, 10*math.log10(peaks[side]**2/100*1000), delta=.03)
 
     def test_coherent_sum_and_backoff(self):
         self.rx["chains"]["rx"] *= 2
