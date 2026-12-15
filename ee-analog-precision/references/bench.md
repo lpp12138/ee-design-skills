@@ -17,3 +17,18 @@
 ## 电流检测
 
 [ADI AN-105 图 96](https://www.analog.com/en/resources/app-notes/an-105fa.html) 提示检查 Kelvin 引线。假设 5 mΩ 分流器误纳入 0.2 mΩ 走线，比例误差为 4%，10 A 时额外计入 2 mV。对照器件端点和放大器引脚差压，分别做冷态与热稳态扫描。PWM 边沿同步偏差还应核对动态共模抑制和两侧滤波失配。
+
+## 用脚本分配确定性误差预算
+
+在 ee-analog-precision 目录运行，Python 3.9 以上，无第三方依赖。
+
+```sh
+python3 scripts/adc.py --bits 12 --span-v 1 --r-ohm 1000 --c-pf 100 --acq-ns 1000
+python3 scripts/adc.py --bits 12 --span-v 1 --r-ohm 1000 --c-pf 100 --acq-ns 1000 --budget-lsb 0.5 --bound-uv 60 --bound-uv 20 --noise-uv 3 --noise-uv 4
+```
+
+第一例按满幅阶跃计算，所需约 901.09 ns，1 µs 后残余约 45.40 µV。第二例假设另有 60 µV 偏移和 20 µV 增益误差上界，半 LSB 总预算只剩 42.07 µV 可用于建立，超出约 3.33 µV。独立噪声合成为 5 µV RMS，单列且不参与确定性判定。
+
+- span-v 为整个输入跨度，双极性 ±1 V 用 2 V。step-v 指定相邻通道电压差绝对值。r-ohm 和 c-pf 为单极点等效电阻、电容。acq-ns 只填有效采集时间。
+- budget-lsb 默认为 0.5。每个 bound-uv 均以 ADC 输入端 µV 表示，最坏情况直接相加。按需要手动纳入量化等其他项。重复 noise-uv 仅用于同一带宽的独立 RMS 噪声。未提供噪声时输出 null。
+- JSON 中 required_ns 为满足剩余预算的最短采集时间，null 表示延长窗口也无法满足。margin_uv 为正表示有剩余。退出码 0 表示模型内确定性项满足要求，1 表示超限，2 表示参数错误。未建模回踢、限流及多极点行为，需按上文复核。
