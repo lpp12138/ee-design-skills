@@ -117,6 +117,18 @@
       ]
     },
     {
+      "id": "PCB-06",
+      "name": "稳态热阻留出验证",
+      "tool": "thermal_fit",
+      "args": ["../../ee-pcb-layout/assets/thermal-fit.csv"],
+      "evidence": "合成校准数据，两组拟合，一组独立验证，输入为各段和全网铜耗",
+      "source": "示例验证上限 0.25 °C，包含板温和各段等效铜温",
+      "metrics": [
+        {"path": "max_error_c", "unit": "°C", "label": "最大绝对温度误差", "max": 0.25},
+        {"path": "fits.board.k_w", "unit": "K/W", "label": "公共热阻"}
+      ]
+    },
+    {
       "id": "SI-01",
       "name": "差模转共模",
       "tool": "check",

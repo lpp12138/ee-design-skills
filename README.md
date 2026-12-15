@@ -50,7 +50,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 从 KiCad 走线估算多负载压降
 
-[走线稳态自热](ee-pcb-layout/references/thermal.md) 迭代计算铜温、电阻和分流。示例中 TP3 的压降从 12.638 mV 升到 12.894 mV，超过 12.8 mV 的示例预算。热阻为假设值。
+[走线稳态自热](ee-pcb-layout/references/thermal.md) 迭代计算铜温、电阻和分流。示例中 TP3 的压降从 12.638 mV 升到 12.894 mV，超过 12.8 mV 的示例预算。热阻为假设值。可通过 [稳态测量校准](ee-pcb-layout/references/thermal-fit.md) 从 CSV 拟合热阻，用独立工况检查温度误差，再将结果直接用于压降求解。
 
 [双层供电板示例](ee-pcb-layout/references/irdrop.md) 计算共用主干、分支、圆弧和过孔的分流与电阻损耗，并导出 ngspice 网表。示例中 TP3 在 70 °C 时压降约 14.01 mV，比预算高 2.01 mV。该工具适用于走线网络。
 
@@ -98,7 +98,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 5 项满足、14 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 6 项满足、14 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
