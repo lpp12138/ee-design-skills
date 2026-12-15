@@ -4,7 +4,7 @@
 
 | 技能 | 典型问题 | 参考与实验 |
 | --- | --- | --- |
-| [ee-pcb-layout](ee-pcb-layout/SKILL.md) | 差分对等长后为什么还有共模？如何分配 DDR 时序预算？ | [TI、Cadence、ADI 的层叠与高速设计方法](ee-pcb-layout/references/guide.md) |
+| [ee-pcb-layout](ee-pcb-layout/SKILL.md) | 差分对等长后为什么还有共模？如何分配 DDR 时序预算？ | [TI、Cadence、ADI 的层叠与高速设计方法](ee-pcb-layout/references/guide.md) · [微带与 GCPW 控阻计算](ee-pcb-layout/references/impedance.md) |
 | [ee-power-emi](ee-power-emi/SKILL.md) | Buck 热回路在哪里？加输入滤波器后为何振荡？ | [设计依据](ee-power-emi/references/design.md) · [阻尼实验与预扫](ee-power-emi/references/lab.md) |
 | [ee-rf](ee-rf/SKILL.md) | 模组净空如何留？装壳后 S11 改善但距离下降怎么办？ | [参考设计](ee-rf/references/vendors.md) · [VNA、匹配候选计算与 OTA](ee-rf/references/lab.md) |
 | [ee-analog-precision](ee-analog-precision/SKILL.md) | ADC 切换通道后首个采样偏高，如何区分建立误差和干扰？ | [误差预算与对照实验](ee-analog-precision/references/bench.md) |

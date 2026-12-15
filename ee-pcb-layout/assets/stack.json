@@ -1,0 +1,21 @@
+{
+  "frequency_hz": 1000000000,
+  "layers": {
+    "F.Cu": {
+      "model": "microstrip",
+      "target_ohm": 50,
+      "tolerance_ohm": 5,
+      "nominal": {"width_um": 200, "height_um": 110, "copper_um": 18, "dk": 4.2},
+      "variation": {"width_um": 10, "height_um": 5, "copper_um": 2, "dk": 0.15},
+      "candidate_widths_um": [180, 190, 200, 210, 220]
+    },
+    "B.Cu": {
+      "model": "gcpw",
+      "target_ohm": 50,
+      "tolerance_ohm": 5,
+      "nominal": {"width_um": 200, "height_um": 100, "gap_um": 150, "copper_um": 18, "dk": 4.2},
+      "variation": {"width_um": 10, "gap_um": 10, "height_um": 5, "dk": 0.15},
+      "candidate_widths_um": [180, 190, 200, 210, 220]
+    }
+  }
+}

@@ -1,0 +1,43 @@
+# 从传输线截面到板厂验收
+
+## 确定截面和参考面
+
+- **外层微带**。确认信号线和最近连续参考平面之间的成品介质厚度 h，不能用板总厚度代入。保持介质和其余几何量不变，普通微带加宽通常会降低特性阻抗，介质增厚通常会提高阻抗。若两侧近距离铺地，重新选择截面模型。
+- **接地共面波导 GCPW**。按 [TI CC3235MOD 系列手册 §9.3.2.2，图 9-7、9-8](https://www.ti.com/lit/ds/swrs243a/swrs243a.pdf#page=91) 核对同层两侧地、下方参考地及其互连过孔。分别标信号线宽 w、两侧铜边到铜边的间隙 s 和 h。地孔和焊盘侵入间隙、侧地变窄或断开时，另查局部过渡。手册中的具体尺寸仅适用于对应叠层和器件。
+- **适用边界**。均匀单线模型适合比较直线段。内层带状线、强耦合差分对、非对称侧地使用相应二维截面求解器。差分阻抗由奇模决定，不能简单将两条独立单线阻抗相加。焊盘、过孔、连接器和参考面切换处需三维提取或实测。高频还需分开核算插损和色散，单频相位延时与宽带群延时可能不同。
+
+## 核对材料与加工上下限
+
+1. 向板厂索取压合后的逐层介厚、材料牌号及玻纤布结构、工作频率附近的设计介电常数、成品铜厚、蚀刻后上下线宽、阻焊覆盖和厚度。记录单位、标称值与上下限。按 [Rogers 毫米波材料设计指南第 14 页](https://rogerscorp.com/-/media/project/rogerscorp/documents/advanced-electronics-solutions/english/general/autonomous-driving-design-technology-ebook.pdf#page=14) 核对 Dk 的测试方法与铜粗糙度影响。材料设计 Dk 与线路有效介电常数用途不同，避免将后者再代入基材参数。
+2. 先算标称值，再逐一改变 w、h、铜厚、Dk 和适用的 s，找出对阻抗及传播延时最敏感的因素。检查 [Rogers 毫米波设计指南第 19 页](https://www.rogerscorp.com/-/media/project/rogerscorp/documents/advanced-electronics-solutions/english/general/ebook---mmwave-design-guide.pdf#page=19) 对镀铜变化的讨论。蚀刻可能同时使信号线变窄、间隙变大，向工厂确认联合角点。有限角点包络只代表所扫组合，不能给出良率。
+3. 复核工艺能力。[Sierra Circuits 刚性板能力表](https://www.protoexpress.com/products/rigid-pcb/) 将阻抗公差与线宽、线距能力分开列出。示例目标 50 Ω ±10% 的验收区间为 45–55 Ω，不能据此反推允许线宽 ±10%。若模型忽略阻焊或梯形蚀刻，向工厂索取包含实际成品截面的复算。超限时先对比替代叠层、几何和公差方案，再核对最小线距与连接器扇出。
+
+## 交付与复核
+
+向板厂逐类提交约束表。可用下面这行作为字段模板，方括号按实际项目填写。
+
+| 网络组与结构 | 层与参考面 | 成品几何与表面 | 电气目标 | 回签项目 |
+| --- | --- | --- | --- | --- |
+| [网络组、单端或差分、截面] | [信号层、参考层及网络] | [w、铜厚、介厚、对内距、侧地距、阻焊、单位] | [目标 Ω、公差、设计频段] | [允许调线范围、成品叠层、测试券及抽测计划] |
+
+- 约定工厂可以调整的尺寸、上限和不能改变的扇出区。回收补偿后的几何及阻抗计算单，更新走线规则和延时预算后再核对。避免把 CAD 线宽、光绘补偿尺寸、成品实测线宽混为一项。
+- 按 [Sierra Circuits 测试券指南](https://www.protoexpress.com/kb/what-are-pcb-test-coupons/) 要求同拼板阻抗测试券复现实际层别、参考面、线宽、间距和阻焊。GCPW 还需同样的侧地和接地方式。约定单端或差分 TDR、校准参考面、上升时间、有效判读区间和取值方法。要求报告测试券编号、对应批次、波形与离散程度。
+- 测试券超限时先排除接触和夹具误差，再对照切片中的介厚、上下线宽与镀铜厚度更新模型。测试券合格仍需在成品上检查连接器、支节和换层，不能据此宣称整条通道合格。
+
+## 单端截面与制造角点
+
+从技能目录执行，选择未使用的报告路径。示例参数只为演示。命令不写入 PCB。
+
+```sh
+uv run scripts/impedance.py assets/stack.json > stack-report.json
+uv run scripts/kicad_routes.py assets/pair.kicad_pcb assets/pair.json --stack-report stack-report.json > routes.csv
+python3 scripts/delay.py routes.csv --limit-ps 12
+```
+
+按 [配置样例](../assets/stack.json) 为每层定义一个均匀截面。frequency_hz 为计算频率。target_ohm 与 tolerance_ohm 分别为标称阻抗与允许的单侧绝对偏差。nominal 的 width_um、height_um、copper_um、gap_um 分别为线宽、介质厚度、铜厚和单侧缝隙，单位 µm。dk 为基材相对介电常数。variation 中每项是同单位的绝对 ± 变化量，省略表示该项固定。
+
+- microstrip 采用 [scikit-rf MLine](https://scikit-rf.readthedocs.io/en/latest/api/generated/skrf.media.mline.MLine.html) 的 Hammerstad–Jensen 和 Kirschning–Jansen 模型。gcpw 使用 [CPW](https://scikit-rf.readthedocs.io/en/latest/api/generated/skrf.media.cpw.CPW.html) 并启用背面金属。两者均按无阻焊、恒定 Dk、介质损耗角正切为零计算。输出特性阻抗实部，不用此结果判断损耗。先确认铜厚修正、截面比例和频率处于模型适用范围。
+- 对每个候选线宽固定标称侧隙，枚举所有非零公差的上下限组合，再纳入标称点。margin_ohm 为允许偏差减去最大绝对偏差。best_width_um 在现有线宽和 candidate_widths_um 中按最大剩余裕量选择。即使全部超限也会列出相对最好的选项。当前线宽任一层超限退出 1，全部满足返回 0，输入问题返回 2。
+- 相位延时为 β/ω，群延时为 dβ/dω，后者用频率 ±0.1% 中心差分计算并换算到 ps/mm。工具给出群延时角点范围。--stack-report 仅以当前线宽的标称群延时替换路径配置中的 ps_per_mm，保留封装与过孔延时。输出到标准错误的阻抗状态与时序判定分开记录。
+- 导入时逐段核对 CAD 线宽和模型标称线宽。如果板厂按加工补偿修改线宽，须先统一两个口径。不同线宽或截面的段应分别建模并按 guide.md 的 CSV 格式拆分。工具不会从板图自动确认地平面、侧隙、叠层或材料。
+- 示例 1 GHz 时 F.Cu 和 B.Cu 分别约 50.27 Ω 和 49.08 Ω。将这两种假设截面应用到示例路径后，偏差约 12.50 ps，末条命令返回 1。pair.kicad_pcb 仅为走线提取测试板，没有对应的实际叠层与参考铜面。这个结果只验证工具间的数据传递。

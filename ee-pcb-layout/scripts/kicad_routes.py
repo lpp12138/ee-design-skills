@@ -63,7 +63,7 @@ def graph(items, stack):
         a, b = (point(field(item, name)) for name in ("start", "end"))
         layers_at[a].add(layer)
         layers_at[b].add(layer)
-        edge((layer, *a), (layer, *b), length_mm(item, a, b))
+        edge((layer, *a), (layer, *b), (length_mm(item, a, b), item))
     for via in vias:
         xy = point(field(via, "at"))
         lo, hi = sorted(stack.index(v) for v in field(via, "layers"))
@@ -113,7 +113,7 @@ def delay(value, positive=False):
     return x
 
 
-def extract(board, config):
+def extract(board, config, model=None):
     if str(board[0]) != "kicad_pcb":
         raise ValueError("Expected kicad_pcb")
     names = {v[1]: v[2] for v in children(board, "net") if len(v) >= 3}
@@ -131,12 +131,25 @@ def extract(board, config):
             net = spec.get("net", label)
             adj = graph(nets[net], stack)
             package = delay(spec["package_ps"])
-            for layer, other, length in route(adj, spec):
+            for layer, other, segment in route(adj, spec):
                 via = 0
-                if length is None:
+                length = 0
+                if segment is None:
                     span = sorted([layer, other], key=stack.index)
                     via = delay(config["via_ps"]["/".join(span)])
-                rate = delay(config["ps_per_mm"][layer], positive=True)
+                else:
+                    length, item = segment
+                if model is not None:
+                    nominal = model["layers"][layer]["current"]["nominal"]
+                    if segment is not None:
+                        width = float(field(item, "width")[0])*1000
+                        expected = nominal["geometry"]["width_um"]
+                        if not math.isclose(width, expected, abs_tol=0.0005):
+                            raise ValueError(f"{layer} at {field(item, 'start')}: "
+                                             f"{width} um track differs from {expected} um model")
+                    rate = delay(nominal["group_ps_per_mm"], positive=True)
+                else:
+                    rate = delay(config["ps_per_mm"][layer], positive=True)
                 rows.append([label, layer, length or 0, rate, via, package])
         except (KeyError, ValueError) as exc:
             raise ValueError(f"{label}: {exc}") from exc
@@ -147,13 +160,19 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("board", type=Path)
     p.add_argument("config", type=Path)
+    p.add_argument("--stack-report", type=Path, help="Use nominal group delay from impedance.py JSON")
     args = p.parse_args()
     try:
         try:
             board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
         except AssertionError as exc:
             raise ValueError("Expected exactly one board expression") from exc
-        rows = extract(board, json.loads(args.config.read_text(encoding="utf-8-sig")))
+        model = None
+        if args.stack_report:
+            model = json.loads(args.stack_report.read_text(encoding="utf-8-sig"))
+            print(f"Using nominal group delays at {model['frequency_hz']} Hz, "
+                  f"impedance status: {model['status']}", file=sys.stderr)
+        rows = extract(board, json.loads(args.config.read_text(encoding="utf-8-sig")), model)
     except (ValueError, OSError, TypeError, IndexError, AttributeError,
             sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
         p.error(str(exc))
