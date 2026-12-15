@@ -159,6 +159,20 @@
       ]
     },
     {
+      "id": "PDN-05",
+      "name": "共用供电与本地回流的多负载扰动",
+      "tool": "transfer",
+      "args": ["../../ee-power-emi/assets/transfer.json", "--independent"],
+      "evidence": "独立双负载 RLC 网络，CPU 和 ADC 吸收交流峰值 0.6 A 和 0.08 A，100 kHz 至 20 MHz",
+      "source": "ADC 端允许 10 mV，CPU 端允许 70 mV，按各相位可独立变化的上界判定",
+      "metrics": [
+        {"path": "ports.adc.paths.cpu.peak_mohm", "label": "CPU 至 ADC 转移阻抗峰值", "unit": "mΩ"},
+        {"path": "ports.adc.peak_mv", "label": "指定相位 ADC 峰值", "unit": "mV"},
+        {"path": "ports.adc.bound_mv", "label": "独立相位 ADC 上界", "unit": "mV", "max": 10},
+        {"path": "ports.cpu.bound_mv", "label": "独立相位 CPU 上界", "unit": "mV", "max": 70}
+      ]
+    },
+    {
       "id": "PCB-01",
       "name": "跨层路径时延偏差",
       "tool": "delay",

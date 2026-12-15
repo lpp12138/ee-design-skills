@@ -128,7 +128,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 10 项满足、31 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 10 项满足、32 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
@@ -139,6 +139,8 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 ```
 
 ## 对照 PDN 阻抗和负载脉冲
+
+[多负载转移阻抗](ee-power-emi/references/transfer.md) 用 RLC 网络或完整多端口 Touchstone 计算本地供电与回流间的电压扰动。共用电源示例中，ADC 在指定相位下峰值为 7.21 mV，独立相位上界为 11.23 mV。
 
 [VNA 并联直通测量](ee-power-emi/references/shunt.md) 从双端口 S2P 提取毫欧级复阻抗，对照去耦模型。合成示例多出 25 pH 共用引线后，50 MHz 阻抗从 48.61 mΩ 升至 56.46 mΩ。报告区分明确超限和需要复测的频点。
 

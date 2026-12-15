@@ -15,6 +15,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | tool | 输入与用途 |
 | --- | --- |
 | skew | [差分对偏斜](skew.md)，S4P、极性、偏斜先验与 SCD21 上限，按原始测量判定并对比虚拟补偿 |
+| transfer | [多负载转移阻抗](../../ee-power-emi/references/transfer.md)，RLC 网络或多端口 Touchstone、负载相位与各端口预算 |
 | shunt | [两端口并联直通法](../../ee-power-emi/references/shunt.md)，S2P、复数误差半径、拓扑残差限值与可选 PDN 支路表 |
 | decap | [去耦组合](../../ee-power-emi/references/decap.md)，按偏压曲线、安装电感、装配数量和成本筛选满足全部工况的组合 |
 | check | 首个参数为 spice、rf 或 emi，随后是网表、Touchstone 或已修正 CSV |
