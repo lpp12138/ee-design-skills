@@ -23,3 +23,23 @@ jobs:
             brew install ngspice
           fi
       - run: make test
+
+  kicad:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install KiCad from its stable Ubuntu PPA
+        run: |
+          sudo add-apt-repository --yes --no-update ppa:kicad/kicad-10.0-releases
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends kicad
+          kicad-cli version
+      - name: Read the differential pair fixture and report DRC findings
+        run: |
+          board=ee-pcb-layout/assets/pair.kicad_pcb
+          kicad-cli pcb drc --format json -o "$RUNNER_TEMP/drc.json" "$board"
+          python3 -m json.tool "$RUNNER_TEMP/drc.json"
+          if kicad-cli pcb export --help 2>&1 | grep -qw stats; then
+            kicad-cli pcb export stats --format json -o "$RUNNER_TEMP/stats.json" "$board"
+            python3 -m json.tool "$RUNNER_TEMP/stats.json"
+          fi
