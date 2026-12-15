@@ -89,6 +89,20 @@
       ]
     },
     {
+      "id": "PWR-07",
+      "name": "开关能量与探头时延",
+      "tool": "switching",
+      "args": ["../../ee-power-emi/assets/switching.json"],
+      "evidence": "12 V、2 A、1 MHz 合成线性波形，1.5 ns 和 4 ns 两种边沿，先补偿电流通道 0.6 ns 延迟",
+      "source": "两种边沿在 5 个残余时延样点均要求窗口净能量对应功率 ≤ 33 mW，不含平台导通损耗",
+      "metrics": [
+        {"path": "cases.fast.nominal.switching_mw", "label": "快沿校正值", "unit": "mW"},
+        {"path": "cases.fast.worst.switching_mw", "label": "快沿最差值", "unit": "mW", "max": 33},
+        {"path": "cases.slow.nominal.switching_mw", "label": "慢沿校正值", "unit": "mW"},
+        {"path": "cases.slow.worst.switching_mw", "label": "慢沿最差值", "unit": "mW", "max": 33}
+      ]
+    },
+    {
       "id": "PDN-01",
       "name": "去耦网络目标阻抗",
       "tool": "pdn",
