@@ -73,3 +73,19 @@ jobs:
           print("Relative frequency shift", delta)
           assert delta < 0.1
           PY
+      - name: Cross-check Touchstone output with scikit-rf
+        run: |
+          python3 -m venv "$RUNNER_TEMP/rf-tools"
+          "$RUNNER_TEMP/rf-tools/bin/python" -m pip install uv
+          "$RUNNER_TEMP/rf-tools/bin/uv" run ee-sim-verify/scripts/check.py rf "$RUNNER_TEMP/fdtd/mesh-3.s1p" > "$RUNNER_TEMP/fdtd/readback.json"
+          cd "$RUNNER_TEMP/fdtd"
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          solver = json.loads(Path("mesh-3.json").read_text())
+          reader = json.loads(Path("readback.json").read_text())
+          assert reader["samples"] == solver["samples"]
+          assert abs(reader["minimum"]-solver["minimum_db"]) < 1e-7
+          assert abs(reader["minimum_at"]-solver["minimum_hz"]) < 1
+          print(reader)
+          PY

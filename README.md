@@ -38,7 +38,16 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 回归测试覆盖传输线、PDN、RC 建立、输入滤波阻尼、S11、频段越界与 EMI 超限。最后一条命令的示例网络在约 11.09 MHz 出现约 0.487 Ω 峰值。没有产品阈值时返回 unrated。make clean 仅清理仓库的 Python 测试缓存。仿真临时文件在每次正常运行结束时自动清理。
 
-示例采用理想模型和合成数据。可直接从 [KiCad 板文件提取走线延时](ee-pcb-layout/references/guide.md#从-kicad-提取路径)，无需本机安装 KiCad。原生 DRC、Cadence 和 openEMS 部分，需另备工具及工程数据。实际设计还需板厂叠层、器件模型和测量证据。
+示例采用理想模型和合成数据。可直接从 [KiCad 板文件提取走线延时](ee-pcb-layout/references/guide.md#从-kicad-提取路径)，无需本机安装 KiCad。原生 DRC、Cadence 和 openEMS 需另备工具及工程数据。实际设计还需板厂叠层、器件模型和测量证据。
+
+## 运行 openEMS 电磁仿真
+
+[自由空间条带偶极子教程](ee-rf/references/fdtd.md) 演示从三维网格、集总端口到复数 Touchstone 文件的流程。需要 openEMS 与 Octave 接口。默认 make test 检查后处理，GitHub Actions 另设 openems 任务在 Debian 容器中实际求解两种网格，并用 scikit-rf 回读结果。
+
+```sh
+python3 ee-rf/scripts/dipole.py dipole.s1p --length-mm 60 --cell-mm 3
+uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
+```
 
 ## 一次运行项目验证
 

@@ -1,11 +1,13 @@
 ---
 name: ee-rf
-description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 VNA、Touchstone S11、Smith 圆图与匹配网络，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题。
+description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 VNA、Touchstone S11、Smith 圆图与匹配网络，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题、openEMS 偶极子全波仿真。
 ---
 
 # 射频布局、匹配与验证
 
 先画出实际的信号路径，标出每段的端口、目标阻抗和测量面。只处理板上可控的部分。按型号和封装核对原厂设计，入口见 [厂商指南与应用边界](references/vendors.md)。使用 scripts/match.py 比较 S1P 理想匹配候选或排查实测异常时读 [测量与仿真](references/lab.md)。
+
+需要运行 openEMS 条带偶极子示例或评估网格误差时，按 [FDTD 模型与验证](references/fdtd.md) 生成 S1P，核对端口与几何边界。
 
 ## 选择审查路线
 
