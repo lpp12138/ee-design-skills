@@ -94,3 +94,36 @@ class ParallelTests(unittest.TestCase):
         self.assertNotIn("unrecognized arguments", proc.stderr)
         self.assertNotIn("Traceback", proc.stderr)
         self.assertFalse((self.tmp/"board.json").exists())
+
+
+class DeadlineTests(unittest.TestCase):
+    def test_extraction_and_delay_share_limit(self):
+        item = dict(id="trace", tool="delay", routes=dict(board="board.kicad_pcb", config="paths.json"))
+        # At t=12 the extraction has finished. No time remains for the second process.
+        with patch.object(project, "monotonic", side_effect=[10, 10, 10.5, 12]), \
+                patch.object(project.subprocess, "Popen") as spawn:
+            process = spawn.return_value.__enter__.return_value
+            process.communicate.return_value = ("extracted", "")
+            process.returncode = 0
+            row = project.run_one(item, ROOT, timeout=2)
+        self.assertTrue(row["timed_out"])
+        self.assertEqual(row["routes_csv"], "extracted")
+        self.assertEqual(spawn.call_count, 1)
+        self.assertEqual(row["status"], "error")
+
+    def test_invalid_override_is_local(self):
+        for value in (None, False, 0, -3, "1", 10**400):
+            with self.subTest(value=value):
+                item = dict(id="row", tool="loop", timeout_s=value)
+                row = project.run_one(item, ROOT, timeout=5)
+                self.assertIn("timeout_s", row["error"])
+                self.assertNotIn("timed_out", row)
+
+    def test_timed_out_producer_blocks_only_its_consumer(self):
+        checks = [dict(id="loss", tool="match_loss", input_from="feed"),
+                  dict(id="feed", tool="feed", timeout_s=.001)]
+        with patch.object(project, "monotonic", side_effect=[0, 1]):
+            child, parent = project.run_plan(checks, ROOT, jobs=2)
+        self.assertTrue(parent["timed_out"])
+        self.assertNotIn("timed_out", child)
+        self.assertIn("Cannot use feed", child["error"])

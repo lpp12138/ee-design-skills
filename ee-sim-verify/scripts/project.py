@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 from threading import Event
+from time import monotonic
 
 from sweep import assess
 
@@ -129,7 +130,10 @@ def classify(tool, data, code, metrics):
     return ("unrated" if not rated and status == "unrated" else "within"), False
 
 
-def invoke(command, directory, cancel):
+def invoke(command, directory, cancel, start, timeout):
+    deadline = start + timeout if timeout is not None else None
+    if deadline is not None and monotonic() >= deadline:
+        raise subprocess.TimeoutExpired(command, timeout)
     if cancel.is_set():
         raise InterruptedError("Plan cancelled")
     group = os.name == "posix"
@@ -137,8 +141,11 @@ def invoke(command, directory, cancel):
             command, cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             env=dict(os.environ,TMPDIR=tmp,TEMP=tmp,TMP=tmp), text=True, start_new_session=group) as proc:
         while not cancel.is_set():
+            interval = .25 if deadline is None else min(.25, deadline - monotonic())
+            if interval <= 0:
+                break
             try:
-                stdout,stderr = proc.communicate(timeout=.25)
+                stdout,stderr = proc.communicate(timeout=interval)
                 return subprocess.CompletedProcess(command,proc.returncode,stdout,stderr)
             except subprocess.TimeoutExpired:
                 continue
@@ -155,26 +162,33 @@ def invoke(command, directory, cancel):
                 pass
         stop()
         try:
-            proc.communicate(timeout=1)
+            _, stderr = proc.communicate(timeout=1)
         except subprocess.TimeoutExpired:
             stop(force=True)
-            proc.communicate()
+            _, stderr = proc.communicate()
+        if not cancel.is_set():
+            raise subprocess.TimeoutExpired(command, timeout, stderr=stderr)
         raise InterruptedError("Plan cancelled")
 
 
 def execute(tool, script, args, item, directory, record, cancel):
+    start = monotonic()
+
+    def run(command):
+        return invoke(command, directory, cancel, start, record.get("timeout_s"))
+
     with script.open(encoding="utf-8-sig") as source:
         metadata = source.readline().strip()=="# /// script"
     runner = ["uv", "run"] if metadata else [sys.executable]
     if "routes" not in item:
-        return invoke([*runner, script, *args], directory, cancel)
+        return run([*runner, script, *args])
     if tool != "delay":
         raise ValueError("Only delay supports routes")
     routes = item["routes"]
     cmd = ["uv", "run", script.with_name("kicad_routes.py"), routes["board"], routes["config"]]
     if "stack_report" in routes:
         cmd.extend(["--stack-report", routes["stack_report"]])
-    extracted = invoke(cmd, directory, cancel)
+    extracted = run(cmd)
     if extracted.returncode:
         raise ValueError(extracted.stderr.strip() or "KiCad extraction failed")
     record["routes_csv"] = extracted.stdout
@@ -183,7 +197,7 @@ def execute(tool, script, args, item, directory, record, cancel):
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp) / "paths.csv"
         data.write_text(extracted.stdout, encoding="utf-8")
-        return invoke([*runner, script, data, *args], directory, cancel)
+        return run([*runner, script, data, *args])
 
 
 # Producer, output option, and compatible consumer. Inputs always come
@@ -242,17 +256,34 @@ def select_checks(checks, only, rerun):
     return [item for key, item in by_id.items() if key in selected], scope
 
 
-def run_plan(checks, directory, jobs=1, progress=False):
+def valid_timeout(value):
+    if type(value) not in (float, int) or not 0 < value <= sys.float_info.max:
+        raise ValueError("timeout_s must be a finite positive number of seconds")
+    return value
+
+
+def run_plan(checks, directory, jobs=1, progress=False, timeout=None):
+    if timeout is not None:
+        valid_timeout(timeout)
     if jobs < 1:
         raise ValueError("--jobs must be at least 1")
     specs = {item["id"]: item for item in checks}
     results, consumers = {}, {}
     cancel = Event()
 
-    def notify(key,state):
-        if progress:
-            print(json.dumps(dict(id=key,state=state,completed=len(results),total=len(specs)),
-                             ensure_ascii=False), file=sys.stderr, flush=True)
+    started = {}
+
+    def notify(key, state):
+        if not progress:
+            return
+        event = dict(id=key, state=state, completed=len(results), total=len(specs))
+        if state == "started":
+            started[key] = monotonic()
+        else:
+            event["elapsed_s"] = round(monotonic() - started.pop(key), 6)
+            if results[key].get("timed_out"):
+                event.update(timed_out=True, timeout_s=results[key]["timeout_s"])
+        print(json.dumps(event, ensure_ascii=False), file=sys.stderr, flush=True)
 
     with tempfile.TemporaryDirectory() as tmp:
         files = {}
@@ -277,7 +308,7 @@ def run_plan(checks, directory, jobs=1, progress=False):
                         prior = {ref:results[ref]} if isinstance(ref,str) and ref in results else {}
                         notify(key,"started")
                         future = pool.submit(run_one,specs[key],directory,output=files.get(key),
-                                             inputs=files,previous=prior,cancel=cancel)
+                                             inputs=files,previous=prior,cancel=cancel,timeout=timeout)
                         active[future] = key
                     done,_ = wait(active,return_when=FIRST_COMPLETED)
                     for future in done:
@@ -291,9 +322,11 @@ def run_plan(checks, directory, jobs=1, progress=False):
         return [results[key] for key in specs]
 
 
-def run_one(item, directory, output=None, inputs=None, previous=None, cancel=None):
+def run_one(item, directory, output=None, inputs=None, previous=None, cancel=None, timeout=None):
     record = dict(spec=item, status="error", metrics=[], incomplete=False)
     try:
+        if "timeout_s" in item or timeout is not None:
+            record["timeout_s"] = valid_timeout(item.get("timeout_s", timeout))
         tool = item["tool"]
         script = ROOT / TOOLS[tool] / "scripts" / (tool+".py")
         args = item.get("args", [])
@@ -354,6 +387,11 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
                 record["incomplete"] = True
                 if record["status"] != "outside":
                     record["status"] = "incomplete"
+    except subprocess.TimeoutExpired as exc:
+        record["timed_out"] = True
+        record["error"] = f"{tool} timed out after {record['timeout_s']:g} s"
+        if exc.stderr:
+            record["stderr"] = exc.stderr.strip()
     except (ValueError, KeyError, OSError, IndexError, TypeError, AttributeError) as exc:
         record["status"] = "error"
         record["error"] = str(exc)
@@ -440,6 +478,8 @@ def main():
     p.add_argument("plan", type=Path)
     p.add_argument("--out", type=Path, required=True, help="Output prefix for .md and .json")
     p.add_argument("-j","--jobs",type=int,default=1,help="Maximum concurrent checks (default: 1)")
+    p.add_argument("--timeout", type=float, metavar="SECONDS",
+                   help="Default time limit per check, overridden by timeout_s in the plan")
     p.add_argument("--progress",action="store_true",help="Write per-check JSON events to stderr")
     p.add_argument("--only", action="append", default=[], metavar="ID",
                    help="Run a check and its inputs (repeatable)")
@@ -458,7 +498,7 @@ def main():
         if a.rerun_from and a.rerun_from.resolve() in (md.resolve(), raw.resolve()):
             p.error("Choose a different report prefix to preserve the previous report")
         checks, scope = select_checks(checks, a.only, a.rerun_from)
-        results = run_plan(checks, a.plan.resolve().parent, a.jobs, a.progress)
+        results = run_plan(checks, a.plan.resolve().parent, a.jobs, a.progress, a.timeout)
         counts = Counter(row["status"] for row in results)
         report = dict(title=plan.get("title", a.plan.stem), utc=datetime.now(timezone.utc).isoformat(),
                       counts=counts, results=results)
