@@ -29,7 +29,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 8, "outside": 21, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 8, "outside": 22, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -68,6 +68,10 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(tdr["status"], "outside")
         self.assertAlmostEqual(tdr["metrics"][1]["value"], 75, delta=0.2)
         self.assertEqual(tdr["data"]["excursions"][0]["direction"], "high")
+        mux = by_id["ADC-06"]
+        self.assertEqual(mux["status"], "outside")
+        self.assertAlmostEqual(mux["metrics"][2]["value"], .241236206)
+        self.assertEqual(mux["metrics"][3]["value"], 156250)
         folded = by_id["ADC-05"]
         self.assertEqual(folded["status"], "outside")
         self.assertAlmostEqual(folded["metrics"][0]["value"], 16.877, places=3)

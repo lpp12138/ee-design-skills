@@ -25,6 +25,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | interaction | 复阻抗 CSV 或 ngspice 网表，比较输入滤波方案的阻抗间隔及阻抗比到 −1 的距离 |
 | loop、rail、pdn、pulse、prescan | 环路扫频、示波器波形、PDN 阻抗、负载脉冲或接收机扫频 |
 | modes | 同步双通道 LISN 时域 CSV，分离每线共模与差模频谱 |
+| mux | 各通道 RC、共用采样电容和扫描顺序，检查首轮及周期稳态建立误差与有效采样率 |
 | aliasing | 驱动级 JSON 或单边噪声密度 CSV，比较不同采样率的带内总噪声和镜像贡献 |
 | noise | 同相驱动级 JSON，检查不同源阻抗下的带内噪声与 RMS 码数 |
 | adc、fft、histogram | SAR 参数、单音采样数据、斜坡或正弦码密度 |

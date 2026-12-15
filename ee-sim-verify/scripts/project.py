@@ -22,6 +22,7 @@ TOOLS = {
     "thermal_fit": "ee-pcb-layout",
     "irdrop": "ee-pcb-layout", "sheet": "ee-pcb-layout", "bridge": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
+    "mux": "ee-analog-precision",
     "aliasing": "ee-analog-precision",
     "noise": "ee-analog-precision",
     "histogram": "ee-analog-precision",
@@ -88,7 +89,7 @@ def classify(tool, data, code, metrics):
 
 
 def execute(tool, script, args, item, directory, record):
-    runner = ["uv", "run"] if tool in ("check", "transducer", "stability", "match", "cascade", "deembed", "tdr", "modes", "irdrop", "sheet", "bridge", "fft", "impedance", "return_path", "stitch") else [sys.executable]
+    runner = ["uv", "run"] if tool in ("check", "mux", "transducer", "stability", "match", "cascade", "deembed", "tdr", "modes", "irdrop", "sheet", "bridge", "fft", "impedance", "return_path", "stitch") else [sys.executable]
     opts = dict(cwd=directory, capture_output=True, text=True)
     if "routes" not in item:
         return subprocess.run([*runner, script, *args], **opts)
