@@ -23,9 +23,11 @@ def admittance(pair):
     return 1/complex(r, x)
 
 
-def predict(s, root, cfg, baseline):
-    source = PAIR @ np.diag([admittance(cfg[k]) for k in ("source_cm", "source_dm")]) @ PAIR/2
-    load = np.diag([admittance(cfg[k]) for k in ("load_plus", "load_minus")])
+def termination(cfg):
+    return np.diag([admittance(cfg[k]) for k in ("load_plus", "load_minus")])
+
+
+def predict(s, root, source, load, baseline):
     y = np.zeros((4, 4), complex)
     y[:2, :2], y[2:, 2:] = source, load
     # Recover the Norton currents that would produce each through voltage.
@@ -39,10 +41,30 @@ def predict(s, root, cfg, baseline):
     cm, dm = PAIR @ baseline/2
     out = h @ [cm, dm]
     plus, minus = PAIR @ out
-    return dict(plus_dbuv=float(dbuv(plus)), minus_dbuv=float(dbuv(minus)),
-                cm_dbuv=float(dbuv(out[0])), dm_dbuv=float(dbuv(out[1])),
-                cm_from_dm_dbuv=float(dbuv(h[0, 1]*dm)), dm_from_cm_dbuv=float(dbuv(h[1, 0]*cm)),
-                plus_re_v=plus.real, plus_im_v=plus.imag, minus_re_v=minus.real, minus_im_v=minus.imag)
+    result = dict(cm_dbuv=float(dbuv(out[0])), dm_dbuv=float(dbuv(out[1])),
+                  cm_from_dm_dbuv=float(dbuv(h[0, 1]*dm)), dm_from_cm_dbuv=float(dbuv(h[1, 0]*cm)))
+    for line, before, after in zip(("plus", "minus"), baseline, (plus, minus)):
+        result[line+"_dbuv"] = float(dbuv(after))
+        result[line+"_re_v"] = after.real
+        result[line+"_im_v"] = after.imag
+        result[line+"_through_re_v"] = before.real
+        result[line+"_through_im_v"] = before.imag
+        # A displayed floor is not a measured amplitude.
+        result[line+"_insertion_db"] = (float(dbuv(before)-dbuv(after))
+                                        if min(dbuv(before), dbuv(after)) > -300 else None)
+    return result
+
+
+def summarize(rows, missing):
+    worst = min(rows, key=lambda row: row["margin_db"], default=None)
+    failed = sum(row["margin_db"] < 0 for row in rows)
+    return dict(worst=worst, violations=failed, samples=len(rows), tones=rows,
+                sampled_status="over" if failed else "partial" if missing else "within")
+
+
+def overrides(row, keys, prefix=""):
+    return {k: [number(row[prefix+k+"_re"]), number(row[prefix+k+"_im"])]
+            for k in keys if prefix+k+"_re" in row or prefix+k+"_im" in row}
 
 
 def analyze(path, capture):
@@ -61,7 +83,13 @@ def analyze(path, capture):
     limit = number(cfg["limit_dbuv"])
     if reserve < 0 or limit-reserve <= -300:
         raise ValueError("Use nonnegative reserve and a target above the display floor")
-    rows, missing = [], []
+    alternatives = cfg.get("load_cases", {})
+    keys = ("load_plus", "load_minus")
+    for name, trial in alternatives.items():
+        if not name or name == "original" or not trial or not set(trial) <= set(keys):
+            raise ValueError("Use a named load case with load_plus and/or load_minus")
+    cases = {name: [] for name in ("original", *alternatives)}
+    missing = []
     with (capture or path.parent/cfg["baseline"]).open(encoding="utf-8-sig", newline="") as f:
         previous = 0
         for row in csv.DictReader(f):
@@ -79,20 +107,38 @@ def analyze(path, capture):
                 continue
             baseline = np.array([complex(number(row[k+"_re_v"]), number(row[k+"_im_v"]))
                                  for k in ("v1", "v2")])
-            result = predict(network.s[i][order][:, order], np.sqrt(network.z0[i, order].real),
-                             cfg | {k: [number(row[k+"_re"]), number(row[k+"_im"])]
-                                    for k in ("source_cm", "source_dm", "load_plus", "load_minus")
-                                    if k+"_re" in row or k+"_im" in row}, baseline)
-            line = max(("plus", "minus"), key=lambda key: result[key+"_dbuv"])
-            peak = result[line+"_dbuv"]
-            rows.append(dict(hz=hz, line=line, peak_dbuv=peak, margin_db=limit-reserve-peak, **result))
-    if not rows and not missing:
+            setup = cfg | overrides(row, ("source_cm", "source_dm", *keys))
+            source = PAIR @ np.diag([admittance(setup[k]) for k in ("source_cm", "source_dm")]) @ PAIR/2
+            original = termination(setup)
+            norton = (source + original) @ baseline
+            s = network.s[i][order][:, order]
+            root = np.sqrt(network.z0[i, order].real)
+            for name, rows in cases.items():
+                if name == "original":
+                    load, through = original, baseline
+                else:
+                    load = termination(setup | alternatives[name] | overrides(row, keys, name+"_"))
+                    through = np.linalg.solve(source + load, norton)
+                result = predict(s, root, source, load, through)
+                line = max(("plus", "minus"), key=lambda key: result[key+"_dbuv"])
+                peak = result[line+"_dbuv"]
+                rows.append(dict(case=name, hz=hz, line=line, peak_dbuv=peak,
+                                 margin_db=limit-reserve-peak, **result))
+    if not cases["original"] and not missing:
         raise ValueError("Empty baseline")
-    worst = min(rows, key=lambda row: row["margin_db"], default=None)
-    failed = sum(row["margin_db"] < 0 for row in rows)
-    return dict(worst=worst, violations=failed, incomplete=bool(missing), skipped=missing,
-                limit_dbuv=limit, reserve_db=reserve, samples=len(rows), tones=rows,
-                sampled_status="over" if failed else "partial" if missing else "within")
+    original_rows = cases.pop("original")
+    report = summarize(original_rows, missing)
+    trials = {}
+    for name, rows in cases.items():
+        for row, ref in zip(rows, original_rows):
+            for line in ("plus", "minus"):
+                a, b = row[line+"_dbuv"], ref[line+"_dbuv"]
+                row[line+"_change_db"] = a-b if min(a, b) > -300 else None
+        trials[name] = summarize(rows, missing)
+    worst = min((row for rows in [original_rows, *cases.values()] for row in rows),
+                key=lambda row: row["margin_db"], default=None)
+    return dict(**report, incomplete=bool(missing), skipped=missing, load_cases=trials,
+                envelope_worst=worst, limit_dbuv=limit, reserve_db=reserve)
 
 
 if __name__ == "__main__":

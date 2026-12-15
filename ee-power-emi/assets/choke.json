@@ -6,6 +6,10 @@
   "source_dm": [5, 0],
   "load_plus": [45, 0],
   "load_minus": [55, 0],
+  "load_cases": {
+    "balanced": {"load_plus": [50, 0], "load_minus": [50, 0]},
+    "reversed": {"load_plus": [55, 0], "load_minus": [45, 0]}
+  },
   "limit_dbuv": 52,
   "reserve_db": 2
 }

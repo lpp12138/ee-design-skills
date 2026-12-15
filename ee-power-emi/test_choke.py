@@ -84,3 +84,55 @@ class ChokeTests(unittest.TestCase):
         self.assertTrue(self.solve(1, "--capture", path)["incomplete"])
         path.write_text(header+"\n800000,uncalibrated\n")
         self.assertIsNone(self.solve(3, "--capture", path)["worst"])
+
+    def test_load_sweep_spice(self):
+        report = self.solve()
+        self.assertEqual(report["envelope_worst"]["case"], "reversed")
+        subprocess.run(["ngspice", "-n", "-b", ASSETS/"choke_load.cir"], check=True,
+                       cwd=self.tmp, capture_output=True)
+        lines = (self.tmp/"choke_load.dat").read_text().splitlines()
+        with (ASSETS/"choke.csv").open() as f:
+            inputs = list(csv.DictReader(f))
+        for n, key in enumerate(("balanced", "reversed")):
+            rows = report["load_cases"][key]["tones"]
+            for row, line, base in zip(rows, lines, inputs, strict=True):
+                values = list(map(float, line.split()))
+                self.assertEqual(len(values), 33)
+                self.assertAlmostEqual(row["hz"], values[0])
+                a, b = (complex(float(base[k+"_re_v"]), float(base[k+"_im_v"])) for k in ("v1","v2"))
+                for j, suffix in enumerate(("_through", "")):
+                    start = 1 + n*16 + j*8
+                    pp, pn, np, nn = (complex(*values[i:i+2]) for i in range(start, start+8, 2))
+                    for k, expected in [("plus", pp*a+np*b), ("minus", pn*a+nn*b)]:
+                        v = complex(row[k+suffix+"_re_v"], row[k+suffix+"_im_v"])
+                        self.assertLess(abs(v/expected-1), 1e-7)
+
+    def test_sensitivity_not_inserted_loss(self):
+        self.cfg["limit_dbuv"] = 56
+        result = self.solve(0)
+        self.assertEqual(result["load_cases"]["reversed"]["sampled_status"], "over")
+        row = result["envelope_worst"]
+        self.assertAlmostEqual(row["plus_change_db"], 1.33574831)
+        self.assertAlmostEqual(row["plus_insertion_db"], .68633163)
+        self.assertAlmostEqual(row["minus_change_db"], -1.77269078)
+        self.assertAlmostEqual(row["minus_insertion_db"], -.73917056)
+        self.cfg.pop("load_cases")
+        original = self.solve(0)
+        self.assertEqual(original["envelope_worst"], result["worst"])
+        self.assertEqual(original["load_cases"], {})
+
+    def test_complex_load_overrides_and_floor(self):
+        header, first, *_ = (ASSETS/"choke.csv").read_text().splitlines()
+        path = self.tmp/"loads.csv"
+        path.write_text(header+",trial_load_minus_re,trial_load_minus_im\n"+first+",30,-12\n")
+        self.cfg["load_cases"] = {"trial": {"load_minus": [50,0]}}
+        trial = self.solve(0, "--capture", path)["load_cases"]["trial"]["worst"]
+        p, n = (complex(trial[k+"_through_re_v"], trial[k+"_through_im_v"]) for k in ("plus","minus"))
+        self.assertAlmostEqual(abs((.01+1/45)*p+.095*(p-n) - (.01+1/45+.19)*(-.0002j)), 0, places=13)
+        self.assertAlmostEqual(abs((.01+1/(30-12j))*n+.095*(n-p) - (.01+1/55+.19)*.0002j), 0, places=13)
+        path.write_text(header+"\n800000,ok,0,0,0,0\n")
+        trial = self.solve(0, "--capture", path)["load_cases"]["trial"]["worst"]
+        self.assertIsNone(trial["plus_insertion_db"])
+        self.assertIsNone(trial["minus_change_db"])
+        self.cfg["load_cases"] = {"trial": {"source_dm": [1,0]}}
+        self.solve(2)

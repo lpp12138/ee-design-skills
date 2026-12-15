@@ -50,6 +50,40 @@ uv run ee-power-emi/scripts/choke.py ee-power-emi/assets/choke.json \
 
 ![1.6 MHz 两线相量图，蓝色为差模分量，橙色为共模分量，绿色为各线合成结果](../assets/choke.svg)
 
-时域示例只含 0.8 和 2.4 MHz 两个单音，因此回放最差点变为 2.4 MHz 负线。可先将两线负载同时改成 50 Ω 再比较，但若要保持诺顿激励一致，需要同步更新直通电压。直接复用旧基线相当于重新估计激励。
+时域示例只含 0.8 和 2.4 MHz 两个单音，因此回放最差点变为 2.4 MHz 负线。比较其他负载时保留原采集条件，按下节用 load_cases 重算各自的直通电压。
 
 运行 `python3 -m unittest discover -s ee-power-emi -p test_choke.py`，用[独立 ngspice 耦合绕组网表](../assets/choke.cir)分别激励两线并叠加，核对三个频点的复电压。实测时另检查偏置饱和、布线寄生、回流路径与底噪。模型不包含开关工作点变化或接收机检波过程，逐频单音筛查不能替代传导发射复测。
+
+## 保持激励不变，比较不同端接
+
+当两线阻抗不一致时，先区分两个问题。一个是在同一端接下装入扼流圈能改善多少，另一个是已经装了扼流圈，换一套端接后读数变化多少。前者用于评价插损，后者反映对测量条件的敏感性。关于实际工作点的源阻抗对滤波效果的影响，参见 [IET Power Electronics 的滤波器设计研究](https://ietresearch.onlinelibrary.wiley.com/doi/full/10.1049/iet-pel.2020.0493)。
+
+保留原始测量对应的 load_plus 和 load_minus。在配置中加入下列字段。[示例](../assets/choke.json)已包含这两组端接，运行本页第一条命令即可复现。
+
+```json
+{
+  "load_cases": {
+    "balanced": {"load_plus": [50, 0], "load_minus": [50, 0]},
+    "reversed": {"load_plus": [55, 0], "load_minus": [45, 0]}
+  }
+}
+```
+
+每组可单独替换一根线，省略的线继承原工况该频点的阻抗。若需要扫复阻抗，在基线 CSV 增加例如 balanced_load_plus_re、balanced_load_plus_im 两列，优先于 balanced 内给定的常数。original 保留给原始端接。程序先还原每个频点的诺顿激励，再按新负载导纳 Yk 求解新直通电压。
+
+```text
+I = (Ys + YL) V₀
+(Ys + Yk) Vk,直通 = I
+每线 insertion_db = 20 log₁₀ |Vk,直通 / Vk,装入|
+每线 change_db    = 20 log₁₀ |Vk,装入 / V原,装入|
+```
+
+各工况分别用自己的直通相量做模式分解。换端接后，原本纯差模的直通激励可能同时含有共模。直接改写原配置中的负载并保留同一份电压表会改变反推的激励。
+
+![固定诺顿源的三组端接比较。空心点代表直通，实心点代表装入扼流圈后的线电压](../assets/choke_load.svg)
+
+以 1.6 MHz 的 reversed 负线为例，换端接使装入后的电平从 52.26 降到 50.49 dBµV，minus_change_db 为 −1.77 dB。但新端接下直通只有 49.75 dBµV，装入后升高 0.74 dB，所以 minus_insertion_db 为 −0.74 dB。此时正线升至 54.92 dBµV，决定了跨工况最小裕量 −4.92 dB。若任一参与比值的电压达到显示下限，对应比值返回 null。
+
+- worst、sampled_status 和命令退出码只评价原始端接。load_cases 下各组分别列出最差点、超限频点数与逐频结果。plus_through_re_v、plus_through_im_v 记录重算的正线直通相量，负线同理。
+- envelope_worst 取原始和所有备选负载中裕量最小的有效样本。若项目要求所有负载都满足，在[整板报告](../../ee-sim-verify/references/project.md)里为 envelope_worst.margin_db 加上最小值 0 的约束。同时核对 incomplete 和 skipped，避免把缺测当作达标。
+- [独立网表](../assets/choke_load.cir)将四组电路接到相同的受控源模型。测试分别激励两线，复算两种端接、三个频点、直通与滤后的 24 个复电压。实测换线束或切换负载后若工作模式、偏置或源阻抗发生变化，应重新采集基线。

@@ -1,0 +1,39 @@
+Through and choke voltages at alternate loads with fixed Norton currents
+* a,b are the through voltages calibrated at 45/55 ohms for every case.
+.subckt generator a b p n
+Gp 0 p a 0 {1/100+1/45}
+Gn 0 n b 0 {1/100+1/55}
+Gd n p a b 0.095
+Rp p 0 100
+Rn n 0 100
+Rd p n {1/0.095}
+.ends
+
+.subckt fixture a b tp tn fp fn params: rplus=50 rminus=50
+Xt a b tp tn generator
+Rt1 tp 0 {rplus}
+Rt2 tn 0 {rminus}
+Xf a b p n generator
+Rw1 p x 0.15
+Rw2 n y 0.22
+L1 x fp 10u
+L2 y fn 9u
+K12 L1 L2 0.985
+Rf1 fp 0 {rplus}
+Rf2 fn 0 {rminus}
+.ends
+
+V1 a 0 dc 0 ac 1
+XbalancedP a 0 btpp btpn bfpp bfpn fixture
+XbalancedN 0 a btnp btnn bfnp bfnn fixture
+XreversedP a 0 rtpp rtpn rfpp rfpn fixture rplus=55 rminus=45
+XreversedN 0 a rtnp rtnn rfnp rfnn fixture rplus=55 rminus=45
+* After Hz each complex pair names load, path, driven line, observed line.
+.control
+set wr_singlescale
+set numdgt=15
+ac lin 3 800k 2.4Meg
+wrdata choke_load.dat v(btpp) v(btpn) v(btnp) v(btnn) v(bfpp) v(bfpn) v(bfnp) v(bfnn) v(rtpp) v(rtpn) v(rtnp) v(rtnn) v(rfpp) v(rfpn) v(rfnp) v(rfnn)
+quit
+.endc
+.end
