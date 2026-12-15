@@ -39,7 +39,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 11, "outside": 42, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 11, "outside": 43, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -124,6 +124,11 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(strobe["metrics"][0]["value"], 3)
         self.assertAlmostEqual(strobe["metrics"][1]["value"], -42.531481282)
         self.assertAlmostEqual(strobe["metrics"][4]["value"], 140.641666152)
+        pair = by_id["EYE-03"]
+        self.assertEqual(pair["status"], "outside")
+        self.assertAlmostEqual(pair["metrics"][0]["margin"], .248388594)
+        self.assertAlmostEqual(pair["metrics"][2]["margin"], -.100559945)
+        self.assertAlmostEqual(pair["metrics"][3]["margin"], .203384105)
         channel = by_id["EYE-02"]
         self.assertEqual(channel["status"], "outside")
         self.assertAlmostEqual(channel["metrics"][1]["margin"], -.049710263)

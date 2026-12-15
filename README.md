@@ -52,6 +52,8 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [从 S2P 重建通道眼图](ee-pcb-layout/references/channel.md) 将完整两端口、源阻抗和接收端 RC 负载合并，计算周期码型的接收波形，并用独立 ngspice 电路复核。
 
+[S4P 差分接收分析](ee-pcb-layout/references/differential.md) 联立求解两腿和跨线端接。示例的差分电平裕量为 +248 mV，共模却超出示例范围 101 mV。
+
 ## 从示波器 CSV 检查 NRZ 眼图
 
 [接收端眼图示例](ee-pcb-layout/references/eye.md) 用已知码型折叠波形，导出 SVG 并检查完整建立保持窗口。1 Gb/s 示例在采样中心仍有 257 mV 裕量，建立时间却短了 42.7 ps。
@@ -144,7 +146,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 11 项满足、42 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 11 项满足、43 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 
