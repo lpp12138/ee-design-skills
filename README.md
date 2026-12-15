@@ -70,7 +70,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 比较接收机灵敏度
 
-[接收机噪声预算](ee-rf/references/receiver.md) 按通道响应积分求等效噪声带宽，比较不同器件顺序的级联噪声系数。示例中 LNA 前置改善了 1.85 dB 的热噪声受限灵敏度，带外阻塞仍需独立验证。
+[接收机噪声预算](ee-rf/references/receiver.md) 按通道响应积分求等效噪声带宽，比较不同器件顺序的级联噪声系数。示例中 LNA 前置改善了 1.85 dB 的热噪声受限灵敏度，[双音干扰示例](ee-rf/references/blockers.md) 复用相同链路，发现 LNA 前置时带内三阶互调裕量为 −18.58 dB。两种排列各有一项未达标，实际阻塞仍需测量。
 
 ## 检查射频放大器稳定性
 
@@ -108,7 +108,7 @@ uv run ee-sim-verify/scripts/check.py rf dipole.s1p --complex-trace
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out reports/board
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 6 项满足、17 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 6 项满足、18 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 ## 对比两版验证结果
 

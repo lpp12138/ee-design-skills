@@ -226,6 +226,19 @@
       ]
     },
     {
+      "id": "RF-07",
+      "name": "双音带内互调与压缩余量",
+      "tool": "blockers",
+      "args": ["../../ee-rf/assets/blockers.json"],
+      "evidence": "沿用 RF-06 两种链路，合成干扰音偏移 +5、+10 MHz，各为 −35、−38 dBm",
+      "source": "示例要求 IM3 低于输入噪声至少 6 dB，平均功率压缩余量至少 10 dB，峰值包络低于输入 P1dB",
+      "metrics": [
+        {"path": "chains.filter_first.im3_margin_db", "label": "滤波器在前 IM3 裕量", "unit": "dB", "min": 0},
+        {"path": "chains.lna_first.im3_margin_db", "label": "LNA 在前 IM3 裕量", "unit": "dB", "min": 0},
+        {"path": "chains.lna_first.min_headroom_db", "label": "LNA 在前最小平均压缩余量", "unit": "dB", "min": 10}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",
