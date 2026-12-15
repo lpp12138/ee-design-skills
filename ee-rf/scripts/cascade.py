@@ -12,14 +12,15 @@ import numpy as np
 import skrf
 
 
-def load(paths, reverse):
+def load(paths, reverse, ports=None):
     if not paths or not set(reverse) <= set(range(1, len(paths)+1)):
         raise ValueError("Supply stages and valid one-based reverse indices")
     nets = []
     for i, path in enumerate(paths, 1):
         net = skrf.Network(str(path))
-        if net.nports != 2 or not len(net.f):
-            raise ValueError(f"{path}: expected a nonempty two-port")
+        expected = ports[i-1] if ports else 2
+        if net.nports != expected or not len(net.f):
+            raise ValueError(f"{path}: expected a nonempty {expected}-port")
         if not all(np.isfinite(x).all() for x in (net.s, net.f, net.z0)):
             raise ValueError(f"{path}: nonfinite network data")
         if net.f[0] < 0 or np.any(np.diff(net.f) <= 0):
@@ -52,7 +53,11 @@ def loss(s):
 def aligned(a):
     if len(a.files) < 2:
         raise ValueError('Supply at least two stages')
-    nets, z0 = load(a.files, a.reverse)
+    return align_networks(a.files, a.reverse, a)
+
+
+def align_networks(paths, reverse, a, ports=None):
+    nets, z0 = load(paths, reverse, ports)
     f = grid(nets, a)
     stages = []
     selected = []
@@ -65,7 +70,7 @@ def aligned(a):
             net = net.interpolate(f, coords="cart", kind="linear")
         else:
             net = net[np.searchsorted(net.f, f)]
-        stages.append(dict(file=a.files[index-1].name, reversed=index in a.reverse,
+        stages.append(dict(file=paths[index-1].name, reversed=index in reverse,
                            interpolated=missing, interpolated_hz=f[~present].tolist()))
         selected.append(net)
     return selected, stages, f, z0

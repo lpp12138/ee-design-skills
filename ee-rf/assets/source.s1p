@@ -1,0 +1,5 @@
+! Synthetic source looking back from input reference plane
+# MHz S RI R 50
+900 0.2 0.3
+1800 0.1 0.1
+2400 -0.15 0.2

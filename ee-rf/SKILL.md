@@ -1,6 +1,6 @@
 ---
 name: ee-rf
-description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 VNA、Touchstone S11、TDR 时域反射与阻抗异常定位、放大器小信号稳定性、S2P 双端口级联插损、回波损耗、夹具去嵌入与 2xThru、Smith 圆图与匹配网络，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题、openEMS 偶极子全波仿真。
+description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 VNA、Touchstone S11、TDR 时域反射与阻抗异常定位、放大器小信号稳定性、换能功率增益、S2P 双端口级联插损、回波损耗、夹具去嵌入与 2xThru、Smith 圆图与匹配网络，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题、openEMS 偶极子全波仿真。
 ---
 
 # 射频布局、匹配与验证
@@ -8,6 +8,8 @@ description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈
 先画出实际的信号路径，标出每段的端口、目标阻抗和测量面。只处理板上可控的部分。按型号和封装核对原厂设计，入口见 [厂商指南与应用边界](references/vendors.md)。使用 scripts/match.py 比较 S1P 理想匹配候选或排查实测异常时读 [测量与仿真](references/lab.md)。
 
 检查放大器时按 [双端口稳定性](references/stability.md) 运行 scripts/stability.py。核对偏置和线性区，检查带内外 K、|Δ|、双向 μ 与最差端接，分开记录裕量不足和已观测到的振荡。
+
+有源端和负载端反射数据时按 [换能功率增益](references/transducer.md) 运行 scripts/transducer.py，记录参考面、源可用功率、端接增益变化和最低负载功率。
 
 评估连接器、馈线和滤波器的组合损耗时，按 [双端口级联与失配](references/cascade.md) 运行 scripts/cascade.py。核对端口方向、测量面、阻抗和频点，分别报告插损、两端回波损耗与失配修正，区分采样与插值。
 

@@ -1,0 +1,5 @@
+! Synthetic antenna looking outward from output reference plane
+# MHz S RI R 50
+900 -0.3 0.1
+1800 0.1 -0.2
+2400 -0.25 -0.45
