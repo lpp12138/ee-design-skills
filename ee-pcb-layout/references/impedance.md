@@ -36,7 +36,7 @@ python3 scripts/delay.py routes.csv --limit-ps 12
 
 按 [配置样例](../assets/stack.json) 为每层定义一个均匀截面。frequency_hz 为计算频率。target_ohm 与 tolerance_ohm 分别为标称阻抗与允许的单侧绝对偏差。nominal 的 width_um、height_um、copper_um、gap_um 分别为线宽、介质厚度、铜厚和单侧缝隙，单位 µm。dk 为基材相对介电常数。variation 中每项是同单位的绝对 ± 变化量，省略表示该项固定。
 
-- microstrip 采用 [scikit-rf MLine](https://scikit-rf.readthedocs.io/en/latest/api/generated/skrf.media.mline.MLine.html) 的 Hammerstad–Jensen 和 Kirschning–Jansen 模型。gcpw 使用 [CPW](https://scikit-rf.readthedocs.io/en/latest/api/generated/skrf.media.cpw.CPW.html) 并启用背面金属。两者均按无阻焊、恒定 Dk、介质损耗角正切为零计算。输出特性阻抗实部，不用此结果判断损耗。先确认铜厚修正、截面比例和频率处于模型适用范围。
+- microstrip 采用 [scikit-rf MLine](https://scikit-rf.readthedocs.io/en/latest/api/media/generated/skrf.media.mline.MLine.html) 的 Hammerstad–Jensen 和 Kirschning–Jansen 模型。gcpw 使用 [CPW](https://scikit-rf.readthedocs.io/en/latest/api/media/generated/skrf.media.cpw.CPW.html) 并启用背面金属。两者均按无阻焊、恒定 Dk、介质损耗角正切为零计算。输出特性阻抗实部，不用此结果判断损耗。先确认铜厚修正、截面比例和频率处于模型适用范围。
 - 对每个候选线宽固定标称侧隙，枚举所有非零公差的上下限组合，再纳入标称点。margin_ohm 为允许偏差减去最大绝对偏差。best_width_um 在现有线宽和 candidate_widths_um 中按最大剩余裕量选择。即使全部超限也会列出相对最好的选项。当前线宽任一层超限退出 1，全部满足返回 0，输入问题返回 2。
 - 相位延时为 β/ω，群延时为 dβ/dω，后者用频率 ±0.1% 中心差分计算并换算到 ps/mm。工具给出群延时角点范围。--stack-report 仅以当前线宽的标称群延时替换路径配置中的 ps_per_mm，保留封装与过孔延时。输出到标准错误的阻抗状态与时序判定分开记录。
 - 导入时逐段核对 CAD 线宽和模型标称线宽。如果板厂按加工补偿修改线宽，须先统一两个口径。不同线宽或截面的段应分别建模并按 guide.md 的 CSV 格式拆分。工具不会从板图自动确认地平面、侧隙、叠层或材料。

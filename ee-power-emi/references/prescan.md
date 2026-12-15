@@ -19,7 +19,7 @@
 
 1. 用峰值检波和最大保持覆盖待测工作周期，包含启动、周期唤醒和突发通信。对间歇信号增加观测时间，改变扫速并复查峰值是否稳定。参见 [Rohde & Schwarz 预扫调试笔记，图 8](https://cdn.rohde-schwarz.com/pws/campaigns/rsa/Rohde_Schwarz_Precompliance_EMI_Debug_AppNote_V1.pdf#page=11)。
 2. 按修正后裕量从小到大排序。相邻超限样点归为候选频段，保留各段最差点、限值跳变两侧和接近限值的点。频率步进太大可能漏峰，局部加密重扫。
-3. 用规定的接收机滤波器、检波器和驻留时间复测。核对带宽的定义，例如 CISPR 6 dB 滤波器与同标称值的 3 dB 滤波器响应不同。峰值、准峰值、平均值分表比较，不能用一个固定差值互换。参见 [R&S FPL1-K54 测量应用，第一页](https://scdn.rohde-schwarz.com/ur/pws/dl_downloads/dl_common_library/dl_brochures_and_datasheets/pdf_1/Option_sheet__FPL1-K54_EMI_measurement_application_3609-1762-32_v1.10.pdf#page=1)。
+3. 用规定的接收机滤波器、检波器和驻留时间复测。核对带宽的定义，例如 CISPR 6 dB 滤波器与同标称值的 3 dB 滤波器响应不同。峰值、准峰值、平均值分表比较，不能用一个固定差值互换。参见 [R&S ESR 手册，查找 Filter Type 和 3 dB Bandwidth](https://www.rohde-schwarz.com/in/manual/rs-esr-user-manual_78701-28851.html)。
 4. 对候选峰逐项记录频率、工况、原始值、修正明细、限值来源、裕量、背景重叠和复测结论。每次只改一个变量，检查原峰下降时其他频段是否出现新峰。预扫结果只用于设计迭代和安排复测。
 
 ## 把仪器 CSV 变成复测清单
