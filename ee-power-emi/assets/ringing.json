@@ -1,0 +1,45 @@
+{
+  "probe_pf": 10,
+  "measurements": [
+    {
+      "added_pf": 0,
+      "file": "ringing.csv",
+      "column": "base_v",
+      "start_s": 5e-09,
+      "end_s": 1.05e-07
+    },
+    {
+      "added_pf": 100,
+      "file": "ringing.csv",
+      "column": "plus100_v",
+      "start_s": 5e-09,
+      "end_s": 1.05e-07
+    },
+    {
+      "added_pf": 300,
+      "file": "ringing.csv",
+      "column": "plus300_v",
+      "start_s": 5e-09,
+      "end_s": 1.05e-07
+    }
+  ],
+  "max_fit_percent": 1,
+  "swing_v": 12,
+  "switch_khz": 1000,
+  "edge_ns": 1.5,
+  "resistors_ohm": [
+    6.8,
+    12,
+    18,
+    27
+  ],
+  "capacitors_pf": [
+    100,
+    220,
+    330
+  ],
+  "max_excursion_v": 4,
+  "max_resistor_mw": 55,
+  "max_residual_percent": 3,
+  "max_decay_spread_percent": 10
+}

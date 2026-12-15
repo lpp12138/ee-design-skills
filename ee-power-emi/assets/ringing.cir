@@ -1,0 +1,21 @@
+Three independent switch-loop measurements with 10 pF probe included
+Vstep src 0 pulse(0 12 2n 1.5n 1.5n 400n 1u)
+R0 src a 1
+L0 a v0 25.33n
+C0 v0 0 100p
+R1 src b 1
+L1 b v1 25.33n
+C1 v1 0 200p
+R2 src c 1
+L2 c v2 25.33n
+C2 v2 0 400p
+.options reltol=1e-7
+.control
+set wr_singlescale
+set numdgt=14
+tran 0.5n 110n 0 0.02n
+linearize v(v0) v(v1) v(v2)
+wrdata ringing.dat v(v0) v(v1) v(v2)
+quit
+.endc
+.end
