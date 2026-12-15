@@ -366,6 +366,21 @@
       ]
     },
     {
+      "id": "PCB-10",
+      "name": "玻纤试片留出验证与已装角度复算",
+      "tool": "weave_fit",
+      "args": ["../../ee-pcb-layout/assets/weave.json", "../../ee-pcb-layout/assets/weave_coupons.csv", "--case", "nominal", "--max-error-ps", "0.1"],
+      "input_indices": [1],
+      "evidence": "双轴合成试片共 24 条，16 条拟合、8 条验证，仅替换 PCB-09 标称工况的幅度",
+      "source": "留出绝对误差不超过 0.1 ps，复算后已装角度按 PCB-09 同一偏斜预算判定",
+      "metrics": [
+        {"path": "max_check_error_ps", "label": "最大留出误差", "unit": "ps", "max": 0.1},
+        {"path": "axes.x.amplitude_ps_mm", "label": "x 向幅度", "unit": "ps/mm"},
+        {"path": "axes.y.amplitude_ps_mm", "label": "y 向幅度", "unit": "ps/mm"},
+        {"path": "prediction.installed.margin_ps", "label": "复算偏斜裕量", "unit": "ps", "min": 0}
+      ]
+    },
+    {
       "id": "SI-01",
       "sweep": {"required_hz": [1e8, 2e8, 3e8], "max_gap_hz": 1e8},
       "name": "差模转共模",

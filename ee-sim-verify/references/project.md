@@ -58,6 +58,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --rer
 | skew | [差分对偏斜](skew.md)，S4P、极性、偏斜先验与 SCD21 上限，按原始测量判定并对比虚拟补偿 |
 | crystal | [晶振负载与起振](../../ee-pcb-layout/references/crystal.md)，按已装电容判定，保留候选电容及角点 |
 | strobe | [源同步接收时序](../../ee-pcb-layout/references/strobe.md)，根据同步采集的时钟与多条数据线检查建立保持和共用延迟 |
+| weave_fit | [玻纤试片校准](../../ee-pcb-layout/references/weave.md#用独立试片验证时延变化幅度)，校准通过后单独检查已装偏斜裕量。见 PCB-10 |
 | weave | [玻纤编织与偏斜](../../ee-pcb-layout/references/weave.md)，按两腿中心线与布纹工况核对现有拼板角，比较候选方向。见 PCB-09 |
 | deskew | [差分对延迟选档](../../ee-pcb-layout/references/deskew.md)，按固定接收时钟与各工况实际延迟评估同一个发送档位 |
 | channel | [S2P 通道眼图](../../ee-pcb-layout/references/channel.md) 和 [S4P 差分接收](../../ee-pcb-layout/references/differential.md)，差分模式另查共模和可选单腿电压限值 |

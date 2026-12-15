@@ -23,6 +23,7 @@ TOOLS = {
     "check": "ee-sim-verify", "match": "ee-rf", "cascade": "ee-rf", "deembed": "ee-rf", "tdr": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
     "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "stubs": "ee-pcb-layout", "i2c": "ee-pcb-layout",
     "strobe": "ee-pcb-layout",
+    "weave_fit": "ee-pcb-layout",
     "weave": "ee-pcb-layout",
     "deskew": "ee-pcb-layout",
     "channel": "ee-pcb-layout",
