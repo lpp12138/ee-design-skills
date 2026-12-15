@@ -586,6 +586,20 @@
       ]
     },
     {
+      "id": "EYE-02",
+      "name": "两端口通道接收眼图",
+      "tool": "channel",
+      "args": ["../../ee-pcb-layout/assets/channel.json"],
+      "evidence": "合成两端口，1 Gb/s 周期码型，50 Ω 源，10 kΩ 并联 2 pF 接收端，频带 DC 至 20 GHz",
+      "source": "按 channel.json 在 0.55 UI 采样，建立 180 ps、保持 150 ps，低高门限为 0.36 V 和 0.84 V",
+      "metrics": [
+        {"path": "sample_margin_v", "label": "中心电平裕量", "unit": "V"},
+        {"path": "aperture_margin_v", "label": "窗口电平裕量", "unit": "V", "min": 0},
+        {"path": "hold_margin_ps", "label": "保持裕量", "unit": "ps"},
+        {"path": "reduced_band_delta_mv", "label": "截短频带最大变化", "unit": "mV"}
+      ]
+    },
+    {
       "id": "TERM-01",
       "name": "点对点走线源端匹配",
       "tool": "termination",

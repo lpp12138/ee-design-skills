@@ -17,6 +17,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | skew | [差分对偏斜](skew.md)，S4P、极性、偏斜先验与 SCD21 上限，按原始测量判定并对比虚拟补偿 |
 | crystal | [晶振负载与起振](../../ee-pcb-layout/references/crystal.md)，按已装电容判定，保留候选电容及角点 |
 | strobe | [源同步接收时序](../../ee-pcb-layout/references/strobe.md)，根据同步采集的时钟与多条数据线检查建立保持和共用延迟 |
+| channel | [S2P 通道眼图](../../ee-pcb-layout/references/channel.md)，对指定源与负载计算周期接收波形，按采样窗口评级 |
 | termination | [源端串联匹配](../../ee-pcb-layout/references/termination.md)，ngspice 传输线瞬态与固定参考眼图，按已装阻值和公差端点评级 |
 | eye | [NRZ 眼图](../../ee-pcb-layout/references/eye.md)，已知码型与波形 CSV，缺失 UI 单列，按完整建立保持窗口判定 |
 | tia | [光电跨阻放大器](../../ee-analog-precision/references/tia.md)，按已装反馈电容检查稳定性、带宽与积分噪声 |
