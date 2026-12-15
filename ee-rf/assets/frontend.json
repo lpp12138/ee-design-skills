@@ -1,0 +1,26 @@
+{
+  "blockers": "blockers.json",
+  "cases": {
+    "nominal": {"source_k": 290, "tone_delta_db": [0, 0]},
+    "hot": {"source_k": 300, "tone_delta_db": [1, 2]}
+  },
+  "options": {
+    "feed": {
+      "cable": {"nominal": {}, "hot": {"physical_k": 333}}
+    },
+    "filter": {
+      "standard": {"nominal": {}, "hot": {"physical_k": 333, "loss_db": 2.2, "rejection_db": [18, 26]}},
+      "low_loss": {
+        "nominal": {"loss_db": 0.5, "rejection_db": [14, 18]},
+        "hot": {"physical_k": 333, "loss_db": 0.6, "rejection_db": [12, 15]}
+      }
+    },
+    "lna": {
+      "standard": {"nominal": {}, "hot": {"gain_db": 17, "nf_db": 1.4, "iip3_dbm": -6, "input_p1db_dbm": -16}},
+      "linear": {
+        "nominal": {"gain_db": 20, "nf_db": 0.8, "iip3_dbm": 10, "input_p1db_dbm": -2},
+        "hot": {"gain_db": 19, "nf_db": 1, "iip3_dbm": 9, "input_p1db_dbm": -3}
+      }
+    }
+  }
+}

@@ -67,6 +67,10 @@ def propagate(chain, cfg, powers, index):
 def analyze(path):
     cfg = json.loads(path.read_text(encoding="utf-8-sig"))
     rx = receiver_budget(path.parent/cfg["receiver"])
+    return evaluate(cfg, rx)
+
+
+def evaluate(cfg, rx):
     half = number(cfg["half_channel_hz"], "half_channel_hz")
     for key in ("min_headroom_db", "min_below_noise_db"):
         number(cfg[key], key, 0)

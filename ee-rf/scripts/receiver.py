@@ -79,7 +79,10 @@ def chain(order, stages, source, bw, snr, limit):
 
 def analyze(path):
     config = json.loads(path.read_text(encoding="utf-8-sig"))
-    band = bandwidth(config, path.parent)
+    return evaluate(config, bandwidth(config, path.parent))
+
+
+def evaluate(config, band):
     if band["enbw_hz"] <= 0:
         raise ValueError("Expected positive noise bandwidth")
     source = number(config["source_k"], "source_k", 0)
