@@ -22,6 +22,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | sheet | KiCad 单层铺铜与接触框，复核压降与网格加密变化 |
 | bridge | KiCad 多层铺铜、孔壁与接触区配置，求跨层压降和各孔电流 |
 | i2c | 每线上拉参数 JSON，可附示波器 CSV 和实测供电 |
+| snubber | [开关节点振铃](../../ee-power-emi/references/snubber.md)，拟合回路 LC，用 ngspice 筛选双边超调和电阻功耗均满足的串联 RC |
 | damping | 复阻抗扫频和阻尼候选表，检查不同工况的阻抗、纹波与热耗 |
 | interaction | 复阻抗 CSV 或 ngspice 网表，比较输入滤波方案的阻抗间隔及阻抗比到 −1 的距离 |
 | loop、rail、pdn、pulse、prescan | 环路扫频、示波器波形、PDN 阻抗、负载脉冲或接收机扫频 |

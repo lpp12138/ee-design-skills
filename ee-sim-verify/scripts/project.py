@@ -28,6 +28,7 @@ TOOLS = {
     "noise": "ee-analog-precision",
     "histogram": "ee-analog-precision",
     "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "modes": "ee-power-emi", "rail": "ee-power-emi",
+    "snubber": "ee-power-emi",
     "damping": "ee-power-emi",
     "interaction": "ee-power-emi", "loop": "ee-power-emi",
 }

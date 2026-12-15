@@ -53,6 +53,24 @@
       ]
     },
     {
+      "id": "PWR-05",
+      "name": "开关节点 RC 吸收支路",
+      "tool": "snubber",
+      "args": ["../../ee-power-emi/assets/snubber.json"],
+      "evidence": "三组合成测频数据，去除 10 pF 探头负载，12 V、1 MHz 线性开关模型，ngspice 对照",
+      "source": "要求至少一组双边超调不超过 4 V 且电阻平均功耗不超过 55 mW，按功耗优先选择",
+      "metrics": [
+        {"path": "model.loop_nh", "label": "回路电感", "unit": "nH"},
+        {"path": "model.node_pf", "label": "节点电容", "unit": "pF"},
+        {"path": "baseline.excursion_v", "label": "原始超调", "unit": "V"},
+        {"path": "feasible", "label": "达标数"},
+        {"path": "selected.r_ohm", "label": "电阻", "unit": "Ω"},
+        {"path": "selected.c_pf", "label": "电容", "unit": "pF"},
+        {"path": "selected.excursion_v", "label": "加 RC 后超调", "max": 4, "unit": "V"},
+        {"path": "selected.resistor_mw", "label": "电阻功耗", "max": 55, "unit": "mW"}
+      ]
+    },
+    {
       "id": "PDN-01",
       "name": "去耦网络目标阻抗",
       "tool": "pdn",
