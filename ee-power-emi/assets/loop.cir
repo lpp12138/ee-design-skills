@@ -1,0 +1,23 @@
+Ideal buffered three-pole return ratio L for negative feedback (1 + L = 0)
+* Each pole has tau = 10 us. The ideal gain 2*sqrt(2) places unity
+* gain at omega*tau = 1. The negative feedback sign is external to L.
+Vin in 0 DC 0 AC 1
+Eg drive 0 in 0 2.8284271247461901
+R1 drive p1 1k
+C1 p1 0 10n
+E2 buf2 0 p1 0 1
+R2 buf2 p2 1k
+C2 p2 0 10n
+E3 buf3 0 p2 0 1
+R3 buf3 out 1k
+C3 out 0 10n
+.control
+set wr_singlescale
+set numdgt=15
+ac dec 400 100 10Meg
+let gain_db = db(v(out))
+let phase_deg = 180/pi*ph(v(out))
+wrdata trace.dat gain_db phase_deg
+quit
+.endc
+.end

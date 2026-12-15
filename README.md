@@ -42,6 +42,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 分析仪器导出的数据
 
+- [环路扫频与 ngspice 网表](ee-power-emi/references/loop.md) 提取所有增益与相位交越，区分多次交越、扫频不足和已观察到的裕量不足。
 - [示波器 CSV](ee-power-emi/references/rail.md) 分开报告瞬态跌落、过冲、最后一次入带后的保持时长和稳态纹波。
 - [EMI 接收机 CSV](ee-power-emi/references/prescan.md) 按校准表和分段限值计算逐点裕量，生成复测清单，可导出给 ee-sim-verify 复核。
 
