@@ -1,0 +1,22 @@
+{
+  "trace": "insertion.csv",
+  "reserve_db": 3,
+  "installed": "pi",
+  "cases": {
+    "bare_lc": {
+      "inductor": {"uh": 1, "dcr_mohm": 45, "parallel_pf": 8},
+      "converter_side": [{"uf": 2.2, "esr_mohm": 12, "esl_nh": 1}],
+      "lisn_side": []
+    },
+    "pi": {
+      "inductor": {"uh": 1, "dcr_mohm": 45, "parallel_pf": 8},
+      "converter_side": [{"uf": 2.2, "esr_mohm": 12, "esl_nh": 1}],
+      "lisn_side": [{"uf": 0.1, "esr_mohm": 30, "esl_nh": 1.5}]
+    },
+    "damped": {
+      "inductor": {"uh": 1, "dcr_mohm": 45, "parallel_pf": 8},
+      "converter_side": [{"uf": 2.2, "esr_mohm": 12, "esl_nh": 1}],
+      "lisn_side": [{"uf": 0.1, "esr_mohm": 30, "esl_nh": 1.5}, {"uf": 1, "esr_mohm": 470, "esl_nh": 3}]
+    }
+  }
+}

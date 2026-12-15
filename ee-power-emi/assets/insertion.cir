@@ -1,0 +1,71 @@
+DM receiver insertion, 1 A small-signal excitation for transfer ratios
+.subckt converter x
+Rin x 0 5
+Rlocal x a 30m
+Llocal a b 1n
+Clocal b 0 470n
+.ends converter
+.subckt lisn x
+Rport x 0 100
+Lport x 0 10u
+.ends lisn
+.subckt lc x y
+Rc x a 12m
+Lc a b 1n
+Cc b 0 2.2u
+Rw x mid 45m
+Lw mid y 1u
+Cw x y 8p
+.ends lc
+.subckt bypass x
+Rc x a 30m
+Lc a b 1.5n
+Cc b 0 100n
+.ends bypass
+.subckt damping x
+Rd x a 470m
+Ld a b 3n
+Cd b 0 1u
+.ends damping
+Iref 0 ref dc 0 ac 1
+Xref ref converter
+Xr ref lisn
+Ibase 0 x dc 0 ac 1
+Xbase x converter
+Xlc x bare lc
+Xbare bare lisn
+Ipi 0 y dc 0 ac 1
+Xyp y converter
+Xypi y piout lc
+Xpi piout lisn
+Xcp piout bypass
+Idamp 0 z dc 0 ac 1
+Xz z converter
+Xzd z damp lc
+Xd damp lisn
+Xcd damp bypass
+Xrc damp damping
+* Isolated filter impedance seen by the converter.
+Iz 0 port dc 0 ac 1
+Xout port env lc
+Xenv env lisn
+Xcap env bypass
+Xres env damping
+* Same pi filter in a matched fixture.
+I50 0 src dc 0 ac 1
+R50 src 0 50
+X50 src dst lc
+X50b dst bypass
+Rload dst 0 50
+.control
+set wr_singlescale
+set numdgt=15
+ac dec 100 100k 100Meg
+let bare_ratio=v(bare)/v(ref)
+let pi_ratio=v(piout)/v(ref)
+let damp_ratio=v(damp)/v(ref)
+let fixture=v(dst)/25
+wrdata trace.dat bare_ratio pi_ratio damp_ratio v(port) fixture
+quit
+.endc
+.end
