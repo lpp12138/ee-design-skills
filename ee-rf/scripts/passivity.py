@@ -9,7 +9,8 @@ import math
 from pathlib import Path
 
 import numpy as np
-import skrf
+
+from single_ended import load_network
 
 
 def waves(values):
@@ -19,15 +20,7 @@ def waves(values):
 
 
 def analyze(args):
-    net = skrf.Network(str(args.file))
-    if not len(net.f) or not all(np.isfinite(v).all() for v in (net.s, net.z0, net.f)):
-        raise ValueError("Expected finite network data")
-    if net.f[0] < 0 or np.any(np.diff(net.f) <= 0):
-        raise ValueError("Expected increasing nonnegative frequencies")
-    if np.any(net.z0.imag != 0) or np.any(net.z0.real <= 0) or np.any(net.z0 != net.z0[0]):
-        raise ValueError("Use fixed positive real reference impedances per port")
-    if np.any(net.port_modes != "S"):
-        raise ValueError("Use the original single-ended port data")
+    net = load_network(args.file)
     lo = net.f[0] if args.lo is None else args.lo
     hi = net.f[-1] if args.hi is None else args.hi
     if not net.f[0] <= lo <= hi <= net.f[-1]:

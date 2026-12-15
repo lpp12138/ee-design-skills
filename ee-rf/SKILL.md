@@ -1,6 +1,6 @@
 ---
 name: ee-rf
-description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 VNA、Touchstone 多端口无源性、互易性、S11、TDR 时域反射与阻抗异常定位、接收机双音互调、压缩余量、级联噪声系数与灵敏度、放大器小信号稳定性、换能功率增益、S2P 双端口级联插损、回波损耗、夹具去嵌入与 2xThru、Smith 圆图与匹配网络，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题、openEMS 偶极子全波仿真。
+description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 VNA、单端四端口串扰 NEXT/FEXT、Touchstone 多端口无源性、互易性、S11、TDR 时域反射与阻抗异常定位、接收机双音互调、压缩余量、级联噪声系数与灵敏度、放大器小信号稳定性、换能功率增益、S2P 双端口级联插损、回波损耗、夹具去嵌入与 2xThru、Smith 圆图与匹配网络，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题、openEMS 偶极子全波仿真。
 ---
 
 # 射频布局、匹配与验证
@@ -8,6 +8,8 @@ description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈
 先画出实际的信号路径，标出每段的端口、目标阻抗和测量面。只处理板上可控的部分。按型号和封装核对原厂设计，入口见 [厂商指南与应用边界](references/vendors.md)。使用 scripts/match.py 比较 S1P 理想匹配候选或排查实测异常时读 [测量与仿真](references/lab.md)。
 
 比较接收机前端方案时按 [噪声与灵敏度预算](references/receiver.md) 运行 scripts/receiver.py，核对天线噪温、通道等效带宽、解调门限和各级附加噪声。按 [双音与压缩余量](references/blockers.md) 运行 scripts/blockers.py，复核带内互调及各级峰值，另测实机阻塞。比较器件和排列时按 [多工况联合筛选](references/frontend.md) 运行 scripts/frontend.py，检查固定组合能否在所有工况达标，并分别记录两项最差裕量。
+
+按 [双向串扰测量](references/coupling.md) 运行 scripts/coupling.py，核对端口和驱动方向，分开报告耦合峰值、最差裕量与频点覆盖。用 scripts/modal_line.py 生成偶模和奇模参数已知的对照网络。
 
 对无源连接器、线缆、滤波器和去嵌后的互连，按 [多端口无源性检查](references/passivity.md) 运行 scripts/passivity.py，比较逐端口功率、最坏相干激励与容差。按器件特性决定是否约束互易和无损。
 

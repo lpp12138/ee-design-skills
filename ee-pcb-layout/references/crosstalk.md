@@ -37,3 +37,5 @@ uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk.kicad_p
 - `runs` 按长度降序列出满足间距筛选条件的区间。用层名和 `victim_mm`、`aggressor_mm` 给出的两端坐标定位。起止顺序按几何方向统一，不能据此推断驱动端。变线宽时按局部线宽筛选，同一直线对上相接或重叠的合格区间取并集。
 - `min_gap_mm` 仅统计入选区间，无入选区间时为 null。仅计算同层严格平行的直线。近似平行、跨层、弯角端部、焊盘和过孔需另查。圆弧见 `skipped_arcs`，缺少直线的网络见 `missing_straight_nets`。
 - 示例预期退出码为 1（存在超长区间）。未发现超长区间时，存在上述圆弧或缺失网络返回 3，否则返回 0。输入错误返回 2。有超限时也应检查 `incomplete`。几何筛查无法给出串扰电压。
+
+取得仿真或实测 S4P 后，按[双向串扰测量指南](../../ee-rf/references/coupling.md)检查频变限值，记录端口方向和最差裕量。
