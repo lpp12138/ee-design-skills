@@ -18,6 +18,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | delay、impedance、return_path、stitch | 分层路径 CSV、截面参数 JSON、KiCad 参考铜投影或换层回流过孔检查 |
 | irdrop | KiCad 板文件、取电点、铜厚与恒流负载配置，计算各支路直流压降 |
 | sheet | KiCad 单层铺铜与接触框，复核压降与网格加密变化 |
+| bridge | KiCad 多层铺铜、孔壁与接触区配置，求跨层压降和各孔电流 |
 | i2c | 每线上拉参数 JSON，可附示波器 CSV 和实测供电 |
 | loop、rail、pdn、pulse、prescan | 环路扫频、示波器波形、PDN 阻抗、负载脉冲或接收机扫频 |
 | modes | 同步双通道 LISN 时域 CSV，分离每线共模与差模频谱 |

@@ -91,6 +91,19 @@
       ]
     },
     {
+      "id": "PCB-04",
+      "name": "双层铜面与过孔分流",
+      "tool": "bridge",
+      "args": ["../../ee-pcb-layout/assets/bridge.kicad_pcb", "../../ee-pcb-layout/assets/bridge.json"],
+      "evidence": "2 A 跨层，35 µm 铜，70 °C，两个对称过孔，孔壁 25 µm，0.1 和 0.05 mm 网格",
+      "source": "示例压降预算 4 mV，加密后变化不超过 0.08 mV 和 0.01 A",
+      "metrics": [
+        {"path": "loads.TP2.drop_mv", "unit": "mV", "label": "跨层压降"},
+        {"path": "via_loss_mw", "unit": "mW", "label": "孔壁损耗"},
+        {"path": "loss_mw", "unit": "mW", "label": "总损耗"}
+      ]
+    },
+    {
       "id": "SI-01",
       "name": "差模转共模",
       "tool": "check",

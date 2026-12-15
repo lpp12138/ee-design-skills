@@ -114,6 +114,24 @@ jobs:
           assert len(result["edges"]) == 6
           PYTHON
 
+      - name: Check symmetric via sharing after native two-layer refill
+        run: |
+          board=ee-pcb-layout/assets/bridge.kicad_pcb
+          kicad-cli pcb drc --exit-code-violations --refill-zones --save-board --format json -o "$RUNNER_TEMP/bridge-drc.json" "$board" || status=$?
+          python3 -m json.tool "$RUNNER_TEMP/bridge-drc.json"
+          test "${status:-0}" -eq 0
+          "$RUNNER_TEMP/board-tools/bin/uv" run ee-pcb-layout/scripts/bridge.py "$board" ee-pcb-layout/assets/bridge.json --drc "$RUNNER_TEMP/bridge-drc.json" > "$RUNNER_TEMP/bridge.json" || rc=$?
+          cat "$RUNNER_TEMP/bridge.json"
+          test "${rc:-0}" -eq 0
+          python3 - "$RUNNER_TEMP/bridge.json" <<'PYTHON'
+          import json, sys
+          with open(sys.argv[1]) as f:
+              result = json.load(f)
+          assert len(result["vias"]) == 2
+          assert all(abs(v["current_a"]-1) < .001 for v in result["vias"])
+          assert abs(result["loads"]["TP2"]["drop_mv"]-2.514) < .02
+          PYTHON
+
   openems:
     runs-on: ubuntu-latest
     steps:
