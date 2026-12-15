@@ -15,7 +15,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 | tool | 输入与用途 |
 | --- | --- |
 | check | 首个参数为 spice、rf 或 emi，随后是网表、Touchstone 或已修正 CSV |
-| delay、impedance | 分层路径 CSV 或截面参数 JSON |
+| delay、impedance、return_path | 分层路径 CSV、截面参数 JSON 或 KiCad 参考铜投影检查 |
 | loop、rail、pdn、prescan | 环路扫频、示波器波形、PDN 工况或接收机扫频 |
 | adc、fft | SAR 参数或单音采样数据 |
 | match、pattern | 单端口复数数据和匹配候选，或完整球面方向性 CSV |

@@ -48,7 +48,7 @@ jobs:
       - name: Refill the notch fixture and check projection against the saved native fill
         run: |
           board=ee-pcb-layout/assets/split.kicad_pcb
-          kicad-cli pcb drc --refill-zones --save-board --format json -o "$RUNNER_TEMP/split.json" "$board"
+          kicad-cli pcb drc --exit-code-violations --refill-zones --save-board --format json -o "$RUNNER_TEMP/split.json" "$board"
           python3 -m json.tool "$RUNNER_TEMP/split.json"
           python3 -m venv "$RUNNER_TEMP/board-tools"
           "$RUNNER_TEMP/board-tools/bin/python" -m pip install uv

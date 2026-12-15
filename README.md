@@ -40,6 +40,12 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 示例采用理想模型和合成数据。可直接从 [KiCad 板文件提取走线延时](ee-pcb-layout/references/guide.md#从-kicad-提取路径)，无需本机安装 KiCad。原生 DRC、Cadence 和 openEMS 需另备工具及工程数据。实际设计还需板厂叠层、器件模型和测量证据。
 
+## 定位跨缝走线
+
+[参考铜覆盖检查](ee-pcb-layout/references/guide.md#检查参考铜覆盖) 按 KiCad 已保存的填充区域投影走线。示例板经 KiCad 原生重铺和 DRC 后，仍能检出 DP 中间 2 mm 的参考铜缺口。图中红色为缺少覆盖的部分。此检查仅给出几何证据。
+
+![地铜缺口与两条走线](ee-pcb-layout/assets/split.svg)
+
 ## 运行 openEMS 电磁仿真
 
 [自由空间条带偶极子教程](ee-rf/references/fdtd.md) 演示从三维网格、集总端口到复数 Touchstone 文件和单频远场方向图的流程。需要 openEMS 与 Octave 接口。默认 make test 检查后处理，GitHub Actions 另设 openems 任务在 Debian 容器中实际求解两种网格，并用 scikit-rf 回读结果。

@@ -81,10 +81,51 @@ def centerline(item, tolerance):
                                   for t in angles), end])
 
 
+def overlay(destination, copper, traces, report):
+    from xml.etree.ElementTree import Element, SubElement, ElementTree
+    root = Element("svg", xmlns="http://www.w3.org/2000/svg", viewBox="0 0 960 680")
+    SubElement(root, "rect", width="960", height="680", fill="#ffffff")
+
+    def text(x, y, label, size=16, color="#20354a"):
+        SubElement(root, "text", x=str(x), y=str(y), fill=color,
+                   style=f"font:{size}px sans-serif").text = label
+
+    text(30, 39, f"{report['file']}   /   {report['layer']}  →  {report['reference_layer']}", 23)
+    for x, label, color in [(30, report["reference_net"]+" fill", "#92cbbd"),
+                             (300, "Track projection", "#164c75"), (580, "Uncovered", "#dc3d28")]:
+        SubElement(root, "rect", x=str(x), y="63", width="25", height="12", fill=color)
+        text(x+35, 75, label)
+    text(30, 660, f"Extra margin: {report['extra_mm']:g} mm     |     Status: {report['sampled_status']}"
+         + ("     |     Incomplete coverage" if report["incomplete"] else ""))
+    if not traces:
+        text(30, 150, "No rated tracks. Check selected nets and saved zone fills.")
+    else:
+        x0, y0, x1, y1 = sh.union_all([copper, *traces.values()]).bounds
+        scale = min(890/(x1-x0), 500/(y1-y0))
+        dx, dy = 480-scale*(x0+x1)/2, 355-scale*(y0+y1)/2
+
+        def draw(shape, color, label):
+            for poly in parts(shape, "Polygon"):
+                rings = [poly.exterior, *poly.interiors]
+                d = " ".join("M"+" ".join(f"{x*scale+dx:.4f},{y*scale+dy:.4f}"
+                             for x, y in ring.coords)+"Z" for ring in rings)
+                node = SubElement(root, "path", d=d, fill=color, **{"fill-rule": "evenodd"})
+                SubElement(node, "title").text = label
+
+        draw(copper, "#92cbbd", report["reference_net"])
+        for name, projection in traces.items():
+            draw(projection, "#164c75", name)
+        for name, projection in traces.items():
+            draw(projection.difference(copper), "#dc3d28", name+" outside fill")
+            x, y, _, _ = projection.bounds
+            text(x*scale+dx, y*scale+dy-7, name)
+    ElementTree(root).write(destination, encoding="utf-8", xml_declaration=True)
+
+
 def check(board, a):
     names = {v[1]: v[2] for v in children(board, "net") if len(v) >= 3}
     copper, absent = plane(board, names, a.reference_net, a.reference_layer)
-    results = {}
+    results, traces = {}, {}
     for name in a.net:
         tracks = [item for kind in ("segment", "arc") for item in children(board, kind)
                   if net_name(item, names) == name and attr(item, "layer") == a.layer]
@@ -102,7 +143,8 @@ def check(board, a):
             for gap in parts(line.difference(copper), "LineString"):
                 gaps.append(dict(start_mm=gap.coords[0], end_mm=gap.coords[-1],
                                  length_mm=gap.length, track=attr(item, "uuid", attr(item, "tstamp"))))
-        missing = sh.union_all(projections).difference(copper)
+        traces[name] = sh.union_all(projections)
+        missing = traces[name].difference(copper)
         results[name] = dict(status="over" if gaps or missing.area > 0 else "within",
                             tracks=len(tracks), length_mm=total,
                             uncovered_mm=sum(g["length_mm"] for g in gaps), gaps=gaps,
@@ -111,9 +153,14 @@ def check(board, a):
     statuses = {row["status"] for row in results.values()}
     incomplete = "unconfirmed" in statuses
     status = "over" if "over" in statuses else "unconfirmed" if incomplete else "within"
-    return dict(file=a.board.name, layer=a.layer, reference_layer=a.reference_layer,
+    report = dict(file=a.board.name, layer=a.layer, reference_layer=a.reference_layer,
                 reference_net=a.reference_net, extra_mm=a.extra_mm, arc_error_mm=a.arc_error_mm,
                 missing_zone_fills=absent, nets=results, incomplete=incomplete, sampled_status=status)
+    if a.svg:
+        if a.svg.suffix.lower() != ".svg":
+            raise ValueError("Choose an .svg output")
+        overlay(a.svg, copper, traces, report)
+    return report
 
 
 if __name__ == "__main__":
@@ -125,6 +172,7 @@ if __name__ == "__main__":
     p.add_argument("--reference-net", required=True)
     p.add_argument("--extra-mm", type=float, default=0)
     p.add_argument("--arc-error-mm", type=float, default=.001)
+    p.add_argument("--svg", type=Path, help="Draw the reference fill, projections and gaps")
     args = p.parse_args()
     if args.layer == args.reference_layer or not 0 <= args.extra_mm < math.inf or not 0 < args.arc_error_mm < math.inf:
         p.error("Choose distinct layers, nonnegative clearance and positive arc tolerance")

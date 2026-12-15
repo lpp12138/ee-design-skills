@@ -15,7 +15,7 @@ description: 规划或审查 PCB 布局布线、层叠与阻抗、微带线和 G
 4. 沿端点逐段叠加相邻铜层，复核覆铜重铺后的槽、反焊盘连片、平面边缘及返回路径。逐个记录换层前后参考网络、返回过孔、残桩及邻近耦合。差分对同时检查两线局部对称和电气时延。优先消除分支、绕行和长并行，再调长。
 5. 对批准的修改比较前后器件位姿与布线差异。重铺后跑全项 DRC、未连接检查及原理图网络核对，记录豁免。检查最终制板层、钻孔和阻抗表一致性。单独汇报 SI 模型结果及实测状态。
 
-需要估算单端线宽、阻抗公差和群延时时，按 [控阻截面与制造角点](references/impedance.md) 运行 scripts/impedance.py。有 KiCad 板文件时按 [路径提取](references/guide.md#从-kicad-提取路径) 运行 scripts/kicad_routes.py。已有走线分段数据时，按 [分层时延工具](references/guide.md#使用分层时延工具) 运行 scripts/delay.py，区分差分对偏差、组内跨度与相对选通信号偏差。
+需要估算单端线宽、阻抗公差和群延时时，按 [控阻截面与制造角点](references/impedance.md) 运行 scripts/impedance.py。审查 KiCad 跨缝时按 [检查参考铜覆盖](references/guide.md#检查参考铜覆盖) 用 scripts/return_path.py 导出缺口坐标和 SVG。需要提取时延路径时按 [路径提取](references/guide.md#从-kicad-提取路径) 运行 scripts/kicad_routes.py。已有走线分段数据时，按 [分层时延工具](references/guide.md#使用分层时延工具) 运行 scripts/delay.py，区分差分对偏差、组内跨度与相对选通信号偏差。
 
 ## 交付
 

@@ -76,6 +76,16 @@ class ProjectTests(unittest.TestCase):
         self.assertAlmostEqual(data["results"][0]["data"]["skew_ps"], 12.69911, places=5)
         self.assertIn("DM,F.Cu", data["results"][0]["routes_csv"])
 
+    def test_plane_gaps_and_missing_net(self):
+        board = ROOT.parent / "ee-pcb-layout/assets/split.kicad_pcb"
+        row = dict(id="reference", tool="return_path",
+                   args=[str(board), "--net", "DP", "--net", "UNKNOWN", "--layer", "F.Cu",
+                         "--reference-layer", "B.Cu", "--reference-net", "GND"],
+                   metrics=[dict(path="nets.DP.uncovered_mm", unit="mm")])
+        data, summary = self.execute([row], code=1)
+        self.assertTrue(data["results"][0]["incomplete"])
+        self.assertIn("覆盖不全", summary)
+
     def test_unrated(self):
         data, _ = self.execute([dict(id="response", tool="loop", args=[str(POWER/"loop.csv")])], code=3)
         self.assertEqual(data["counts"], {"unrated": 1})
