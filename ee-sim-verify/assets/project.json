@@ -411,6 +411,23 @@
       ]
     },
     {
+      "id": "PCB-13",
+      "name": "拼板旋转公差下的偏斜范围",
+      "tool": "kicad_weave",
+      "args": ["../../ee-pcb-layout/assets/pair.kicad_pcb", "../../ee-pcb-layout/assets/weave-layers.json", "--angle-tolerance-deg", "1", "--angle-precision-ps", "0.001"],
+      "input_indices": [0],
+      "evidence": "沿用 PCB-12 的合成板和工况，在每个候选板图角两侧搜索 ±1° 内的峰值",
+      "source": "沿用 PCB-12 的 14 ps 限值和预留，按区间上下界判定已装方向",
+      "metrics": [
+        {"path": "installed.window.lower_ps", "label": "采样最大偏斜", "unit": "ps"},
+        {"path": "installed.window.upper_ps", "label": "区间上界", "unit": "ps"},
+        {"path": "installed.window.witness_deg", "label": "采样峰值角度", "unit": "°"},
+        {"path": "installed.margin_ps", "label": "已装裕量", "unit": "ps", "min": 0},
+        {"path": "best.angle_deg", "label": "候选板图角", "unit": "°"},
+        {"path": "best.margin_ps", "label": "候选裕量", "unit": "ps"}
+      ]
+    },
+    {
       "id": "SI-01",
       "sweep": {"required_hz": [1e8, 2e8, 3e8], "max_gap_hz": 1e8},
       "name": "差模转共模",

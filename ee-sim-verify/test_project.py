@@ -28,6 +28,22 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_unresolved_weave_angle(self):
+        item = next(c for c in json.loads(EXAMPLE.read_text())["checks"] if c["id"] == "PCB-13")
+        with tempfile.TemporaryDirectory() as folder:
+            board, config = [(EXAMPLE.parent/p).resolve() for p in item["args"][:2]]
+            model = json.loads(config.read_text())
+            model.update(installed_deg=15, candidate_deg=[], angle_max_samples=3)
+            path = Path(folder)/"window.json"
+            path.write_text(json.dumps(model))
+            item["args"][:2] = [str(board), str(path)]
+            report, _ = self.execute([item], code=3)
+            self.assertEqual(report["counts"], {"incomplete": 1})
+            self.assertIsNone(report["results"][0]["metrics"][3]["value"])
+            item["args"].extend(["--angle-max-samples", "100"])
+            report, _ = self.execute([item])
+            self.assertEqual(report["counts"], {"within": 1})
+
     def test_partial_esr_curve(self):
         item = next(c for c in json.loads(EXAMPLE.read_text())["checks"] if c["id"] == "PWR-10")
         with tempfile.TemporaryDirectory() as folder:
@@ -56,7 +72,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 13, "outside": 64, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 13, "outside": 65, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -128,6 +144,10 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(coupled["status"], "outside")
         self.assertAlmostEqual(coupled["metrics"][0]["value"], -1.27579722)
         self.assertEqual(coupled["metrics"][-1]["value"], 13)
+        angle = by_id["PCB-13"]
+        self.assertEqual(angle["status"], "outside")
+        self.assertEqual(angle["metrics"][4]["value"], 15)
+        self.assertAlmostEqual(angle["metrics"][5]["value"], .052155175)
         layers = by_id["PCB-12"]
         self.assertEqual(layers["status"], "outside")
         self.assertAlmostEqual(layers["metrics"][1]["value"]-layers["metrics"][0]["value"], .6)
