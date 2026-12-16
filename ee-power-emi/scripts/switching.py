@@ -100,9 +100,22 @@ def analyze(root, plan, case):
         raise ValueError("Use two ordered, non-overlapping windows")
     if max(on[1], off[1])-min(on[0], off[0]) > 1e6/khz*(1+1e-12):
         raise ValueError("Select one pair of edges inside one switching period")
-    lag = finite(cfg.get("current_lag_ns", 0))
+    calibration = None
+    shifts = list(map(finite, cfg.get("residual_ns", [])))
+    if "calibration" in cfg:
+        from probe_delay import calibrate
+        if "current_lag_ns" in cfg:
+            raise ValueError("Choose calibration or current_lag_ns")
+        calibration = calibrate(root/cfg["calibration"], dut=root/case["file"])
+        lag = calibration["current_lag_ns"]
+        if lag is None:
+            return dict(nominal=None, worst=None, sweeps=[], limit_mw=limit, switch_khz=khz,
+                        calibration=calibration, incomplete=True, status="unconfirmed")
+        shifts.extend(calibration["residual_ns"])
+    else:
+        lag = finite(cfg.get("current_lag_ns", 0))
     rows = []
-    for shift in dict.fromkeys([0., *map(finite, cfg.get("residual_ns", []))]):
+    for shift in dict.fromkeys([0., *shifts]):
         correction = lag+shift
         a, b = (window(data, w, correction, gap) for w in (on, off))
         row = dict(residual_ns=shift, applied_ns=correction, turn_on=a, turn_off=b)
@@ -117,8 +130,11 @@ def analyze(root, plan, case):
                 key=lambda r: r["switching_mw"], default=None)
     incomplete = any(r["status"] == "unconfirmed" for r in rows)
     failed = any(r["status"] == "over" for r in rows)
-    return dict(nominal=rows[0], worst=worst, sweeps=rows, limit_mw=limit, switch_khz=khz,
+    report = dict(nominal=rows[0], worst=worst, sweeps=rows, limit_mw=limit, switch_khz=khz,
                 incomplete=incomplete, status="over" if failed else "unconfirmed" if incomplete else "within")
+    if calibration is not None:
+        report["calibration"] = calibration
+    return report
 
 
 def run(path):
@@ -138,6 +154,6 @@ if __name__ == "__main__":
     try:
         result = run(parser.parse_args().config)
         print(json.dumps(result, indent=2, allow_nan=False))
-    except (OSError, KeyError, ValueError, TypeError, AttributeError, ArithmeticError) as exc:
+    except (OSError, KeyError, ValueError, TypeError, AttributeError, ArithmeticError, csv.Error) as exc:
         parser.error(str(exc))
     raise SystemExit({"within": 0, "over": 1, "unconfirmed": 3}[result["sampled_status"]])

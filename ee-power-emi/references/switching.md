@@ -61,3 +61,25 @@ ngspice -n -b ee-power-emi/assets/switching.cir
 - max_gap_ns 是窗口中任一路允许的最大原始采样间隔，包含边界插值用到的相邻采样点。根据最快边沿、带宽和测量精度设定。工具合并两路对齐后的时间节点，逐段对两条直线的乘积作二次多项式积分，按各自的过零点拆分正负面积，并检查内部极值。该算法在分段线性假设下精确，无法恢复仪器未捕获的尖峰。
 - nominal 是中心校正结果。sweeps 中每项保留 applied_ns、turn_on、turn_off、switching_mw 和裕量。每个事件给出 net_nj、positive_nj、returned_nj、峰值功率及时间。两窗合计为负时，检查极性、测量偏置和储能变化，工具标为待确认。
 - 校正后越出记录范围或遇到过大间隔时，保留原因并跳过该积分，不外推。所有点达标返回 0，有确定超限返回 1，输入错误返回 2，只有证据不足而无确定超限返回 3。若同时有超限和缺测，incomplete 仍为 true，核查缺测点后再判断。
+
+## 从独立夹具估计探头时延
+
+参考 [Tektronix 探头时延校正说明](https://www.tek.com/en/documents/technical-brief/effective-measurement-of-signals-in-silicon-carbide-%28sic%29-power-electronics-systems)，先调零并校准增益，接入接近纯电阻的夹具。保持测量线缆、探头量程、带宽、采样率和示波器通道补偿设置一致。用独立校准记录测量通道差。若示波器已经校正，只测剩余差值。
+
+在本技能目录运行以下命令。第一个命令单独检查夹具，第二个命令读取校准配置并对开关波形积分。
+
+```sh
+python3 scripts/probe_delay.py assets/probe_delay.json
+python3 scripts/switching.py assets/switching_calibrated.json
+```
+
+[夹具配置](../assets/probe_delay.json) 的每个 edges 条目为四个递增时间点 a、b、c、d，单位为秒。对[同步记录](../assets/probe_delay.csv)的各通道分别处理。
+
+1. 在 [a,b]、[c,d] 中各取至少两个样本的中位数作为起止平台。选择已稳定的区段。确认幅度足以区分平台与噪声。
+2. 在 [b,c] 中按起止平台差的 20%、50%、80% 分别线性插值。下降沿同样从起始平台算起。各阈值只允许一次穿越。两个通道允许反相，但各沿极性关系须一致。此处的三交点是工具的诊断方法。
+3. 每对交点计算电流时间减电压时间，再扣除已知夹具固有延迟 fixture_lag_ns。正值表示电流通道滞后。至少覆盖一次电压上升和一次下降。各沿 50% 结果的中位数作为中心，所有交点与中心的差组成 residual_ns。
+4. 用 max_residual_ns 限制最大绝对偏差。多次穿越、方向缺失、平台不足或间隔超过 max_gap_ns 时检查原始记录。若已知延迟跨度超过两倍限值，即使其余记录缺失也能确定超限。完整通过返回 0，超限返回 1，输入错误返回 2，仅证据不足返回 3。仅通过时给出可用的 current_lag_ns。
+
+[校准积分示例](../assets/switching_calibrated.json) 的 calibration 相对开关配置文件解析，夹具 CSV 相对夹具配置解析。与手动 current_lag_ns 二选一。可追加 residual_ns 作为额外扫描点。校准不通过时，switching.py 保留校准结果并将对应功率标为待确认。校准中允许反相不代表自动翻转被测电流极性。
+
+示例中两路合成斜坡分别持续 2 ns 和 3 ns，电流晚起步 0.2 ns。半幅差 0.7 ns，扣除夹具 0.1 ns 后得到 0.6 ns。两侧交点的残差为 ±0.3 ns。慢沿在这些点上的最大功率为 32.5265 mW。原示例额外扫描至 ±0.5 ns 后超限。交点残差只能表征这组边沿的形状差异，不能代替完整的时延不确定度或频率响应校正。

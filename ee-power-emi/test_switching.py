@@ -84,3 +84,32 @@ class SwitchingTests(unittest.TestCase):
         self.plan["turn_on_s"] = [0, 1e-9]
         self.csv.write_text("time_s,vds_v,id_a\n0,1,1\n0,1,1\n")
         self.solve(2)
+
+    def test_fixture_correction_and_extra_residuals(self):
+        self.plan.pop("current_lag_ns")
+        self.plan["calibration"] = str(ROOT/"assets/probe_delay.json")
+        self.plan["residual_ns"] = []
+        case = self.solve()["cases"]["slow"]
+        self.assertEqual(case["nominal"]["applied_ns"], .6)
+        self.assertEqual(len(case["sweeps"]), 3)
+        self.assertAlmostEqual(case["worst"]["switching_mw"], 32.5265)
+        self.plan["residual_ns"] = [.3, -.5]
+        case = self.solve(1)["cases"]["slow"]
+        self.assertEqual(len(case["sweeps"]), 4)
+        self.assertAlmostEqual(case["worst"]["switching_mw"], 33.4375)
+
+    def test_uncertain_fixture_does_not_rate_dut(self):
+        self.plan["calibration"] = "fixture.json"
+        path = self.base/"fixture.json"
+        cfg = json.loads((ROOT/"assets/probe_delay.json").read_text())
+        cfg.update(file=str(ROOT/"assets/probe_delay.csv"), max_residual_ns=.1)
+        path.write_text(json.dumps(cfg))
+        self.solve(2)
+        self.plan.pop("current_lag_ns")
+        case = self.solve(3)["cases"]["slow"]
+        self.assertEqual(case["calibration"]["sampled_status"], "over")
+        self.assertIsNone(case["nominal"])
+        self.assertFalse(case["sweeps"])
+        cfg.update(file="switching.csv")
+        path.write_text(json.dumps(cfg))
+        self.solve(2)

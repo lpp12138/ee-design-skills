@@ -1,0 +1,7 @@
+{
+  "file": "probe_delay.csv",
+  "fixture_lag_ns": 0.1,
+  "max_residual_ns": 0.35,
+  "max_gap_ns": 0.2,
+  "edges": [[0, 1e-9, 6e-9, 7e-9], [7e-9, 8e-9, 14e-9, 15e-9]]
+}
