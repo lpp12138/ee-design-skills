@@ -166,7 +166,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --only RF-16 --only EMI-07 --out reports/selected
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、70 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 14 项满足、70 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 [扫频覆盖示例](ee-sim-verify/references/project.md#检查扫频覆盖) 展示了相同频段、点数和最大间隔如何漏掉 100 MHz 陷波。可用 sweep 指定必测点，查看各级插值位置和复测区间。用 [retest.py 生成复测清单](ee-sim-verify/references/project.md#从报告生成复测清单)，可为两版的各级输入分别补齐直接采样点。
 
@@ -201,6 +201,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 - [ADC 电源纹波与调制边带](ee-analog-precision/references/psrr.md) 支持读入多负载电源报告，合并同频混叠项。示例中两条约 20 µV 的谱线在采样后同相叠加，超过 30 µV 预算。
 - [宽带噪声折叠](ee-analog-precision/references/aliasing.md) 从驱动级模型或单边噪声密度 CSV 计算采样后的带内噪声，分开报告原始通带与各镜像的贡献。
 - [PWM 电流采样窗口](ee-analog-precision/references/pwm_sense.md) 从同步波形求各脉冲共同满足误差带和采集时间的触发刻度，保留再次越界造成的分离窗口。用 pwm_validate.py 锁定推荐刻度，在独立波形中定位余量最小的脉冲。
+- [PWM 分档采样表](ee-analog-precision/references/pwm_sense.md#按指令脉宽分档) 按本周期生效的指令选取触发刻度，逐档报告已测试的脉宽与最差余量。
 - [双向电流检测误差](ee-analog-precision/references/current_sense.md) 比较分流器阻值和 Kelvin 取样，检查冷热工况、共模和输出摆幅，用 ngspice 复核自热。
 - [运放噪声预算](ee-analog-precision/references/noise.md) 按频率积分电阻热噪声和运放电压、电流噪声，用 ngspice 复核白噪声。示例比较两种源阻抗对应的 ADC 输入 RMS 码数。
 - [ADC 码密度](ee-analog-precision/references/histogram.md) 从斜坡或正弦采样估算 DNL、端点 INL 与缺码候选，支持原始码流和汇总计数。

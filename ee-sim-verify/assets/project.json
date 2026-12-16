@@ -983,6 +983,19 @@
       ]
     },
     {
+      "id": "CSA-04",
+      "name": "按 PWM 指令脉宽分档采样",
+      "tool": "pwm_table",
+      "args": ["../../ee-analog-precision/assets/pwm_table.json", "--select", "../../ee-analog-precision/assets/pwm_table_select.csv", "--check", "../../ee-analog-precision/assets/pwm_table_check.csv"],
+      "input_indices": [2, 4],
+      "evidence": "两档合成脉冲，正向电流选窗，反向电流验证",
+      "source": "每档选窗和验证各至少两个脉冲，全部验证脉冲满足误差带和采集时长",
+      "metrics": [
+        {"path": "validated_bins", "label": "通过档数", "min": 2},
+        {"path": "failed_count", "label": "验证超限脉冲", "max": 0}
+      ]
+    },
+    {
       "id": "TIA-01",
       "name": "光电跨阻放大器补偿",
       "tool": "tia",
