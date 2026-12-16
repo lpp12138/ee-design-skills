@@ -396,6 +396,21 @@
       ]
     },
     {
+      "id": "PCB-12",
+      "name": "跨层玻纤偏斜与过孔延时差",
+      "tool": "kicad_weave",
+      "args": ["../../ee-pcb-layout/assets/pair.kicad_pcb", "../../ee-pcb-layout/assets/weave-layers.json"],
+      "input_indices": [0],
+      "evidence": "双层 KiCad 合成板，负腿含半圆弧。板层间布纹相位独立，比较等过孔延时与负腿额外 0.6 ps",
+      "source": "示例限值 14 ps，设计预留 0.5 ps，另计圆弧积分误差",
+      "metrics": [
+        {"path": "installed.cases.nominal.center_ps", "label": "标称中心值", "unit": "ps"},
+        {"path": "installed.cases.via_offset.center_ps", "label": "过孔偏差工况中心值", "unit": "ps"},
+        {"path": "installed.worst_abs_ps", "label": "最坏偏斜", "unit": "ps"},
+        {"path": "installed.margin_ps", "label": "最坏裕量", "unit": "ps", "min": 0}
+      ]
+    },
+    {
       "id": "SI-01",
       "sweep": {"required_hz": [1e8, 2e8, 3e8], "max_gap_hz": 1e8},
       "name": "差模转共模",
