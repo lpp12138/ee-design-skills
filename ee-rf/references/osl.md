@@ -53,3 +53,33 @@ uv run scripts/osl.py assets/osl/remate.json
 [重复接插示例](../assets/osl/remate.json) 在 2.45 GHz 保持反射幅度不变，将后两次相位分别偏移 ±0.012 rad。单次最大偏差约 0.003768，低于 0.005。两次相距约 0.007536，超过 0.006。worst_pair 定位到 verify_b.s1p 和 verify_c.s1p。该点的校准验证失败，整次运行返回 1 且不导出。只有连接次数不足时返回 3。已知超限优先保留。
 
 板例 RF-18 是失败诊断示例，独立于 RF-17 的单次校准演示。项目要求重复接插时，将 RF-15 的 input_from 指向实际承担这项验证的校准检查，以便校准失败时阻止下游使用未验证的结果。跨度和标准差描述这批观测，不包含所有温漂、线缆扰动或系统误差，也不直接给出待测件的误差半径。
+
+## 按参数生成标准件
+
+[Keysight 校准件定义说明](https://helpfiles.keysight.com/csg/e5080a/s3_cals/standards_tab.htm) 区分偏移段单程延迟、特性阻抗、损耗、开路边缘电容和短路残余电感。优先用与手中实物对应的厂家数据。以下示例使用合成参数。
+
+```sh
+python3 scripts/standard.py assets/osl/example_open.json --export open-model.s1p
+uv run scripts/osl.py assets/osl/offset.json --export corrected-offset.s1p
+```
+
+第一条按[开路示例](../assets/osl/example_open.json)中的 frequency_hz 和 z0_ohm 输出 S1P。第二条在[校准配置](../assets/osl/offset.json)的 standards 或 checks 中用 model 代替 ideal，自动使用实测网格和参考阻抗。不同件可混用两种定义，同一件只能选一种。内联模型不填 frequency_hz 和 z0_ohm。
+
+| kind | 终端参数 | 解释 |
+| --- | --- | --- |
+| open | capacitance_ff | 并联边缘电容，单位 fF。理想开路填 [0] |
+| short | inductance_ph | 串联残余电感，单位 pH。理想短路填 [0] |
+| load | resistance_ohm | 正实电阻，单位 Ω |
+
+电容和电感数组为从常数到三次项的 1 至 4 个系数。令 x = f / 10⁹ Hz，按 a₀ + a₁x + a₂x² + a₃x³ 求值。若原始公式以 Hz 为自变量、结果为 F 或 H，第 k 项分别乘 10^(15+9k) 或 10^(12+9k) 转成这里的系数。若来源另有显示倍率，先还原物理单位。min_hz 和 max_hz 可限制适用频段，超出范围或算出负电容、负电感返回 2。
+
+偏移段使用实数 line_ohm，默认等于参考阻抗。delay_ps 是单程延迟。loss_db 是单程、恒定的幅度衰减分贝数，两者默认 0。它与厂家按趋肤效应定义的 GΩ/s 参数量纲不同，不能直接填入。若频变损耗显著，请用包含该效应的 S1P 定义。下式中 τ 单位为秒，Z 是偏移段阻抗，Z₀ 是测量参考阻抗。
+
+```text
+Γ端 = (Z负载 − Z) / (Z负载 + Z)
+r = Γ端 × 10^(−loss_db / 10) × exp(−j4πfτ)
+ρ = (Z − Z₀) / (Z + Z₀)
+Γ面 = (r + ρ) / (1 + ρr)
+```
+
+[独立 ngspice 网表](../assets/standard.cir) 用 53 Ω 无损线、28 ps 单程延迟和 50 Ω 参考，在 1 至 10 GHz 各测 19 点。终端分别为 55 fF、40 pH 和 49.5 Ω。[测试](../test_standard_spice.py) 按端口电压验证复反射。RF-19 另用传输矩阵生成三件带 0.015 dB 单程损耗的合成记录，并用独立 S1P 验证件检查校准结果。这些算例不能证明特定实物校准件的准确度。

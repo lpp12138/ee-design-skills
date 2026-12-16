@@ -1,0 +1,56 @@
+{
+  "measured": "dut_raw.s1p",
+  "standards": [
+    {
+      "measured": "open_offset_raw.s1p",
+      "model": {
+        "kind": "open",
+        "delay_ps": 28,
+        "line_ohm": 53,
+        "loss_db": 0.015,
+        "min_hz": 1000000000.0,
+        "max_hz": 10000000000.0,
+        "capacitance_ff": [
+          55,
+          1.5,
+          -0.12,
+          0.01
+        ]
+      }
+    },
+    {
+      "measured": "short_offset_raw.s1p",
+      "model": {
+        "kind": "short",
+        "delay_ps": 28,
+        "line_ohm": 53,
+        "loss_db": 0.015,
+        "min_hz": 1000000000.0,
+        "max_hz": 10000000000.0,
+        "inductance_ph": [
+          40
+        ]
+      }
+    },
+    {
+      "measured": "load_offset_raw.s1p",
+      "model": {
+        "kind": "load",
+        "delay_ps": 28,
+        "line_ohm": 53,
+        "loss_db": 0.015,
+        "min_hz": 1000000000.0,
+        "max_hz": 10000000000.0,
+        "resistance_ohm": 49.5
+      }
+    }
+  ],
+  "checks": [
+    {
+      "ideal": "verify.s1p",
+      "measured": "verify_raw.s1p"
+    }
+  ],
+  "max_error": 0.005,
+  "min_rl_db": 10
+}

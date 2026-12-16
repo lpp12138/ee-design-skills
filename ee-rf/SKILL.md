@@ -5,7 +5,7 @@ description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈
 
 # 射频布局、匹配与验证
 
-先画出实际的信号路径，标出每段的端口、目标阻抗和测量面。只处理板上可控的部分。按型号和封装核对原厂设计，入口见 [厂商指南与应用边界](references/vendors.md)。处理未校准的单端口数据时，按 [单端口校准与独立验证](references/osl.md) 运行 scripts/osl.py，核对标准定义、独立件误差和导出状态。重复接插时用 remates 分开检查单次偏差与连接间复反射差。测量面与天线之间存在已知馈线时，按 [天线馈点去嵌](references/feed.md) 运行 scripts/feed.py，检查测量误差界与回代残差，导出馈点 S1P。按 [匹配损耗与公差](references/match_loss.md) 运行 scripts/match_loss.py，分别核对回损、匹配元件耗散和负载净吸收功率。若具备去嵌误差报告，用 --feed-report 传递复反射误差圆盘，按 [测量误差与匹配裕量](references/match_bounds.md) 判定候选。使用 scripts/match.py 比较 S1P 理想匹配候选或排查实测异常时读 [测量与仿真](references/lab.md)。
+先画出实际的信号路径，标出每段的端口、目标阻抗和测量面。只处理板上可控的部分。按型号和封装核对原厂设计，入口见 [厂商指南与应用边界](references/vendors.md)。处理未校准的单端口数据时，按 [单端口校准与独立验证](references/osl.md) 运行 scripts/osl.py，核对标准定义、独立件误差和导出状态。只有校准件参数时用 scripts/standard.py 生成 S1P 或在 model 中定义，先换算系数单位和单程延迟。重复接插时用 remates 分开检查单次偏差与连接间复反射差。测量面与天线之间存在已知馈线时，按 [天线馈点去嵌](references/feed.md) 运行 scripts/feed.py，检查测量误差界与回代残差，导出馈点 S1P。按 [匹配损耗与公差](references/match_loss.md) 运行 scripts/match_loss.py，分别核对回损、匹配元件耗散和负载净吸收功率。若具备去嵌误差报告，用 --feed-report 传递复反射误差圆盘，按 [测量误差与匹配裕量](references/match_bounds.md) 判定候选。使用 scripts/match.py 比较 S1P 理想匹配候选或排查实测异常时读 [测量与仿真](references/lab.md)。
 
 比较接收机前端方案时按 [噪声与灵敏度预算](references/receiver.md) 运行 scripts/receiver.py，核对天线噪温、通道等效带宽、解调门限和各级附加噪声。按 [双音与压缩余量](references/blockers.md) 运行 scripts/blockers.py，复核带内互调及各级峰值，另测实机阻塞。比较器件和排列时按 [多工况联合筛选](references/frontend.md) 运行 scripts/frontend.py，检查固定组合能否在所有工况达标，并分别记录两项最差裕量。
 

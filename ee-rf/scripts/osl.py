@@ -15,6 +15,7 @@ import numpy as np
 from cascade import load
 from feed import rl
 from transducer import wave
+from standard import generate
 
 
 def repeatability(group, values, reference):
@@ -93,15 +94,22 @@ def analyze(path, export):
         raise ValueError("Check max_error, min_rl_db and max_condition")
     paths = [path.parent/config["measured"]]
     names = ["dut"]
+    columns, measured, models = ["dut"], [paths[0]], {}
     for role, pairs in (("standard", standards), ("check", checks)):
         for j, pair in enumerate(pairs, 1):
-            for key in ("ideal", "measured"):
-                paths.append(path.parent/pair[key])
-                names.append(f"{role}_{j}_{key}")
-    # Reference definitions are shared by all connections of the same artifact.
-    # Keep each measured S1P only once in the input and retest manifests.
-    columns = list(range(len(paths)))
-    measured = [paths[0], *paths[2::2]]
+            prefix = f"{role}_{j}_"
+            if ("ideal" in pair) == ("model" in pair):
+                raise ValueError("Choose one of ideal S1P or model")
+            if "model" in pair:
+                models[prefix+"ideal"] = pair["model"]
+            else:
+                paths.append(path.parent/pair["ideal"])
+                names.append(prefix+"ideal")
+            columns.extend((prefix+"ideal", prefix+"measured"))
+            paths.append(path.parent/pair["measured"])
+            measured.append(paths[-1])
+            names.append(prefix+"measured")
+    # Remates share the same reference, including model-based definitions.
     groups = []
     for j, check in enumerate(checks, 1):
         if not {"remates", "max_span", "min_connections"}.intersection(check):
@@ -117,7 +125,7 @@ def analyze(path, export):
         for k, name in enumerate(extras, 2):
             group["indices"].append(len(columns)//2)
             group["files"].append(name)
-            columns.extend([2*index+1, len(paths)])
+            columns.extend([columns[2*index+1], f"check_{j}_connection_{k}"])
             paths.append(path.parent/name)
             measured.append(paths[-1])
             names.append(f"check_{j}_connection_{k}")
@@ -127,7 +135,10 @@ def analyze(path, export):
     freqs = nets[0].f
     if any(not np.array_equal(n.f, freqs) for n in nets):
         raise ValueError("Use identical frequency grids, without interpolation")
-    traces = np.column_stack([nets[k].s[:, 0, 0] for k in columns])
+    data = {name: net.s[:, 0, 0] for name, net in zip(names, nets)}
+    for name, model in models.items():
+        data[name] = list(generate(model, freqs, z0))
+    traces = np.column_stack([data[k] for k in columns])
     points = [solve(f, values, len(standards), tol, limit, bound, groups)
               for f, values in zip(freqs, traces)]
     worst = max((dict(hz=r["hz"], check=g["check"], files=g["files"], span=g["span"])
@@ -151,7 +162,7 @@ def analyze(path, export):
                         print(r["hz"], r["gamma"]["real"], r["gamma"]["imag"], file=out)
                 tmp.replace(export)
             output = str(export)
-    return dict(worst_pair=worst, max_span=worst["span"] if worst else None,
+    return dict(models=models, worst_pair=worst, max_span=worst["span"] if worst else None,
                 points=points, z0_ohm=z0, frequency_hz=[r["hz"] for r in valid],
                 inputs={k: dict(file=p.name, interpolated_hz=[]) for k, p in zip(names, paths)},
                 max_check_error=max((r["max_check_error"] for r in points if "max_check_error" in r), default=None),

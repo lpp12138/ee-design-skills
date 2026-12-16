@@ -1,0 +1,21 @@
+Three nonideal one-port standards behind 53 ohm lossless offsets
+* The 2 V AC source and each 50 ohm source resistor establish a 1 V
+* incident wave, so the port voltage minus 1 V gives complex S11.
+Vsrc src 0 DC 0 AC 2
+Ropen src po 50
+Topen po 0 co 0 Z0=53 TD=28p
+Copen co 0 55f
+Rshort src ps 50
+Tshort ps 0 ls 0 Z0=53 TD=28p
+Lshort ls 0 40p
+Rload src pl 50
+Tload pl 0 rl 0 Z0=53 TD=28p
+Rend rl 0 49.5
+.control
+set wr_singlescale
+set numdgt=15
+ac lin 19 1G 10G
+wrdata standard.dat v(po) v(ps) v(pl)
+quit
+.endc
+.end
