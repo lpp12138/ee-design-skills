@@ -774,6 +774,22 @@
       ]
     },
     {
+      "id": "RF-18",
+      "name": "单端口验证件重复接插",
+      "tool": "osl",
+      "args": ["../../ee-rf/assets/osl/remate.json"],
+      "sweep": {"required_hz": [2400000000,2450000000,2500000000], "max_gap_hz": 50000000},
+      "evidence": "沿用 RF-17 的合成测量，增加两次等幅相移的验证件接插记录",
+      "source": "同一验证件至少三次连接，单次复反射偏差 ≤0.005，两两复反射距离 ≤0.006",
+      "metrics": [
+        {"path": "max_check_error", "label": "最大单次偏差", "max": 0.005},
+        {"path": "max_span", "label": "最大接插差", "max": 0.006},
+        {"path": "worst_pair.hz", "label": "最差频点", "unit": "Hz"},
+        {"path": "worst_pair.files.0", "label": "记录一"},
+        {"path": "worst_pair.files.1", "label": "记录二"}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",

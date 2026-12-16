@@ -134,7 +134,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [匹配网络损耗与公差](ee-rf/references/match_loss.md) 对比反射、器件耗散与负载功率。示例的最差输入回损达到 16.99 dB，但负载最低只收到入射功率的 88.81%。
 
-[单端口校准](ee-rf/references/osl.md) 利用非理想标准件估算方向性、源匹配与反射跟踪误差，独立验证后导出校准 S1P。
+[单端口校准](ee-rf/references/osl.md) 利用非理想标准件估算方向性、源匹配与反射跟踪误差，独立验证后导出校准 S1P。[重复接插分析](ee-rf/references/osl.md#重复接插验证件) 区分固定偏差和各次连接的离散程度，列出最差频点与两份原始记录。
 
 [天线馈点去嵌](ee-rf/references/feed.md) 从测量 S1P 移除馈线 S2P，计算复反射误差传播，并能导出 S1P 供匹配工具使用。示例的最差回波损耗从仪器端 11.13 dB 降至馈点 5.77 dB。
 
@@ -168,7 +168,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --only RF-16 --only EMI-07 --out reports/selected
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 17 项满足、73 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 17 项满足、74 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 [扫频覆盖示例](ee-sim-verify/references/project.md#检查扫频覆盖) 展示了相同频段、点数和最大间隔如何漏掉 100 MHz 陷波。可用 sweep 指定必测点，查看各级插值位置和复测区间。用 [retest.py 生成复测清单](ee-sim-verify/references/project.md#从报告生成复测清单)，可为两版的各级输入分别补齐直接采样点。
 

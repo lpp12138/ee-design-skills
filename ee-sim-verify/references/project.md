@@ -123,7 +123,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --rer
 | stability | 放大器 S2P，检查带内外无条件稳定判据、双向 μ 裕量和最差端接 |
 | cascade | 按信号方向排列的多个 S2P，复核插损与两端回波损耗 |
 | match_loss | [匹配网络耗散](../../ee-rf/references/match_loss.md)，检查标称值、公差组合和负载净吸收功率 |
-| osl | [单端口校准](../../ee-rf/references/osl.md)，按独立验证件的复反射偏差和待测件回损分别判定，见 RF-17 |
+| osl | [单端口校准](../../ee-rf/references/osl.md)，按独立验证件的复反射偏差、重复接插差异和待测件回损分别判定，见 RF-17、RF-18 |
 | feed | [天线馈点去嵌](../../ee-rf/references/feed.md)，从 S1P 和馈线 S2P 还原馈点反射，按误差区间判断回损 |
 | deembed | 组合 S2P 和左右夹具或 2xThru，提取器件 S 参数并回代 |
 | tdr | 等间隔复数反射数据，计算时窗内的表观阻抗和连续超限区间 |

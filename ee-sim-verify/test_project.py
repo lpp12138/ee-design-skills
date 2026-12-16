@@ -88,7 +88,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 17, "outside": 73, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 17, "outside": 74, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -126,6 +126,12 @@ class ProjectTests(unittest.TestCase):
         self.assertAlmostEqual(lossy["metrics"][0]["value"], 15.697563419)
         self.assertAlmostEqual(lossy["metrics"][1]["value"], 88.235236378)
         self.assertEqual(lossy["metrics"][3]["value"], "alternate")
+        remate = by_id["RF-18"]
+        self.assertEqual(remate["status"], "outside")
+        self.assertEqual(remate["data"]["failed_hz"], [2450000000])
+        self.assertAlmostEqual(remate["data"]["max_span"], .007535972)
+        self.assertIn("verify_b.s1p", summary)
+        self.assertIn("verify_c.s1p", summary)
         osl = by_id["RF-17"]
         self.assertEqual(osl["status"], "within")
         self.assertEqual(osl["coverage"]["direct_count"], 3)

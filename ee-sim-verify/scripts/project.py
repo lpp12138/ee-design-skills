@@ -480,9 +480,13 @@ def markdown(report):
             details += f"<br>跳过 {len(skipped)} 点，{preview}" + ("…" if len(skipped) > 4 else "")
         if "sweep" in spec and "coverage" in row:
             v = row["coverage"]
-            details += f'<br>原始频点 {v["direct_count"]}/{v["samples"]}'
+            if spec["tool"] == "osl":
+                details += f'<br>校准有效频点 {v["direct_count"]}/{len(row["data"]["points"])}'
+            else:
+                details += f'<br>原始频点 {v["direct_count"]}/{v["samples"]}'
             if v["missing_hz"]:
-                details += "<br>缺少 " + "、".join(f"{hz:.10g} Hz" for hz in v["missing_hz"][:4])
+                missing_label = "缺少有效校准 " if spec["tool"] == "osl" else "缺少 "
+                details += "<br>" + missing_label + "、".join(f"{hz:.10g} Hz" for hz in v["missing_hz"][:4])
                 if len(v["missing_hz"]) > 4:
                     details += f' 等 {len(v["missing_hz"])} 点'
             if v["excess_gaps"]:
