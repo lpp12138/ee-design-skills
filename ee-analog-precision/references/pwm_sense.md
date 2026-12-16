@@ -90,3 +90,19 @@ python3 scripts/pwm_table.py assets/pwm_table.json \
 [选窗波形](../assets/pwm_table_select.csv) 的两档恢复时间不同，fixed_common_ticks 为空。[验证波形](../assets/pwm_table_check.csv) 反转电流方向并将恢复延长 100 ns。仅所有档通过时输出 validated_table。逐档查看 select_commands、check_commands 和 worst。此合成例没有验证 299、300 等档位交界点，工程使用前还要补测边界、跨档切换、温度和负载组合。
 
 档内交集为空或验证超限返回 1，指令超范围、脉冲内指令变化等输入错误返回 2，只有缺口或样本不足返回 3。缺口可能遮住任一档的脉冲。选窗记录不完整时不锁定整张表，验证记录不完整时保留已知失败。failed_count 只计实际按锁定刻度检查出的失败脉冲，应同时检查各档状态。
+
+## 核对跨档触发日志
+
+先保存上一节的标准输出为 table.json。再从同一计时基准采集 PWM 有效沿、当期生效指令和 ADC 触发标记，按周期整理为[事件日志](../assets/pwm_trigger.csv)。
+
+```sh
+python3 scripts/pwm_table.py assets/pwm_table.json --select assets/pwm_table_select.csv \
+  --check assets/pwm_table_check.csv > table.json
+python3 scripts/pwm_trigger.py table.json assets/pwm_trigger.csv --tolerance-ticks 0.5
+```
+
+- cycle 是展开计数器回绕后的递增周期号，command_ticks 是当期脉宽指令。trigger_tick 等于从本周期有效沿到触发标记的时间差除以 tick_ns，可有小数。剔除已标定的测量通道固定偏移。ADC 转换完成中断时间含有额外延迟，不能直接代入。
+- 每周期只填一个读数。缺读数留空。若硬件产生多次触发，应先检查原始事件序列，此格式无法评价多次触发。容差由时序预算和测量分辨率确定，示例 ±0.5 刻度对应 ±5 ns，含两端。
+- 每个内边界 k 都要看到 k−1 到 k 及反方向的连续周期，且两次都有读数。directions 记录覆盖次数，覆盖允许包含失败样本。周期缺号时不跨缺口统计。单档只检查触发偏差。
+- 超出当期容差且落入上一周期目标容差时标记 previous_match。第 41、43 周期分别偏差 −184.9、+185 刻度。优先核对日志对齐、[影子寄存器装载事件](https://www.ti.com/lit/an/sprad12a/sprad12a.pdf#page=22)和写入时机。两次巧合匹配不能单独确定原因。
+- 全部满足返回 0。存在已知偏差返回 1。输入格式错误返回 2。未取得有效刻度表、缺失读数或周期、方向覆盖不足且没有已知偏差返回 3。此项仅核对触发位置，交界点的模拟误差仍需同步采集电流波形验证。
