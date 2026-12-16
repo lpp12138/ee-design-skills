@@ -83,3 +83,21 @@ python3 scripts/switching.py assets/switching_calibrated.json
 [校准积分示例](../assets/switching_calibrated.json) 的 calibration 相对开关配置文件解析，夹具 CSV 相对夹具配置解析。与手动 current_lag_ns 二选一。可追加 residual_ns 作为额外扫描点。校准不通过时，switching.py 保留校准结果并将对应功率标为待确认。校准中允许反相不代表自动翻转被测电流极性。
 
 示例中两路合成斜坡分别持续 2 ns 和 3 ns，电流晚起步 0.2 ns。半幅差 0.7 ns，扣除夹具 0.1 ns 后得到 0.6 ns。两侧交点的残差为 ±0.3 ns。慢沿在这些点上的最大功率为 32.5265 mW。原示例额外扫描至 ±0.5 ns 后超限。交点残差只能表征这组边沿的形状差异，不能代替完整的时延不确定度或频率响应校正。
+
+[ngspice 夹具网表](../assets/probe_delay.cir) 用匹配传输线给电流监测信号引入 0.7 ns 延迟。[回归测试](../test_probe_spice.py) 检查六个交点，扣除 0.1 ns 夹具延迟后得到 0.6 ns。交换通道并反转夹具修正的符号后应为 −0.6 ns。
+
+## 叠加电压和电流零点偏移
+
+[Tektronix 开关损耗测量指南](https://www.tek.com/en/documents/application-note/measuring-power-supply-switching-loss-oscilloscope) 说明了差分探头的直流偏移及电流探头剩磁和放大器偏移的影响。按设备说明完成调零和消磁，在同一量程、带宽和采集设置下记录测量前后的零输入读数。两次记录之间若再次调零，应重新划分测量批次。
+
+```sh
+python3 scripts/switching.py assets/switching_zero.json
+```
+
+在[开关配置](../assets/switching_zero.json)中为整批或各工况设置 zero。独立的[零输入 CSV](../assets/switching_zero.csv) 用 stage 区分 before 与 after，vds_v 和 id_a 分别为零输入时的读数，单位 V 和 A。每阶段至少 min_samples 行。不要用被测器件导通压降或关断漏电流当作探头零点。
+
+- 中心修正值为两阶段中位数的平均值。drift 为后测中位数减前测中位数。各通道以两阶段所有样本的最小和最大值为边界，向外扩展非负余量 extra_v 和 extra_a。缺少规定样本时不计算该工况的功率。
+- 每个时延点使用相同的一对零偏修正开通与关断窗口。设记录值为 V、I，零输入读数为 v₀、i₀。积分使用 (V−v₀)(I−i₀)，包含交叉项 v₀i₀。固定时延和窗口时，净能量对两项常量偏移分别为线性加常数，矩形范围内的极值可由四个角点求出。中心点另算，重复点合并。
+- lowest 与 worst 给出扫描中的最小和最大净功率。该范围假设两个通道的零偏可独立取值，在两段积分窗内各自恒定。样本极值及外扩余量是工程假设，没有统计置信度。此方法不涵盖增益误差、快速漂移或离散时延点之间的极值。
+
+示例的零偏范围为 ±13 mV、±8 mA。三种时延与五种零偏组合得到每工况 15 点。慢沿中心为 32 mW，仅扫描时延时上限为 32.5265 mW，叠加零偏后为 31.025664 至 33.504164 mW。33 mW 的示例预算在部分组合下超限。原始波形与零输入数据均为合成数据。

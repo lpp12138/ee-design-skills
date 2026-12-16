@@ -3,7 +3,9 @@ import argparse
 from bisect import bisect_left, bisect_right
 import csv
 import json
+from itertools import product
 import math
+from statistics import median
 from pathlib import Path
 
 
@@ -89,6 +91,42 @@ def window(data, bounds, lag, max_gap):
                 peak_at_s=peak[1]*1e-9, max_gap_ns=gap)
 
 
+def zero_offsets(root, case, spec):
+    source = root/spec["file"]
+    if source.samefile(root/case["file"]):
+        raise ValueError("Use an independent zero recording")
+    minimum = spec["min_samples"]
+    if type(minimum) is not int or minimum < 1:
+        raise ValueError("Expected positive min_samples per stage")
+    stages = {"before": [], "after": []}
+    names = ("vds_v", "id_a")
+    extra = [finite(spec.get("extra_v", 0)), finite(spec.get("extra_a", 0))]
+    if min(extra) < 0:
+        raise ValueError("Expected nonnegative offset allowances")
+    with source.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.DictReader(stream)
+        if any((reader.fieldnames or []).count(k) != 1 for k in ("stage", *names)):
+            raise ValueError("Expected stage,vds_v,id_a")
+        for row in reader:
+            stages[row["stage"]].append([finite(row[k]) for k in names])
+    counts = {key: len(rows) for key, rows in stages.items()}
+    result = dict(counts=counts, incomplete=min(counts.values()) < minimum)
+    if result["incomplete"]:
+        return result, []
+    bounds, centers = [], []
+    for j, name in enumerate(names):
+        before, after = ([row[j] for row in rows] for rows in stages.values())
+        a, b = median(before), median(after)
+        center = (a+b)/2
+        low = min(min(before), min(after))-extra[j]
+        high = max(max(before), max(after))+extra[j]
+        result[name] = dict(before=a, after=b, drift=b-a, center=center, bounds=[low, high])
+        bounds.append((low, high))
+        centers.append(center)
+    # For fixed lag the signed energy is bilinear in the two offsets.
+    return result, list(dict.fromkeys([tuple(centers), *product(*bounds)]))
+
+
 def analyze(root, plan, case):
     cfg = {**plan, **case}
     data = capture(root, case)
@@ -114,24 +152,36 @@ def analyze(root, plan, case):
         shifts.extend(calibration["residual_ns"])
     else:
         lag = finite(cfg.get("current_lag_ns", 0))
+    zero, offsets = None, [(0., 0.)]
+    if "zero" in cfg:
+        zero, offsets = zero_offsets(root, case, cfg["zero"])
     rows = []
-    for shift in dict.fromkeys([0., *shifts]):
-        correction = lag+shift
-        a, b = (window(data, w, correction, gap) for w in (on, off))
-        row = dict(residual_ns=shift, applied_ns=correction, turn_on=a, turn_off=b)
-        rows.append(row)
-        if "reason" in a or "reason" in b:
-            row.update(status="unconfirmed", switching_mw=None)
-            continue
-        mw = (a["net_nj"]+b["net_nj"])*khz/1000
-        status = "unconfirmed" if mw < 0 else "over" if mw > limit else "within"
-        row.update(status=status, switching_mw=mw, margin_mw=limit-mw)
+    for v0, i0 in offsets:
+        corrected = data if not (v0 or i0) else (
+            data[0], [v-v0 for v in data[1]], [i-i0 for i in data[2]])
+        for shift in dict.fromkeys([0., *shifts]):
+            correction = lag+shift
+            a, b = (window(corrected, w, correction, gap) for w in (on, off))
+            row = dict(residual_ns=shift, applied_ns=correction, turn_on=a, turn_off=b)
+            if zero is not None:
+                row.update(zero_v=v0, zero_a=i0)
+            rows.append(row)
+            if "reason" in a or "reason" in b:
+                row.update(status="unconfirmed", switching_mw=None)
+                continue
+            mw = (a["net_nj"]+b["net_nj"])*khz/1000
+            status = "unconfirmed" if mw < 0 else "over" if mw > limit else "within"
+            row.update(status=status, switching_mw=mw, margin_mw=limit-mw)
     worst = max((r for r in rows if r["switching_mw"] is not None),
                 key=lambda r: r["switching_mw"], default=None)
-    incomplete = any(r["status"] == "unconfirmed" for r in rows)
+    incomplete = not rows or any(r["status"] == "unconfirmed" for r in rows)
     failed = any(r["status"] == "over" for r in rows)
-    report = dict(nominal=rows[0], worst=worst, sweeps=rows, limit_mw=limit, switch_khz=khz,
+    report = dict(nominal=rows[0] if rows else None, worst=worst, sweeps=rows, limit_mw=limit, switch_khz=khz,
                 incomplete=incomplete, status="over" if failed else "unconfirmed" if incomplete else "within")
+    if zero is not None:
+        report["zero"] = zero
+        report["lowest"] = min((r for r in rows if r["switching_mw"] is not None),
+                               key=lambda r: r["switching_mw"], default=None)
     if calibration is not None:
         report["calibration"] = calibration
     return report

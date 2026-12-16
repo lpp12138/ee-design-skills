@@ -113,3 +113,47 @@ class SwitchingTests(unittest.TestCase):
         cfg.update(file="switching.csv")
         path.write_text(json.dumps(cfg))
         self.solve(2)
+
+    def prepare_zero(self, samples):
+        self.csv.write_text("time_s,vds_v,id_a\n0,2,3\n4e-9,2,3\n")
+        self.plan.update(cases={"one": {"file": "switching.csv"}}, residual_ns=[], current_lag_ns=0,
+                         max_gap_ns=4, turn_on_s=[0, 1e-9], turn_off_s=[3e-9, 4e-9],
+                         zero={"file": "zero.csv", "min_samples": 1})
+        (self.base/"zero.csv").write_text("stage,vds_v,id_a\n"+samples)
+
+    def test_zero_corners_and_cross_term(self):
+        self.prepare_zero("before,0.1,-0.3\nafter,0.3,-0.1\n")
+        self.plan["zero"].update(extra_v=.05, extra_a=.02)
+        case = self.solve()["cases"]["one"]
+        self.assertEqual(len(case["sweeps"]), 5)
+        self.assertAlmostEqual(case["nominal"]["switching_mw"], 2*1.8*3.2)
+        self.assertAlmostEqual(case["worst"]["switching_mw"], 2*1.95*3.32)
+        self.assertAlmostEqual(case["lowest"]["switching_mw"], 2*1.65*3.08)
+        self.assertAlmostEqual(case["zero"]["id_a"]["drift"], .2)
+
+    def test_zero_deduplication_and_missing_stage(self):
+        self.prepare_zero("before,0,0\nafter,0,0\n")
+        self.assertEqual(len(self.solve()["cases"]["one"]["sweeps"]), 1)
+        self.prepare_zero("before,0,0\n")
+        case = self.solve(3)["cases"]["one"]
+        self.assertTrue(case["zero"]["incomplete"])
+        self.assertIsNone(case["worst"])
+        self.assertIsNone(case["nominal"])
+
+    def test_bad_zero_record(self):
+        self.prepare_zero("before,0,0\nafter,0,0\n")
+        self.plan["zero"]["extra_a"] = -.01
+        self.solve(2)
+        self.prepare_zero("before,0,nan\nafter,0,0\n")
+        self.solve(2)
+        self.plan["zero"]["file"] = "switching.csv"
+        self.solve(2)
+
+    def test_calibrated_zero_corners(self):
+        self.plan = json.loads((ROOT/"assets/switching_zero.json").read_text())
+        self.plan["calibration"] = str(ROOT/"assets/probe_delay.json")
+        self.plan["zero"]["file"] = str(ROOT/"assets/switching_zero.csv")
+        case = self.solve(1)["cases"]["slow"]
+        self.assertEqual(len(case["sweeps"]), 15)
+        self.assertAlmostEqual(case["nominal"]["switching_mw"], 32)
+        self.assertAlmostEqual(case["worst"]["switching_mw"], 33.504164)
