@@ -428,6 +428,21 @@
       ]
     },
     {
+      "id": "PCB-14",
+      "name": "整板多差分对联合选角",
+      "tool": "kicad_weave",
+      "args": ["../../ee-pcb-layout/assets/weave.kicad_pcb", "../../ee-pcb-layout/assets/weave-panel.json"],
+      "input_indices": [0],
+      "evidence": "三组不同方向的合成 KiCad 走线，六种候选方向，旋转公差 ±0.4°",
+      "source": "各对分别满足自己的偏斜预算，选整板最小裕量下界最大的可行方向",
+      "metrics": [
+        {"path": "installed.margin_ps", "label": "当前最小裕量", "unit": "ps", "min": 0},
+        {"path": "feasible", "label": "共同满足的方向数"},
+        {"path": "recommendation_deg", "label": "建议拼板角度", "unit": "°"},
+        {"path": "best.margin_lower_ps", "label": "最高裕量下界", "unit": "ps"}
+      ]
+    },
+    {
       "id": "SI-01",
       "sweep": {"required_hz": [1e8, 2e8, 3e8], "max_gap_hz": 1e8},
       "name": "差模转共模",
