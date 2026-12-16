@@ -11,6 +11,7 @@ from pathlib import Path
 import sexpdata
 
 from weave_panel import panel
+from weave_plot import export_svg
 from kicad_routes import field, graph, point, route_edges, routed_nets
 from weave import analyze, angle_options, bound, curvature, number, pair, rank_angles, read_config
 
@@ -175,10 +176,12 @@ def main():
     p.add_argument("board", type=Path)
     p.add_argument("config", type=Path)
     angle_options(p)
+    p.add_argument("--svg", type=Path, help="Export an angle and skew margin chart")
     args = p.parse_args()
     try:
         board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
         report = evaluate(board, read_config(args))
+        export_svg(args.svg, report, args.config, args.board)
         print(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False))
     except (ValueError, OSError, KeyError, TypeError, ArithmeticError, AttributeError,
             IndexError, AssertionError, sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:

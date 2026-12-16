@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 
 from weave_panel import panel
+from weave_plot import export_svg
 
 
 def number(x):
@@ -191,9 +192,11 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("config", type=Path)
     angle_options(p)
+    p.add_argument("--svg", type=Path, help="Export an angle and skew margin chart")
     args = p.parse_args()
     try:
         report = analyze(read_config(args))
+        export_svg(args.svg, report, args.config)
         print(json.dumps(report, indent=2, allow_nan=False, ensure_ascii=False))
     except (ValueError, KeyError, OSError, TypeError, AttributeError, ArithmeticError) as exc:
         p.error(str(exc))
