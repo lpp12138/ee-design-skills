@@ -106,3 +106,20 @@ python3 scripts/pwm_trigger.py table.json assets/pwm_trigger.csv --tolerance-tic
 - 每个内边界 k 都要看到 k−1 到 k 及反方向的连续周期，且两次都有读数。directions 记录覆盖次数，覆盖允许包含失败样本。周期缺号时不跨缺口统计。单档只检查触发偏差。
 - 超出当期容差且落入上一周期目标容差时标记 previous_match。第 41、43 周期分别偏差 −184.9、+185 刻度。优先核对日志对齐、[影子寄存器装载事件](https://www.ti.com/lit/an/sprad12a/sprad12a.pdf#page=22)和写入时机。两次巧合匹配不能单独确定原因。
 - 全部满足返回 0。存在已知偏差返回 1。输入格式错误返回 2。未取得有效刻度表、缺失读数或周期、方向覆盖不足且没有已知偏差返回 3。此项仅核对触发位置，交界点的模拟误差仍需同步采集电流波形验证。
+
+## 用同步触发标记复核实际采集窗口
+
+把 PWM、触发标记、放大器输出与参考电流放在同一时间轴上。下例要求每个有效脉冲内恰好一次触发，适用于单次采集。若系统有过采样或多路交错采样，应先分离被测通道。
+
+```sh
+python3 scripts/pwm_aperture.py assets/pwm_aperture.csv assets/pwm_aperture.json
+```
+
+[输入波形](../assets/pwm_aperture.csv) 在原四列之外增加 trigger_v。按[配置](../assets/pwm_aperture.json) 中的 trigger_threshold_v 插值检测上升沿，无需提供定时器刻度。先标定各测量通道的时延。trigger_latency_ns 填标记沿到实际采集开始的延迟。若标记已经代表采集开始，则填 0。jitter_ns 只覆盖标记未体现的剩余时序不确定度，避免重复扣除波形里已出现的抖动。
+
+[TI F29H85x 的 Cdd_Adc_GetDelayStamp](https://software-dl.ti.com/C2000/docs/mcal/F29H85x/latest/src/Modules/group__CDD__ADC.html) 可读取 SOC 触发到开始采集的延迟，单位为 SYSCLK 周期。若实测延迟受仲裁影响，可用观测上下界的中点作为固定延迟，半跨度并入剩余不确定度，并记录采集工况。检查计数器是否溢出。触发请求本身不能证明 ADC 已经执行了转换。
+
+- 有效区间含起点、不含终点。outside_ns 记录无效电平期间的触发时刻，相对首个样本。首尾不完整脉冲及缺口影响的脉冲不参与计数。采样间隔过大可能漏掉窄标记，需结合示波器带宽和最小脉宽判断。
+- 每个 events 条目中 trigger_ns 和 acquisition_start_ns 均相对于该脉冲的有效沿。对每个标记独立计算完整采集窗口余量。若全程无合格区间，余量为空，该次仍计入 failed_count。
+- 这组反向电流合成波形含四个完整脉冲和四次触发。第 3 个没有触发，第 4 个触发两次。第 2 个脉冲中标记在 1100 ns，计入 60 ns 延迟和 ±20 ns 抖动，最早开始为 1140 ns。合格窗口从 2225 ns 开始，余量为 −1085 ns。第 4 个脉冲的第二次采集也越界。
+- 缺触发、多触发、无效电平期间触发或采集越界均返回 1。输入错误返回 2。仅有数据缺口或完整脉冲数不足返回 3。无上述问题返回 0。统计以采到的边沿为准，未做毛刺过滤。

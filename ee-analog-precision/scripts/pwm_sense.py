@@ -17,11 +17,13 @@ def number(x):
     return v
 
 
-def capture(path, cfg, commands=False):
+def capture(path, cfg, commands=False, measured=False):
     origin = previous = None
     required = ("time_s", "pwm_v", "output_v", "reference_a")
     if commands:
         required += ("command_ticks",)
+    if measured:
+        required += ("trigger_v",)
     direction = {"high": 1, "low": -1}[cfg["active"]]
     threshold, zero, scale = (number(cfg[k]) for k in ("threshold_v", "zero_v", "v_per_a"))
     if not scale:
@@ -43,7 +45,9 @@ def capture(path, cfg, commands=False):
             if origin is None:
                 origin = t
             previous = t
-            yield (t-origin)*D("1e9"), direction*(pwm-threshold), out, ((out-zero)/scale-ref)*1000, command
+            marker = number(row["trigger_v"]) if measured else None
+            yield ((t-origin)*D("1e9"), direction*(pwm-threshold), out,
+                   ((out-zero)/scale-ref)*1000, command, marker)
 
 
 def clip(a, b, low, high, left, right):
@@ -81,27 +85,42 @@ def choose_tick(common):
     return (best[0]+best[1])//2 if best else None
 
 
-def analyze(path, cfg, *, validation=False, lookup=None):
-    tick, width, jitter, gap, limit = (number(cfg[k]) for k in
-        ("tick_ns", "acquisition_ns", "jitter_ns", "max_gap_ns", "max_error_ma"))
+def aperture(windows, t, width, jitter):
+    margins = [(min(t-jitter-a, b-t-width-jitter), a, b) for a, b in windows]
+    if not margins:
+        return dict(margin_ns=None, interval_ns=None)
+    margin, a, b = max(margins)
+    return dict(margin_ns=float(margin), interval_ns=[float(a), float(b)])
+
+
+def analyze(path, cfg, *, validation=False, lookup=None, measured=False):
+    width, jitter, gap, limit = (number(cfg[k]) for k in
+        ("acquisition_ns", "jitter_ns", "max_gap_ns", "max_error_ma"))
+    tick = None if measured else number(cfg["tick_ns"])
     latency = number(cfg.get("trigger_latency_ns", 0))
     lo, hi = map(number, cfg["output_range_v"])
-    installed, minimum = cfg["installed_tick"], cfg["min_pulses"]
-    if (min(tick, width, gap) <= 0 or min(jitter, limit, latency) < 0 or lo >= hi or
-            type(installed) is not int or installed < 0 or type(minimum) is not int or minimum < 1):
-        raise ValueError("Check timing, error limits, output range, pulse count and installed_tick")
+    minimum = cfg["min_pulses"]
+    installed = None if measured else cfg["installed_tick"]
+    if (min(width, gap) <= 0 or min(jitter, limit, latency) < 0 or lo >= hi or
+            type(minimum) is not int or minimum < 1):
+        raise ValueError("Check timing, error limits, output range and pulse count")
+    if not measured and (tick <= 0 or type(installed) is not int or installed < 0):
+        raise ValueError("Check tick_ns and installed_tick")
     pulses, violations = [], []
     common = previous = start = None
     gaps = discarded = 0
     leading_partial = False
     target = installed
-    for sample in capture(path, cfg, lookup is not None):
+    if measured:
+        threshold = number(cfg["trigger_threshold_v"])
+        outside = []
+    for sample in capture(path, cfg, lookup is not None, measured):
         if previous is None:
             leading_partial = sample[1] >= 0
             previous = sample
             continue
-        t0, g0, v0, e0, _ = previous
-        t1, g1, v1, e1, command = previous = sample
+        t0, g0, v0, e0, _, m0 = previous
+        t1, g1, v1, e1, command, m1 = previous = sample
         dt = t1-t0
         missing = dt > gap
         gaps += int(missing)
@@ -112,6 +131,21 @@ def analyze(path, cfg, *, validation=False, lookup=None):
             start = t0+dt*(-g0/(g1-g0))
             windows = []
             broken = False
+            if measured:
+                markers = []
+        if measured and not missing and m0 < threshold <= m1:
+            edge = t0+dt*((threshold-m0)/(m1-m0))
+            # Half-open active interval. A marker exactly at deassertion is outside.
+            if g0 < 0 and g1 < 0:
+                active = False
+            elif g0 >= 0 and g1 < 0:
+                active = edge < t0+dt*(-g0/(g1-g0))
+            else:
+                active = g0 >= 0 or edge >= start
+            if not active:
+                outside.append(float(edge))
+            elif start is not None:
+                markers.append(edge-start)
         if start is None:
             continue
         if lookup is not None and g1 >= 0 and command != active_command:
@@ -133,6 +167,10 @@ def analyze(path, cfg, *, validation=False, lookup=None):
         end = t0+dt*(-g0/(g1-g0))
         if broken:
             discarded += 1
+        elif measured:
+            events = [dict(trigger_ns=float(t), acquisition_start_ns=float(t+latency),
+                           **aperture(windows, t+latency, width, jitter)) for t in markers]
+            pulses.append(dict(start_ns=float(start), duration_ns=float(end-start), events=events))
         else:
             valid = []
             for left, right in windows:
@@ -146,19 +184,17 @@ def analyze(path, cfg, *, validation=False, lookup=None):
             if lookup is not None:
                 pulse.update(command_ticks=active_command, slot=slot)
             if validation and target is not None:
-                # A signed distance to the nearest admissible start interval, before quantization.
-                t = tick*target + latency
-                margins = [(min(t-jitter-a, b-t-width-jitter), a, b) for a, b in windows]
-                pulse.update(margin_ns=None, interval_ns=None)
-                if margins:
-                    margin, a, b = max(margins)
-                    pulse.update(margin_ns=float(margin), interval_ns=[float(a), float(b)])
+                pulse.update(aperture(windows, tick*target+latency, width, jitter))
             pulses.append(pulse)
             common = valid if common is None else intersect(common, valid)
         start = None
     if previous is None:
         raise ValueError("No waveform data")
     incomplete = bool(gaps or len(pulses) < minimum)
+    if measured:
+        return dict(file=path.name, pulses=pulses, pulse_count=len(pulses), incomplete=incomplete,
+                    gap_count=gaps, discarded_pulses=discarded, leading_partial=leading_partial,
+                    trailing_partial=start is not None, outside_ns=outside)
     status = "over" if violations else "unconfirmed" if incomplete else "within"
     selected = None if validation or incomplete else choose_tick(common or [])
     return dict(file=path.name, active=cfg["active"], pulse_count=len(pulses), pulses=pulses,
