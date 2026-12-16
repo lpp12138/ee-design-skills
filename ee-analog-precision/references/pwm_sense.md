@@ -51,3 +51,20 @@ python3 ee-analog-precision/scripts/pwm_sense.py ee-analog-precision/assets/pwm_
 - leading_partial 和 trailing_partial 标出首尾截断脉冲。failed_pulses 为保留的完整脉冲序号，从 1 开始。若没有共同刻度，recommended_tick 为空。
 - 相邻时间戳间隔超过 max_gap_ns 时，受影响脉冲不参与统计。记录中任一缺口都可能遮住脉冲，因此 gap_count 非零或有效脉冲不足 min_pulses 时，保留已算交集但不推荐刻度。未发现超限时这类情况返回 3。已有超限仍返回 1 并保留 incomplete 标记。
 - 在数据完整且当前设置满足时返回 0，输入错误返回 2。窄尖峰、触发标记毛刺、标记与真实开关时刻偏差均可能影响结果。示例假设 PWM 阈值穿越可靠，无法据采样间隔证明模拟带宽充分。
+
+## 用独立波形验证固定刻度
+
+在本技能目录执行。选窗和验证各自支持多个输入，重复使用相应参数即可。每份记录单独检查 min_pulses 和缺口。
+
+```sh
+python3 scripts/pwm_validate.py assets/pwm_sense.json \
+  --select assets/pwm_sense.csv --check assets/pwm_holdout.csv
+```
+
+先对全部选窗记录求交集并锁定 locked_tick，再对验证记录逐脉冲计算余量。selection 中的 failed_count 评价原 installed_tick，顶层 failed_count 只统计锁定刻度在验证集中的失败次数。仅当全部验证记录完整且无失败时才填写 validated_tick。
+
+设 t 是计入固定延迟的采集开始时间，J 为单侧抖动，W 为采集时长。每个合格区间 [a,b] 的余量为 min(t−J−a, b−t−W−J)。同一脉冲取最大值，所有验证脉冲取最小值。负值表示超出边界。若有脉冲全程不合格，则记失败，min_margin_ns 为空，worst 指明对应记录与脉冲。
+
+[反向电流合成记录](../assets/pwm_holdout.csv) 的第二个脉冲宽 2700 ns。锁定 256 刻度后，最晚采集结束为 2560 + 200 + 20 = 2780 ns，余量 −80 ns。三个脉冲中一个超限，保留锁定值，退出码 1。
+
+完整通过返回 0，已知超限或选窗交集确定为空返回 1，输入错误返回 2，只有覆盖不足时返回 3。选窗数据不完整时不启动验证。程序能识别同一文件及其链接。应按独立采集批次划分数据，避免用同一记录的副本验证。若根据失败记录重新调参，需另采一批验证波形。

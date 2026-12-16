@@ -68,7 +68,12 @@ def intersect(one, two):
     return out
 
 
-def analyze(path, cfg):
+def choose_tick(common):
+    best = max(common, key=lambda row: row[1]-row[0], default=None)
+    return (best[0]+best[1])//2 if best else None
+
+
+def analyze(path, cfg, *, validation=False):
     tick, width, jitter, gap, limit = (number(cfg[k]) for k in
         ("tick_ns", "acquisition_ns", "jitter_ns", "max_gap_ns", "max_error_ma"))
     latency = number(cfg.get("trigger_latency_ns", 0))
@@ -123,15 +128,23 @@ def analyze(path, cfg):
                     valid.append([first, last])
             if not any(a <= installed <= b for a, b in valid):
                 violations.append(len(pulses)+1)
-            pulses.append(dict(start_ns=float(start), duration_ns=float(end-start), ticks=valid))
+            pulse = dict(start_ns=float(start), duration_ns=float(end-start), ticks=valid)
+            if validation:
+                # A signed distance to the nearest admissible start interval, before quantization.
+                t = tick*installed + latency
+                margins = [(min(t-jitter-a, b-t-width-jitter), a, b) for a, b in windows]
+                pulse.update(margin_ns=None, interval_ns=None)
+                if margins:
+                    margin, a, b = max(margins)
+                    pulse.update(margin_ns=float(margin), interval_ns=[float(a), float(b)])
+            pulses.append(pulse)
             common = valid if common is None else intersect(common, valid)
         start = None
     if previous is None:
         raise ValueError("No waveform data")
     incomplete = bool(gaps or len(pulses) < minimum)
     status = "over" if violations else "unconfirmed" if incomplete else "within"
-    best = max(common or [], key=lambda row: row[1]-row[0], default=None)
-    selected = (best[0]+best[1])//2 if best and not incomplete else None
+    selected = None if validation or incomplete else choose_tick(common or [])
     return dict(file=path.name, active=cfg["active"], pulse_count=len(pulses), pulses=pulses,
                 gap_count=gaps, discarded_pulses=discarded, incomplete=incomplete,
                 leading_partial=leading_partial, trailing_partial=start is not None,
