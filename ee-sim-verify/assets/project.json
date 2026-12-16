@@ -166,6 +166,30 @@
       ]
     },
     {
+      "id": "PWR-12",
+      "name": "探头时延校准",
+      "tool": "probe_delay",
+      "args": ["../../ee-power-emi/assets/probe_delay.json"],
+      "evidence": "独立合成电阻夹具波形，电压和电流边沿分别为 2 ns 和 3 ns",
+      "source": "扣除夹具延迟 0.1 ns，上升和下降沿三个交点相对中心偏差不超过 0.35 ns",
+      "metrics": [
+        {"path": "current_lag_ns", "label": "电流通道延迟", "unit": "ns"},
+        {"path": "max_abs_residual_ns", "label": "最大残差", "unit": "ns", "max": 0.35}
+      ]
+    },
+    {
+      "id": "PWR-13",
+      "name": "夹具校准后开关功率",
+      "tool": "switching",
+      "args": ["../../ee-power-emi/assets/switching_calibrated.json"],
+      "evidence": "使用 PWR-12 同一夹具配置重新校准 PWR-07 合成开关波形",
+      "source": "只扫描实取交点对应的校正值，两窗口合计功率限值 33 mW",
+      "metrics": [
+        {"path": "cases.fast.worst.switching_mw", "label": "快沿最大功率", "unit": "mW", "max": 33},
+        {"path": "cases.slow.worst.switching_mw", "label": "慢沿最大功率", "unit": "mW", "max": 33}
+      ]
+    },
+    {
       "id": "PDN-01",
       "name": "去耦网络目标阻抗",
       "tool": "pdn",

@@ -96,6 +96,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --rer
 | cap_current | [输入电容纹波与损耗](../../ee-power-emi/references/cap_current.md)，从支路电流逐频核算 ESR 发热，单独检查直流偏移。见 PWR-10 |
 | flux | [示波器电感测量](../../ee-power-emi/references/flux.md)，从端电压和支路电流复算各区间电感，对照偏流曲线。见 PWR-09 |
 | inductor | [降压电感选型](../../ee-power-emi/references/inductor.md)，从增量电感曲线计算正电流 CCM 峰谷值、纹波和热态损耗。见 PWR-08 |
+| probe_delay | [夹具校准](../../ee-power-emi/references/switching.md#从独立夹具估计探头时延)，核对上升和下降沿的时延残差。见 PWR-12 和 PWR-13 |
 | switching | [开关能量与探头时延](../../ee-power-emi/references/switching.md)，同一时基的电压与电流 CSV，逐点比较开通、关断净能量及相应功率。见 PWR-07 |
 | ringing | [示波器 CSV](../../ee-power-emi/references/ringing.md)，拟合各组振铃、校正阻尼、推算回路损耗，继续筛选 RC。示例 PWR-05 使用此入口 |
 | snubber | [开关节点振铃](../../ee-power-emi/references/snubber.md)，拟合回路 LC，用 ngspice 筛选双边超调和电阻功耗均满足的串联 RC。PWR-06 覆盖[工作点与公差](../../ee-power-emi/references/snubber-corners.md) |
