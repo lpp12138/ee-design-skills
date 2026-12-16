@@ -1,0 +1,18 @@
+Three PWM pulses with capacitive feedthrough into a current-sense output
+Vpwm pwm 0 PULSE(0 3.3 1u 1n 1n 5u 10u)
+* Scale each 3.3 V step to 100 mV, then high-pass it with tau = 400 ns.
+Escale drive 0 pwm 0 0.0303030303030303
+Ccouple drive transient 400p
+Rbleed transient 0 1k
+* Reference current represented by 1 V/A. Output scale is 100 mV/A.
+Vcurrent ref_a 0 2
+Bout out 0 V=1.65+0.1*v(ref_a)+v(transient)
+.options reltol=1e-8
+.control
+set wr_singlescale
+set numdgt=16
+tran 5n 28u 0 5n
+wrdata pwm_sense.dat v(pwm) v(out) v(ref_a)
+quit
+.endc
+.end
