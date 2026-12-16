@@ -1,0 +1,16 @@
+Resistive deskew fixture with a 0.7 ns current-channel delay
+Vs in 0 PULSE(0 4 2n 2n 2n 5n 16n)
+Rfixture in 0 2
+* 2 ohm fixture, so V(in)/2 represents the fixture current at 1 V/A.
+* The matched line delays this monitor without changing its amplitude.
+Edrive tx 0 in 0 0.5
+Tdelay tx 0 rx 0 Z0=50 TD=0.7n
+Rterm rx 0 50
+.control
+set wr_singlescale
+set wr_vecnames
+tran 0.02n 15.1n
+wrdata probe_delay.dat v(in) v(rx)
+quit
+.endc
+.end
