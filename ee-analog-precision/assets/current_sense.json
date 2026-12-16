@@ -1,0 +1,24 @@
+{
+  "installed": "shared",
+  "amplifier": {
+    "gain": 50, "gain_error_pct": 0.1, "gain_drift_ppm_c": 5,
+    "offset_uv": 20, "offset_drift_uv_c": 0.1, "min_cmrr_db": 110,
+    "test_common_v": 12, "common_v": [-2, 40], "differential_mv": [-40, 40],
+    "reference_v": 1.65, "reference_error_mv": 0.3, "output_v": [0.1, 3.2]
+  },
+  "adc": {"input_v": [0, 3.3], "bits": 14, "additional_error_mv": 0.1},
+  "shunt": {"tolerance_pct": 0.25, "tcr_ppm_c": 75, "theta_c_w": 55,
+            "max_drop_mv": 25, "max_loss_mw": 250, "max_temp_c": 110},
+  "candidates": {
+    "shared": {"r_mohm": 2, "pickup_uohm": 30},
+    "kelvin": {"r_mohm": 2, "pickup_uohm": 0},
+    "small": {"r_mohm": 1, "pickup_uohm": 0},
+    "large": {"r_mohm": 4, "pickup_uohm": 0}
+  },
+  "cases": {
+    "zero": {"current_a": 0, "ambient_c": 25, "common_v": 12, "max_error_ma": 20},
+    "light": {"current_a": 0.2, "ambient_c": 25, "common_v": 12, "max_error_ma": 22},
+    "hot": {"current_a": 8, "ambient_c": 75, "common_v": 24, "max_error_ma": 125},
+    "reverse": {"current_a": -8, "ambient_c": -20, "common_v": 6, "max_error_ma": 110}
+  }
+}

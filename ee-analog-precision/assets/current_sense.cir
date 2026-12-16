@@ -1,0 +1,22 @@
+DC shunt with thermal feedback and shared copper in the sense path
+Iload 0 tap 8
+Rcu tap lead 30u
+Vprobe lead shunt 0
+Bshunt shunt 0 I=v(shunt)/(2m*(1+75u*(v(temp_c)-25)))
+* Thermal equivalent: 1 V per degree C, 1 A per watt of shunt power.
+Vambient ambient 0 75
+Rtheta temp_c ambient 55
+Bheat 0 temp_c I=v(shunt)*i(Vprobe)
+* The shared track contributes voltage but its heat is outside the shunt model.
+Vref ref 0 1.65
+Eamp out ref tap 0 50
+.options reltol=1e-10 abstol=1e-12 vntol=1e-12
+.control
+set wr_singlescale
+set numdgt=14
+op
+let loss_mw=1000*v(shunt)*i(Vprobe)
+wrdata current_sense.dat v(temp_c) loss_mw v(out)
+quit
+.endc
+.end
