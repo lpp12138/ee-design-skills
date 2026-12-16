@@ -11,7 +11,7 @@ from pathlib import Path
 import sexpdata
 
 from kicad_routes import field, graph, point, route_edges, routed_nets
-from weave import analyze, bound, number, pair, rank_angles
+from weave import analyze, angle_options, bound, curvature, number, pair, rank_angles, read_config
 
 
 def xy(node):
@@ -123,8 +123,12 @@ def multilayer(cfg, paths, traces, tolerance):
         return dict(layers=results, via_ps=vias, center_ps=center, radius_ps=radius,
                     min_ps=center-radius, max_ps=center+radius, worst_abs_ps=abs(center)+radius)
 
+    def curvature_case(case):
+        return math.fsum(curvature(paths[0].get(k, []), paths[1].get(k, []), case["layers"][k])
+                         for k in layers)
+
     report = rank_angles(dict(cfg, reserve_ps=reserve+max(errors)),
-                         [math.fsum(v.values()) for v in lengths], evaluate_case)
+                         [math.fsum(v.values()) for v in lengths], evaluate_case, curvature_case)
     report.update(traces=traces, width_mm_by_layer=cfg["width_mm_by_layer"],
                   arc_reserve_ps=max(errors), design_reserve_ps=reserve)
     return report
@@ -160,15 +164,16 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("board", type=Path)
     p.add_argument("config", type=Path)
+    angle_options(p)
     args = p.parse_args()
     try:
         board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
-        report = evaluate(board, json.loads(args.config.read_text(encoding="utf-8-sig")))
+        report = evaluate(board, read_config(args))
         print(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False))
     except (ValueError, OSError, KeyError, TypeError, ArithmeticError, AttributeError,
             IndexError, AssertionError, sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
         p.error(str(exc) or "Expected a single KiCad board")
-    return int(report["sampled_status"] == "over")
+    return {"over": 1, "unconfirmed": 3}.get(report["sampled_status"], 0)
 
 
 if __name__ == "__main__":
