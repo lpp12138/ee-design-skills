@@ -107,3 +107,18 @@ class CalibrationChainTests(unittest.TestCase):
             self.assertIn("upstream", row["changes"])
             for m in row["metrics"]:
                 self.assertNotIn("value_delta", m)
+
+    def test_same_plan_path_but_different_standard_model(self):
+        self.osl["args"][0] = str(Path(self.osl["args"][0]).with_name("offset.json"))
+        self.run_chain(2)
+        path = self.folder/"board.json"
+        old = json.loads(path.read_text())
+        old["results"][2]["data"]["models"]["standard_1_ideal"]["delay_ps"] = 30
+        (self.folder/"old.json").write_text(json.dumps(old))
+        proc = subprocess.run([sys.executable, ROOT/"scripts/compare.py", "old.json",
+                               "board.json", "--out", "changes"], cwd=self.folder,
+                              text=True, capture_output=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        rows = json.loads((self.folder/"changes.json").read_text())["results"]
+        self.assertIn("standard_models", rows[2]["changes"])
+        self.assertIn("upstream", rows[0]["changes"])

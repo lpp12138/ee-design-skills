@@ -790,6 +790,19 @@
       ]
     },
     {
+      "id": "RF-19",
+      "name": "带偏移线的校准件模型",
+      "tool": "osl",
+      "args": ["../../ee-rf/assets/osl/offset.json"],
+      "sweep": {"required_hz": [2400000000,2450000000,2500000000], "max_gap_hz": 50000000},
+      "evidence": "传输矩阵合成三件原始波形，偏移线 53 Ω、28 ps、单程 0.015 dB，验证件采用独立 S1P",
+      "source": "验证件复反射绝对误差不超过 0.005，校准面回波损耗至少 10 dB",
+      "metrics": [
+        {"path": "max_check_error", "label": "验证件最大误差", "max": 0.005},
+        {"path": "worst_corrected_db", "label": "校准后最差回损", "unit": "dB", "min": 10}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",

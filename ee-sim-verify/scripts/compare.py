@@ -17,7 +17,8 @@ CHANGES = {
 }
 
 
-def definition(spec):
+def definition(row):
+    spec = row["spec"]
     args = list(spec.get("args", []))
     for i in spec.get("input_indices", []):
         if type(i) is not int or not 0 <= i < len(args) or args[i].startswith("--"):
@@ -28,7 +29,8 @@ def definition(spec):
             args[i] = None
         else:
             raise ValueError(f'{spec["id"]}: input index {i} refers to a numeric argument')
-    return dict(tool=spec.get("tool"), source=spec.get("source"), args=args,
+    models = row.get("data", {}).get("models", {}) if spec.get("tool") == "osl" else {}
+    return dict(standard_models=models, tool=spec.get("tool"), source=spec.get("source"), args=args,
                 routes=spec.get("routes"), sweep=spec.get("sweep"), input_from=spec.get("input_from"))
 
 
@@ -85,7 +87,7 @@ def upstream_stage(parent):
     elif "export_csv" in parent:
         samples = csv.DictReader(io.StringIO(parent["export_csv"]))
         grid = [(float(r["hz"]), r.get("status", "ok")) for r in samples]
-    return dict(definition=definition(parent["spec"]), limits=limits, grid=grid,
+    return dict(definition=definition(parent), limits=limits, grid=grid,
                 coverage=parent.get("coverage"))
 
 
@@ -105,7 +107,7 @@ def compare_one(key, old, new, before, after, *, not_run=False):
         entry["observations"] = (new or old)["metrics"]
         return entry
     a, b = old["status"], new["status"]
-    left, right = definition(old["spec"]), definition(new["spec"])
+    left, right = definition(old), definition(new)
     changed = entry["changes"]
     changed.extend(name for name in left if left[name] != right[name])
     if old.get("coverage") != new.get("coverage"):

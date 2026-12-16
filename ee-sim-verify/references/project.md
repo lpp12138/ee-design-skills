@@ -123,7 +123,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --rer
 | stability | 放大器 S2P，检查带内外无条件稳定判据、双向 μ 裕量和最差端接 |
 | cascade | 按信号方向排列的多个 S2P，复核插损与两端回波损耗 |
 | match_loss | [匹配网络耗散](../../ee-rf/references/match_loss.md)，检查标称值、公差组合和负载净吸收功率 |
-| osl | [单端口校准](../../ee-rf/references/osl.md)，按独立验证件的复反射偏差、重复接插差异和待测件回损分别判定，见 RF-17、RF-18 |
+| osl | [单端口校准](../../ee-rf/references/osl.md)，按独立验证件的复反射偏差、重复接插差异和待测件回损分别判定，支持参数化标准件，见 RF-17、RF-18、RF-19 |
 | feed | [天线馈点去嵌](../../ee-rf/references/feed.md)，从 S1P 和馈线 S2P 还原馈点反射，按误差区间判断回损 |
 | deembed | 组合 S2P 和左右夹具或 2xThru，提取器件 S 参数并回代 |
 | tdr | 等间隔复数反射数据，计算时窗内的表观阻抗和连续超限区间 |
@@ -202,7 +202,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json \
 
 计划中的 input_from 分别填直接上游的 ID。即使检查倒序排列或多个检查共用同一来源，串行与并行都按依赖执行一次。任务进度按实际顺序输出，最终表格遵照计划顺序。JSON 中 RF-17 和 RF-15 的 export_s1p 分别保留两个参考面的标称数据。
 
-独立验证失败或校准无法求解时，后两项标记为证据不足。若只是在校准面或馈点回损超限，仍可继续分析下一个参考面。已知超限与必测频点缺失可以同时出现，missing_coverage_from 会标明缺点的上游检查。retest.py 会列出需要补齐的标准定义、测量记录和馈线文件，标准定义应从校准件模型取得。compare.py 会沿整个依赖链核对配置和覆盖条件，避免直接对比不同校准判据下的匹配裕量。
+独立验证失败或校准无法求解时，后两项标记为证据不足。若只是在校准面或馈点回损超限，仍可继续分析下一个参考面。已知超限与必测频点缺失可以同时出现，missing_coverage_from 会标明缺点的上游检查。retest.py 会列出需要补齐的标准定义、测量记录和馈线文件，标准定义应从校准件模型取得。compare.py 会沿整个依赖链核对配置、内联标准件模型和覆盖条件，避免直接对比不同校准判据下的匹配裕量。
 
 ### 电源与干扰示例
 
