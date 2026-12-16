@@ -1,0 +1,31 @@
+{
+  "measured": "dut_raw.s1p",
+  "standards": [
+    {
+      "ideal": "open.s1p",
+      "measured": "open_raw.s1p"
+    },
+    {
+      "ideal": "short.s1p",
+      "measured": "short_raw.s1p"
+    },
+    {
+      "ideal": "load.s1p",
+      "measured": "load_raw.s1p"
+    }
+  ],
+  "checks": [
+    {
+      "ideal": "verify.s1p",
+      "measured": "verify_raw.s1p",
+      "remates": [
+        "verify_b.s1p",
+        "verify_c.s1p"
+      ],
+      "min_connections": 3,
+      "max_span": 0.006
+    }
+  ],
+  "max_error": 0.005,
+  "min_rl_db": 10
+}

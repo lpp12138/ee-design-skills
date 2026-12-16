@@ -4,7 +4,9 @@
 # ///
 """Fit a three-term one-port error model and validate it on separate standards."""
 import argparse
+from itertools import combinations
 import json
+import math
 from pathlib import Path
 import tempfile
 
@@ -15,7 +17,24 @@ from feed import rl
 from transducer import wave
 
 
-def solve(hz, values, count, tolerance, limit, max_condition):
+def repeatability(group, values, reference):
+    n = len(values)
+    center = sum(values)/n
+    row = dict(check=group["check"], count=n, min_connections=group["minimum"],
+               limit=group["limit"], center=wave(center), bias=abs(center-reference),
+               span=None, std=None, files=[], incomplete=n < group["minimum"])
+    row["connections"] = [dict(file=name, gamma=wave(g), error=abs(g-reference))
+                          for name, g in zip(group["files"], values)]
+    if n > 1:
+        i, j = max(combinations(range(n), 2), key=lambda pair: abs(values[pair[0]]-values[pair[1]]))
+        row.update(span=abs(values[i]-values[j]),
+                   std=math.sqrt(math.fsum(abs(g-center)**2 for g in values)/(n-1)),
+                   files=[group["files"][i], group["files"][j]])
+    row["over"] = row["span"] is not None and row["span"] > row["limit"]
+    return row
+
+
+def solve(hz, values, count, tolerance, limit, max_condition, groups):
     raw = complex(values[0])
     models, readings = values[1::2], values[2::2]
     x, y = models[:count], readings[:count]
@@ -45,8 +64,16 @@ def solve(hz, values, count, tolerance, limit, max_condition):
     errors = [float(abs(g-ref)) for g, ref in zip(corrected, models)]
     row.update(max_fit_error=max(errors[:count]), check_errors=errors[count:],
                max_check_error=max(errors[count:]))
+    if groups:
+        stats = [repeatability(group, [corrected[j] for j in group["indices"]],
+                               complex(models[group["indices"][0]])) for group in groups]
+        row["repeatability"] = stats
+        if any(r["over"] for r in stats):
+            return dict(row, reason="connection_span", status="over")
     if row["max_check_error"] > tolerance:
         return dict(row, reason="check_error", status="over")
+    if groups and any(r["incomplete"] for r in stats):
+        return dict(row, reason="insufficient_connections")
     gamma = invert(raw)
     if gamma is None:
         return dict(row, reason="singular_dut")
@@ -71,15 +98,41 @@ def analyze(path, export):
             for key in ("ideal", "measured"):
                 paths.append(path.parent/pair[key])
                 names.append(f"{role}_{j}_{key}")
+    # Reference definitions are shared by all connections of the same artifact.
+    # Keep each measured S1P only once in the input and retest manifests.
+    columns = list(range(len(paths)))
     measured = [paths[0], *paths[2::2]]
+    groups = []
+    for j, check in enumerate(checks, 1):
+        if not {"remates", "max_span", "min_connections"}.intersection(check):
+            continue
+        extras = check.get("remates", [])
+        minimum, span = check.get("min_connections", 2), check["max_span"]
+        if (not isinstance(extras, list) or type(minimum) is not int or minimum < 2
+                or type(span) not in (float, int) or not np.isfinite(span) or span < 0):
+            raise ValueError("Check remates, min_connections and max_span")
+        index = len(standards)+j-1
+        group = dict(check=j, minimum=minimum, limit=span, indices=[index], files=[check["measured"]])
+        groups.append(group)
+        for k, name in enumerate(extras, 2):
+            group["indices"].append(len(columns)//2)
+            group["files"].append(name)
+            columns.extend([2*index+1, len(paths)])
+            paths.append(path.parent/name)
+            measured.append(paths[-1])
+            names.append(f"check_{j}_connection_{k}")
     if len({(p.stat().st_dev, p.stat().st_ino) for p in measured}) != len(measured):
         raise ValueError("Use distinct measurement records for the standards, checks and DUT")
     nets, z0 = load(paths, [], [1]*len(paths))
     freqs = nets[0].f
     if any(not np.array_equal(n.f, freqs) for n in nets):
         raise ValueError("Use identical frequency grids, without interpolation")
-    points = [solve(f, values, len(standards), tol, limit, bound)
-              for f, values in zip(freqs, np.column_stack([n.s[:, 0, 0] for n in nets]))]
+    traces = np.column_stack([nets[k].s[:, 0, 0] for k in columns])
+    points = [solve(f, values, len(standards), tol, limit, bound, groups)
+              for f, values in zip(freqs, traces)]
+    worst = max((dict(hz=r["hz"], check=g["check"], files=g["files"], span=g["span"])
+                 for r in points for g in r.get("repeatability", []) if g["span"] is not None),
+                key=lambda item: item["span"], default=None)
     valid = [r for r in points if "gamma" in r]
     incomplete = len(valid) != len(points)
     failed = [r["hz"] for r in points if r["status"] == "over"]
@@ -98,7 +151,8 @@ def analyze(path, export):
                         print(r["hz"], r["gamma"]["real"], r["gamma"]["imag"], file=out)
                 tmp.replace(export)
             output = str(export)
-    return dict(points=points, z0_ohm=z0, frequency_hz=[r["hz"] for r in valid],
+    return dict(worst_pair=worst, max_span=worst["span"] if worst else None,
+                points=points, z0_ohm=z0, frequency_hz=[r["hz"] for r in valid],
                 inputs={k: dict(file=p.name, interpolated_hz=[]) for k, p in zip(names, paths)},
                 max_check_error=max((r["max_check_error"] for r in points if "max_check_error" in r), default=None),
                 max_fit_error=max((r["max_fit_error"] for r in points if "max_fit_error" in r), default=None),
