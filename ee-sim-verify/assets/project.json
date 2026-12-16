@@ -938,6 +938,21 @@
       ]
     },
     {
+      "id": "CSA-01",
+      "name": "双向电流检测误差与 Kelvin 取样",
+      "tool": "current_sense",
+      "args": ["../../ee-analog-precision/assets/current_sense.json"],
+      "evidence": "合成 2 mΩ 分流器与增益 50 的检测链，纳入 30 µΩ 铜阻，比较零点、小电流、冷热双向工况",
+      "source": "热态 8 A 电流误差不超过 125 mA，逆向不超过 110 mA，零点不超过 20 mA，分流器耗散不超过 250 mW",
+      "metrics": [
+        {"path": "installed.cases.zero.worst_error_ma", "label": "零点误差", "unit": "mA", "max": 20},
+        {"path": "installed.cases.hot.worst_error_ma", "label": "热态误差", "unit": "mA", "max": 125},
+        {"path": "installed.cases.reverse.worst_error_ma", "label": "逆向误差", "unit": "mA", "max": 110},
+        {"path": "installed.peak_loss_mw", "label": "峰值耗散", "unit": "mW", "max": 250},
+        {"path": "candidates.kelvin.cases.hot.worst_error_ma", "label": "理想 Kelvin 热态误差", "unit": "mA"}
+      ]
+    },
+    {
       "id": "TIA-01",
       "name": "光电跨阻放大器补偿",
       "tool": "tia",

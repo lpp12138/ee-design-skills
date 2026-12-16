@@ -50,6 +50,7 @@ TOOLS = {
     "irdrop": "ee-pcb-layout", "sheet": "ee-pcb-layout", "bridge": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
     "mux": "ee-analog-precision",
+    "current_sense": "ee-analog-precision",
     "tia": "ee-analog-precision",
     "isolation": "ee-analog-precision",
     "dual_feedback": "ee-analog-precision",
