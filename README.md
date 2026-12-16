@@ -58,7 +58,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [S4P 差分接收分析](ee-pcb-layout/references/differential.md) 联立求解两腿和跨线端接。示例的差分电平裕量为 +248 mV，共模却超出示例范围 101 mV。
 
-[玻纤编织与差分偏斜](ee-pcb-layout/references/weave.md) 用实际中心线折线和试片参数估计等长线对的偏斜范围，比较不同拼板角度。用[双轴试片校准](ee-pcb-layout/references/weave.md#用独立试片验证时延变化幅度)独立检查留出误差，再复算已装偏斜裕量。
+[玻纤编织与差分偏斜](ee-pcb-layout/references/weave.md) 用实际中心线折线和试片参数估计等长线对的偏斜范围，比较不同拼板角度。可直接[读取 KiCad 同层路径](ee-pcb-layout/references/weave.md#从-kicad-读取实际中心线)，核对分支和圆弧误差。用[双轴试片校准](ee-pcb-layout/references/weave.md#用独立试片验证时延变化幅度)独立检查留出误差，再复算已装偏斜裕量。
 
 [差分偏斜与延迟选档](ee-pcb-layout/references/deskew.md) 按各工况实际延迟比较同一个控制码。示例中 P3 只在部分工况通过，P5 跨工况最小裕量约 49 mV。
 
@@ -166,7 +166,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --only RF-16 --only EMI-07 --out reports/selected
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、62 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 13 项满足、63 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 [扫频覆盖示例](ee-sim-verify/references/project.md#检查扫频覆盖) 展示了相同频段、点数和最大间隔如何漏掉 100 MHz 陷波。可用 sweep 指定必测点，查看各级插值位置和复测区间。用 [retest.py 生成复测清单](ee-sim-verify/references/project.md#从报告生成复测清单)，可为两版的各级输入分别补齐直接采样点。
 

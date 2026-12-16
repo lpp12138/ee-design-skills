@@ -24,6 +24,7 @@ TOOLS = {
     "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "stubs": "ee-pcb-layout", "i2c": "ee-pcb-layout",
     "strobe": "ee-pcb-layout",
     "weave_fit": "ee-pcb-layout",
+    "kicad_weave": "ee-pcb-layout",
     "weave": "ee-pcb-layout",
     "deskew": "ee-pcb-layout",
     "channel": "ee-pcb-layout",

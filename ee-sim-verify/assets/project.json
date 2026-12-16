@@ -381,6 +381,21 @@
       ]
     },
     {
+      "id": "PCB-11",
+      "name": "KiCad 中心线玻纤偏斜",
+      "tool": "kicad_weave",
+      "args": ["../../ee-pcb-layout/assets/weave.kicad_pcb", "../../ee-pcb-layout/assets/kicad-weave.json"],
+      "input_indices": [0],
+      "evidence": "独立合成板 F.Cu 层 DP、DM 各两段，0.20 mm 线宽，材料参数为示例假设",
+      "source": "现有角度偏斜限值 4 ps，另留 0.5 ps，若有圆弧再预留积分误差",
+      "metrics": [
+        {"path": "positive_mm", "label": "DP 长度", "unit": "mm"},
+        {"path": "negative_mm", "label": "DM 长度", "unit": "mm"},
+        {"path": "installed.worst_abs_ps", "label": "偏斜上界", "unit": "ps"},
+        {"path": "installed.margin_ps", "label": "偏斜裕量", "unit": "ps", "min": 0}
+      ]
+    },
+    {
       "id": "SI-01",
       "sweep": {"required_hz": [1e8, 2e8, 3e8], "max_gap_hz": 1e8},
       "name": "差模转共模",
