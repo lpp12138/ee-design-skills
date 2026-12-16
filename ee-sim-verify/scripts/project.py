@@ -38,6 +38,7 @@ TOOLS = {
     "blockers": "ee-rf",
     "receiver": "ee-rf",
     "transducer": "ee-rf",
+    "osl": "ee-rf",
     "feed": "ee-rf",
     "match_loss": "ee-rf",
     "edge": "ee-rf",

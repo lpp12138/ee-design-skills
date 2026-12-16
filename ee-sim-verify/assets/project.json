@@ -759,6 +759,20 @@
       ]
     },
     {
+      "id": "RF-17",
+      "name": "单端口校准与独立件复核",
+      "tool": "osl",
+      "args": ["../../ee-rf/assets/osl/plan.json"],
+      "sweep": {"required_hz": [2400000000,2450000000,2500000000], "max_gap_hz": 50000000},
+      "evidence": "合成非理想开短负载及验证件，待测件校准面对应 RF-15 仪器端",
+      "source": "独立件复反射误差上限 0.005，校准面回波损耗至少 10 dB",
+      "metrics": [
+        {"path": "max_check_error", "label": "验证件最大误差", "max": 0.005},
+        {"path": "worst_raw_db", "label": "校准前最差回损", "unit": "dB"},
+        {"path": "worst_corrected_db", "label": "校准后最差回损", "unit": "dB", "min": 10}
+      ]
+    },
+    {
       "id": "ADC-01",
       "name": "12 位 SAR 输入建立预算",
       "tool": "adc",

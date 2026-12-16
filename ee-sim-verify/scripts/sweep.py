@@ -61,7 +61,7 @@ def assess(tool, data, rule):
     stages = {}
     if tool == "cascade":
         stages = {str(i): stage for i, stage in enumerate(data["stages"], 1)}
-    elif tool in ("deembed", "transducer", "feed") or (tool=="match_loss" and "inputs" in data):
+    elif tool in ("deembed", "transducer", "feed", "osl") or (tool=="match_loss" and "inputs" in data):
         stages = data["inputs"]
     interpolated = {name: stage["interpolated_hz"] for name, stage in stages.items() if stage["interpolated_hz"]}
     synthetic = {f for frequencies in interpolated.values() for f in frequencies}
