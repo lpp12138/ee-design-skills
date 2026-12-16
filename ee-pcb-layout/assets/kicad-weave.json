@@ -1,0 +1,17 @@
+{
+  "positive": {"net": "DP", "from": ["F.Cu", 10, 20], "to": ["F.Cu", 75, 15]},
+  "negative": {"net": "DM", "from": ["F.Cu", 10, 20.6], "to": ["F.Cu", 75, 15.6]},
+  "layer": "F.Cu", "width_mm": 0.2,
+  "fixed_n_minus_p_ps": 0.8, "reserve_ps": 0.5, "limit_ps": 4,
+  "installed_deg": 0, "candidate_deg": [0, 10, 15, 20, 30, 45],
+  "cases": {
+    "nominal": {
+      "axis_deg": 0, "base_ps_mm": 6,
+      "pitch_mm": [0.9, 1], "amplitude_ps_mm": [0.06, 0.08]
+    },
+    "offset": {
+      "axis_deg": 0.4, "base_ps_mm": 6.1,
+      "pitch_mm": [0.92, 1.02], "amplitude_ps_mm": [0.07, 0.09]
+    }
+  }
+}

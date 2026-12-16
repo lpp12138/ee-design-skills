@@ -58,8 +58,10 @@ def bound(positive, negative, delta_mm, fixed, angle, case):
                 min_ps=center-radius, max_ps=center+radius, worst_abs_ps=abs(center)+radius)
 
 
-def analyze(cfg):
-    positive, negative = segments(cfg["positive_mm"]), segments(cfg["negative_mm"])
+def analyze(cfg, paths=None):
+    if paths is None:
+        paths = segments(cfg["positive_mm"]), segments(cfg["negative_mm"])
+    positive, negative = paths
     lengths = [math.fsum(row[2] for row in path) for path in (positive, negative)]
     fixed = number(cfg.get("fixed_n_minus_p_ps", 0))
     limit, reserve = number(cfg["limit_ps"]), number(cfg.get("reserve_ps", 0))

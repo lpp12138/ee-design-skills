@@ -64,6 +64,14 @@ def check_board(directory, name):
         ok = (not result["incomplete"] and result["violations"] == 1
               and abs(result["longest_mm"]-13.2) < 1e-6 and abs(result["min_gap_mm"]-.4) < 1e-6)
         metrics = dict(length_mm=result["longest_mm"], gap_mm=result["min_gap_mm"])
+    elif name == "weave":
+        config = PCB/"assets/kicad-weave.json"
+        result = solve("kicad_weave", config)
+        before = json.loads(run(directory, "uv", "run", PCB/"scripts/kicad_weave.py",
+                                original, config, expected=1))
+        skew = result["installed"]["worst_abs_ps"]
+        ok = (before == result and abs(skew-9.930142556) < 1e-6 and result["best"]["angle_deg"] == 30)
+        metrics = dict(worst_abs_ps=skew, same_after_save=before == result)
     elif name == "stubs":
         result = solve("stubs", PCB/"assets/stubs.json")
         low = result["lowest_corner_ghz"]
@@ -107,7 +115,7 @@ def main():
         directory = Path(tmp)
         for asset in ("fp-lib-table", "Fixture.pretty"):
             (directory/asset).symlink_to(PCB/"assets"/asset)
-        for name in ("pair", "split", "vias", "crosstalk", "stubs", "supply", "bridge", "placement"):
+        for name in ("pair", "split", "vias", "crosstalk", "stubs", "supply", "bridge", "placement", "weave"):
             try:
                 results[name] = check_board(directory, name)
             except (OSError, ValueError, KeyError, TypeError) as exc:

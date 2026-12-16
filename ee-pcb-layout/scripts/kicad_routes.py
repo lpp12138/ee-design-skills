@@ -74,7 +74,7 @@ def graph(items, stack):
     return adj
 
 
-def route(adj, spec):
+def route_edges(adj, spec):
     if not adj:
         raise ValueError("No routed tracks")
     ends = [k for k, v in adj.items() if len(v) == 1]
@@ -101,9 +101,13 @@ def route(adj, spec):
     path = []
     while end != start:
         previous, length = parent[end]
-        path.append((previous[0], end[0], length))
+        path.append((previous, end, length))
         end = previous
     return reversed(path)
+
+
+def route(adj, spec):
+    return ((a[0], b[0], edge) for a, b, edge in route_edges(adj, spec))
 
 
 def delay(value, positive=False):
@@ -113,7 +117,7 @@ def delay(value, positive=False):
     return x
 
 
-def extract(board, config, model=None):
+def routed_nets(board):
     if str(board[0]) != "kicad_pcb":
         raise ValueError("Expected kicad_pcb")
     names = {v[1]: v[2] for v in children(board, "net") if len(v) >= 3}
@@ -123,6 +127,11 @@ def extract(board, config, model=None):
         if isinstance(item, list) and item and str(item[0]) in ("segment", "arc", "via"):
             key = field(item, "net")[0]
             nets[names.get(key, key)].append(item)
+    return nets, stack
+
+
+def extract(board, config, model=None):
+    nets, stack = routed_nets(board)
     rows = []
     if not config["paths"]:
         raise ValueError("No selected paths")
