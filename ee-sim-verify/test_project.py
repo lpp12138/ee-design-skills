@@ -88,7 +88,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 14, "outside": 71, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 14, "outside": 72, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -160,6 +160,12 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(coupled["status"], "outside")
         self.assertAlmostEqual(coupled["metrics"][0]["value"], -1.27579722)
         self.assertEqual(coupled["metrics"][-1]["value"], 13)
+        aperture = by_id["CSA-06"]
+        self.assertEqual(aperture["status"], "outside")
+        self.assertEqual(aperture["data"]["missing_pulses"], [3])
+        self.assertEqual(aperture["data"]["multiple_pulses"], [4])
+        self.assertEqual(aperture["data"]["failed_count"], 2)
+        self.assertEqual(aperture["data"]["min_margin_ns"], -1085)
         triggers = by_id["CSA-05"]
         self.assertEqual(triggers["status"], "outside")
         self.assertEqual(triggers["data"]["previous_match_count"], 2)

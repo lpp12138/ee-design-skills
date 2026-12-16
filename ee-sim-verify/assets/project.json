@@ -1012,6 +1012,22 @@
       ]
     },
     {
+      "id": "CSA-06",
+      "name": "同步触发与模拟采集窗口",
+      "tool": "pwm_aperture",
+      "args": ["../../ee-analog-precision/assets/pwm_aperture.csv", "../../ee-analog-precision/assets/pwm_aperture.json"],
+      "input_indices": [0],
+      "evidence": "反向电流合成波形，同步采集 PWM 和 ADC 触发标记",
+      "source": "每个有效脉冲恰好一次触发，禁止在无效电平触发，采集 200 ns，固定延迟 60 ns，剩余抖动 ±20 ns",
+      "metrics": [
+        {"path": "missing_count", "label": "漏触发脉冲", "max": 0},
+        {"path": "multiple_count", "label": "多触发脉冲", "max": 0},
+        {"path": "outside_count", "label": "脉冲外触发", "max": 0},
+        {"path": "failed_count", "label": "模拟越界次数", "max": 0},
+        {"path": "min_margin_ns", "label": "最差余量", "unit": "ns"}
+      ]
+    },
+    {
       "id": "TIA-01",
       "name": "光电跨阻放大器补偿",
       "tool": "tia",

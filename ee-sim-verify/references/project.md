@@ -67,6 +67,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --rer
 | placement | [源端电阻位置](../../ee-pcb-layout/references/placement.md)，保持总飞行时间与采样时刻，扫描电阻前后的走线比例与阻值。见 TERM-02 |
 | termination | [源端串联匹配](../../ee-pcb-layout/references/termination.md)，ngspice 传输线瞬态与固定参考眼图，按已装阻值和公差端点评级 |
 | eye | [NRZ 眼图](../../ee-pcb-layout/references/eye.md)，已知码型与波形 CSV，缺失 UI 单列，按完整建立保持窗口判定 |
+| pwm_aperture | [同步触发与模拟窗口](../../ee-analog-precision/references/pwm_sense.md#用同步触发标记复核实际采集窗口)，检查触发次数和采集越界。见 CSA-06 |
 | pwm_trigger | [跨档触发日志](../../ee-analog-precision/references/pwm_sense.md#核对跨档触发日志)，检查连续周期的触发偏差与边界覆盖。见 CSA-05 |
 | pwm_table | [分档触发刻度表](../../ee-analog-precision/references/pwm_sense.md#按指令脉宽分档)，检查每档的选窗和独立验证覆盖。见 CSA-04 |
 | pwm_validate | [独立 PWM 波形验证](../../ee-analog-precision/references/pwm_sense.md)，锁定选窗刻度并检查最差时间余量。见 CSA-03 |
