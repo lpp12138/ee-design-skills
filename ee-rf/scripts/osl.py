@@ -141,9 +141,11 @@ def analyze(path, export):
     traces = np.column_stack([data[k] for k in columns])
     points = [solve(f, values, len(standards), tol, limit, bound, groups)
               for f, values in zip(freqs, traces)]
-    worst = max((dict(hz=r["hz"], check=g["check"], files=g["files"], span=g["span"])
-                 for r in points for g in r.get("repeatability", []) if g["span"] is not None),
-                key=lambda item: item["span"], default=None)
+    pairs = [dict(hz=r["hz"], check=g["check"], files=g["files"], span=g["span"],
+                  limit=g["limit"], margin=g["limit"]-g["span"])
+             for r in points for g in r.get("repeatability", []) if g["span"] is not None]
+    worst = max(pairs, key=lambda pair: pair["span"], default=None)
+    tightest = min(pairs, key=lambda pair: pair["margin"], default=None)
     valid = [r for r in points if "gamma" in r]
     incomplete = len(valid) != len(points)
     failed = [r["hz"] for r in points if r["status"] == "over"]
@@ -162,7 +164,14 @@ def analyze(path, export):
                         print(r["hz"], r["gamma"]["real"], r["gamma"]["imag"], file=out)
                 tmp.replace(export)
             output = str(export)
-    return dict(models=models, worst_pair=worst, max_span=worst["span"] if worst else None,
+    criteria = dict(max_error=tol, min_rl_db=limit, max_condition=bound,
+                    connections=[dict(check=g["check"], min_connections=g["minimum"],
+                                      max_span=g["limit"]) for g in groups])
+    # Save the actual definitions on the sweep, independent of where the files live.
+    references = {name: [[float(g.real), float(g.imag)] for g in data[name]]
+                  for name in names if name.endswith("_ideal")}
+    return dict(models=models, criteria=criteria, references=references,
+                worst_pair=worst, worst_margin_pair=tightest, max_span=worst["span"] if worst else None,
                 points=points, z0_ohm=z0, frequency_hz=[r["hz"] for r in valid],
                 inputs={k: dict(file=p.name, interpolated_hz=[]) for k, p in zip(names, paths)},
                 max_check_error=max((r["max_check_error"] for r in points if "max_check_error" in r), default=None),

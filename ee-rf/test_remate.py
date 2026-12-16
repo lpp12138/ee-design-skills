@@ -79,3 +79,20 @@ class RemateTests(unittest.TestCase):
         check["min_connections"] = 3
         check["remates"][1] = check["measured"]
         self.solve(2)
+
+    def test_largest_span_can_have_positive_margin(self):
+        self.plan["max_error"] = .2
+        self.remate(.002, -.002, span=.003)
+        values = [.2, .2, .2]
+        check = self.pair("wide", values)
+        check.update(remates=[self.trace("extra", [.2, .2, .3], raw=True)],
+                     max_span=.15, min_connections=2)
+        self.plan["checks"].append(check)
+        data = self.solve(1)
+        self.assertEqual(data["worst_pair"]["check"], 2)
+        self.assertAlmostEqual(data["max_span"], .1)
+        pair = data["worst_margin_pair"]
+        self.assertEqual(pair["check"], 1)
+        self.assertAlmostEqual(pair["margin"], -.001)
+        self.assertEqual(pair["hz"], 1.5e9)
+        self.assertEqual(pair["files"], ["mate2.s1p", "mate3.s1p"])
