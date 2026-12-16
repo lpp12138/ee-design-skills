@@ -58,7 +58,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --rer
 | skew | [差分对偏斜](skew.md)，S4P、极性、偏斜先验与 SCD21 上限，按原始测量判定并对比虚拟补偿 |
 | crystal | [晶振负载与起振](../../ee-pcb-layout/references/crystal.md)，按已装电容判定，保留候选电容及角点 |
 | strobe | [源同步接收时序](../../ee-pcb-layout/references/strobe.md)，根据同步采集的时钟与多条数据线检查建立保持和共用延迟 |
-| weave_fit | [玻纤试片校准](../../ee-pcb-layout/references/weave.md#用独立试片验证时延变化幅度)，校准通过后单独检查已装偏斜裕量。见 PCB-10 |
+| weave_fit | [玻纤试片校准](../../ee-pcb-layout/references/weave.md#用独立试片验证时延变化幅度)，校准通过后单独检查已装偏斜裕量。见 PCB-10 和 [PCB-15 指定铜层校准](../../ee-pcb-layout/references/weave.md#让校准参数进入指定线对或铜层) |
 | kicad_weave | [KiCad 中心线偏斜](../../ee-pcb-layout/references/weave.md#从-kicad-读取实际中心线)，按网络与端点读取走线，计入圆弧积分误差。PCB-11 检查同层，PCB-12 复核[跨层与过孔](../../ee-pcb-layout/references/weave.md#跨层与过孔时延差)，PCB-13 检查[拼板角度公差](../../ee-pcb-layout/references/weave.md#拼板角度公差与区间内峰值)，PCB-14 比较[多对联合选角](../../ee-pcb-layout/references/weave.md#为多组差分对选择同一拼板角度) |
 | weave | [玻纤编织与偏斜](../../ee-pcb-layout/references/weave.md)，按两腿中心线与布纹工况核对现有拼板角，比较候选方向。见 PCB-09 |
 | deskew | [差分对延迟选档](../../ee-pcb-layout/references/deskew.md)，按固定接收时钟与各工况实际延迟评估同一个发送档位 |

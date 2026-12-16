@@ -443,6 +443,20 @@
       ]
     },
     {
+      "id": "PCB-15",
+      "name": "试片校准后的 KiCad 跨层偏斜",
+      "tool": "weave_fit",
+      "args": ["../../ee-pcb-layout/assets/weave-layers.json", "../../ee-pcb-layout/assets/weave_coupons.csv", "--case", "nominal", "--layer", "F.Cu", "--board", "../../ee-pcb-layout/assets/pair.kicad_pcb", "--max-error-ps", "0.1"],
+      "input_indices": [1, 7],
+      "evidence": "合成双轴试片，仅更新 PCB-12 的 nominal 顶层参数，保留不同过孔工况与背层",
+      "source": "最大留出误差 0.1 ps，复算后仍按 PCB-12 的偏斜预算核对全部工况",
+      "metrics": [
+        {"path": "max_check_error_ps", "label": "最大留出误差", "unit": "ps", "max": 0.1},
+        {"path": ["prediction", "installed", "cases", "nominal", "layers", "F.Cu", "radius_ps"], "label": "标称顶层变化半径", "unit": "ps"},
+        {"path": "prediction.installed.margin_ps", "label": "复算后最差裕量", "unit": "ps", "min": 0}
+      ]
+    },
+    {
       "id": "SI-01",
       "sweep": {"required_hz": [1e8, 2e8, 3e8], "max_gap_hz": 1e8},
       "name": "差模转共模",
