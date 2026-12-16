@@ -1,0 +1,9 @@
+{
+  "active": "high", "threshold_v": 1.65,
+  "zero_v": 1.65, "v_per_a": 0.1,
+  "output_range_v": [0.1, 3.2], "max_error_ma": 50,
+  "acquisition_ns": 200, "jitter_ns": 20,
+  "tick_ns": 10, "installed_tick": 100,
+  "max_gap_ns": 100, "min_pulses": 4,
+  "command_edges_ticks": [150, 300, 501], "min_per_bin": 2
+}

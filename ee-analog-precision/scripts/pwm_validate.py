@@ -8,7 +8,7 @@ from pathlib import Path
 from pwm_sense import analyze, choose_tick, intersect, number
 
 
-def validate(cfg, selection, checks):
+def distinct_captures(selection, checks):
     seen = set()
     for path in [*selection, *checks]:
         info = path.stat()
@@ -16,6 +16,10 @@ def validate(cfg, selection, checks):
         if identity in seen:
             raise ValueError(f"Use each capture once, duplicated input: {path.name}")
         seen.add(identity)
+
+
+def validate(cfg, selection, checks):
+    distinct_captures(selection, checks)
     rows = []
     common = None
     incomplete = False

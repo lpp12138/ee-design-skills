@@ -17,9 +17,11 @@ def number(x):
     return v
 
 
-def capture(path, cfg):
+def capture(path, cfg, commands=False):
     origin = previous = None
     required = ("time_s", "pwm_v", "output_v", "reference_a")
+    if commands:
+        required += ("command_ticks",)
     direction = {"high": 1, "low": -1}[cfg["active"]]
     threshold, zero, scale = (number(cfg[k]) for k in ("threshold_v", "zero_v", "v_per_a"))
     if not scale:
@@ -29,13 +31,19 @@ def capture(path, cfg):
         if any((reader.fieldnames or []).count(k) != 1 for k in required):
             raise ValueError("Require unique " + ",".join(required))
         for line, row in enumerate(reader, 2):
-            t, pwm, out, ref = (number(row[k]) for k in required)
+            t, pwm, out, ref = (number(row[k]) for k in required[:4])
+            command = None
+            if commands:
+                command = number(row["command_ticks"])
+                if command < 0 or command != command.to_integral_value():
+                    raise ValueError(f"Expected integer command_ticks at line {line}")
+                command = int(command)
             if previous is not None and t <= previous:
                 raise ValueError(f"Expected strictly increasing time_s at line {line}")
             if origin is None:
                 origin = t
             previous = t
-            yield (t-origin)*D("1e9"), direction*(pwm-threshold), out, ((out-zero)/scale-ref)*1000
+            yield (t-origin)*D("1e9"), direction*(pwm-threshold), out, ((out-zero)/scale-ref)*1000, command
 
 
 def clip(a, b, low, high, left, right):
@@ -73,7 +81,7 @@ def choose_tick(common):
     return (best[0]+best[1])//2 if best else None
 
 
-def analyze(path, cfg, *, validation=False):
+def analyze(path, cfg, *, validation=False, lookup=None):
     tick, width, jitter, gap, limit = (number(cfg[k]) for k in
         ("tick_ns", "acquisition_ns", "jitter_ns", "max_gap_ns", "max_error_ma"))
     latency = number(cfg.get("trigger_latency_ns", 0))
@@ -86,22 +94,28 @@ def analyze(path, cfg, *, validation=False):
     common = previous = start = None
     gaps = discarded = 0
     leading_partial = False
-    for sample in capture(path, cfg):
+    target = installed
+    for sample in capture(path, cfg, lookup is not None):
         if previous is None:
             leading_partial = sample[1] >= 0
             previous = sample
             continue
-        t0, g0, v0, e0 = previous
-        t1, g1, v1, e1 = previous = sample
+        t0, g0, v0, e0, _ = previous
+        t1, g1, v1, e1, command = previous = sample
         dt = t1-t0
         missing = dt > gap
         gaps += int(missing)
         if g0 < 0 <= g1:
+            if lookup is not None:
+                active_command = command
+                slot, target = lookup(command)
             start = t0+dt*(-g0/(g1-g0))
             windows = []
             broken = False
         if start is None:
             continue
+        if lookup is not None and g1 >= 0 and command != active_command:
+            raise ValueError("command_ticks changed within a PWM pulse")
         broken |= missing
         if not broken:
             good = clip(0, 1, lo, hi, v0, v1)
@@ -126,12 +140,14 @@ def analyze(path, cfg, *, validation=False):
                 last = int(((right-width-jitter-latency)/tick).to_integral_value(rounding=ROUND_FLOOR))
                 if first <= last:
                     valid.append([first, last])
-            if not any(a <= installed <= b for a, b in valid):
+            if target is not None and not any(a <= target <= b for a, b in valid):
                 violations.append(len(pulses)+1)
             pulse = dict(start_ns=float(start), duration_ns=float(end-start), ticks=valid)
-            if validation:
+            if lookup is not None:
+                pulse.update(command_ticks=active_command, slot=slot)
+            if validation and target is not None:
                 # A signed distance to the nearest admissible start interval, before quantization.
-                t = tick*installed + latency
+                t = tick*target + latency
                 margins = [(min(t-jitter-a, b-t-width-jitter), a, b) for a, b in windows]
                 pulse.update(margin_ns=None, interval_ns=None)
                 if margins:
