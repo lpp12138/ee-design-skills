@@ -953,6 +953,21 @@
       ]
     },
     {
+      "id": "CSA-02",
+      "name": "PWM 电流采样窗口与触发刻度",
+      "tool": "pwm_sense",
+      "args": ["../../ee-analog-precision/assets/pwm_sense.csv", "../../ee-analog-precision/assets/pwm_sense.json"],
+      "input_indices": [0],
+      "evidence": "三段合成 PWM 脉冲，参考电流随时间变化，第二段含恢复后尖峰",
+      "source": "50 mA 误差带，200 ns 采集、±20 ns 抖动，每刻度 10 ns，当前 100 刻度需满足所有脉冲",
+      "metrics": [
+        {"path": "pulse_count", "label": "有效脉冲"},
+        {"path": "failed_count", "label": "当前设置超限脉冲", "max": 0},
+        {"path": "tick_count", "label": "共同允许刻度数"},
+        {"path": "recommended_delay_ns", "label": "建议触发延迟", "unit": "ns"}
+      ]
+    },
+    {
       "id": "TIA-01",
       "name": "光电跨阻放大器补偿",
       "tool": "tia",
