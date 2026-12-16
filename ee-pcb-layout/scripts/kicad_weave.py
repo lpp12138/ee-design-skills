@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["sexpdata"]
 # ///
-"""Read two KiCad paths and bound weave skew on a common copper layer."""
+"""Read two KiCad paths and bound weave skew across modeled layers and vias."""
 import argparse
 import json
 import math
@@ -11,7 +11,7 @@ from pathlib import Path
 import sexpdata
 
 from kicad_routes import field, graph, point, route_edges, routed_nets
-from weave import analyze, number, pair
+from weave import analyze, bound, number, pair, rank_angles
 
 
 def xy(node):
@@ -41,48 +41,112 @@ def extract(nets, stack, cfg, leg, tolerance):
     spec = cfg[leg]
     name = spec["net"]
     adj = graph(nets[name], stack)
-    rows, arcs, endpoints = [], 0., []
+    rows, arcs, endpoints, vias = {}, {}, [], []
+    multi = "width_mm_by_layer" in cfg
     for start, end, edge in route_edges(adj, spec):
-        if edge is None or start[0] != cfg["layer"] or end[0] != cfg["layer"]:
-            raise ValueError(f"{name}: select endpoints on a single modeled layer, excluding vias")
-        length, item = edge
-        if not math.isclose(float(field(item, "width")[0]), number(cfg["width_mm"]), abs_tol=5e-7):
-            raise ValueError(f"{name}: track width differs from calibrated width_mm")
         if not endpoints:
             endpoints.append(start)
         endpoints.append(end)
+        layer = start[0]
+        if not multi and (edge is None or layer != cfg["layer"]):
+            raise ValueError(f"{name}: select a single layer excluding vias, or set width_mm_by_layer")
+        if edge is None:
+            span = "/".join(sorted([layer, end[0]], key=stack.index))
+            vias.append(dict(span=span, x_mm=start[1]/1e6, y_mm=start[2]/1e6))
+            continue
+        length, item = edge
+        width = number(cfg["width_mm_by_layer"][layer] if multi else cfg["width_mm"])
+        if width <= 0 or not math.isclose(float(field(item, "width")[0]), width, abs_tol=5e-7):
+            raise ValueError(f"{name}: {layer} track width differs from calibrated width_mm")
         a, b = xy(start), xy(end)
         if str(item[0]) == "arc":
             mid = xy(point(field(item, "mid")))
             pieces = arc_pieces(a, mid, b, length, tolerance)
-            arcs += length
+            arcs[layer] = arcs.get(layer, 0.) + length
         else:
             pieces = [(a, b, length)]
-        rows.extend(((z.real, z.imag), (w.real, w.imag), size) for z, w, size in pieces)
+        rows.setdefault(layer, []).extend(((z.real, z.imag), (w.real, w.imag), size)
+                                           for z, w, size in pieces)
     route = dict(net=name, vertices_mm=[[p[1]/1e6, p[2]/1e6] for p in endpoints],
-                 arc_mm=arcs, integration_segments=len(rows),
+                 arc_mm=sum(arcs.values()), integration_segments=sum(map(len, rows.values())),
                  omitted_edges=sum(map(len, adj.values()))//2 - len(endpoints)+1)
-    return rows, route
+    if multi:
+        route.update(vias=vias, vertex_layers=[p[0] for p in endpoints], arc_mm_by_layer=arcs,
+                     length_mm_by_layer={k: math.fsum(r[2] for r in v) for k, v in rows.items()})
+        return rows, route
+    return rows[cfg["layer"]], route
+
+
+def via_delay(case, trace, leg):
+    total = 0.
+    for via in trace["vias"]:
+        value = case["via_ps"][via["span"]]
+        delay = number(value[leg] if isinstance(value, dict) else value)
+        if delay < 0:
+            raise ValueError("via_ps must be nonnegative")
+        total += delay
+    return total
+
+
+def arc_bound(case, arc_mm, tolerance):
+    if not arc_mm:
+        return 0.
+    gradient = math.tau*math.hypot(*(a/p for a, p in zip(
+        pair(case["amplitude_ps_mm"]), pair(case["pitch_mm"]))))
+    return gradient*tolerance*arc_mm
+
+
+def multilayer(cfg, paths, traces, tolerance):
+    legs = ("positive", "negative")
+    lengths = [traces[leg]["length_mm_by_layer"] for leg in legs]
+    layers = list(dict.fromkeys([*paths[0], *paths[1]]))
+    if not layers or not cfg["cases"]:
+        raise ValueError("Expected modeled tracks and at least one case")
+    arcs = {k: sum(t["arc_mm_by_layer"].get(k, 0.) for t in traces.values()) for k in layers}
+    reserve = number(cfg.get("reserve_ps", 0))
+    if reserve < 0:
+        raise ValueError("Use nonnegative reserve_ps")
+    errors = [sum(arc_bound(case["layers"][k], arcs[k], tolerance) for k in layers)
+              for case in cfg["cases"].values()]
+
+    def evaluate_case(angle, case, fixed):
+        vias = {leg: via_delay(case, traces[leg], leg) for leg in legs}
+        results = {}
+        for k in layers:
+            delta = lengths[1].get(k, 0.) - lengths[0].get(k, 0.)
+            # All same-layer sections see one registration, even across a layer excursion.
+            results[k] = bound(paths[0].get(k, []), paths[1].get(k, []), delta, 0.,
+                               angle, case["layers"][k])
+        center = fixed + vias["negative"] - vias["positive"] + math.fsum(
+            r["center_ps"] for r in results.values())
+        radius = math.fsum(r["radius_ps"] for r in results.values())
+        return dict(layers=results, via_ps=vias, center_ps=center, radius_ps=radius,
+                    min_ps=center-radius, max_ps=center+radius, worst_abs_ps=abs(center)+radius)
+
+    report = rank_angles(dict(cfg, reserve_ps=reserve+max(errors)),
+                         [math.fsum(v.values()) for v in lengths], evaluate_case)
+    report.update(traces=traces, width_mm_by_layer=cfg["width_mm_by_layer"],
+                  arc_reserve_ps=max(errors), design_reserve_ps=reserve)
+    return report
 
 
 def evaluate(board, cfg):
     nets, stack = routed_nets(board)
     tolerance = number(cfg.get("arc_error_um", .1)) * 1e-3
-    if tolerance <= 0 or number(cfg["width_mm"]) <= 0:
-        raise ValueError("Use positive arc_error_um and width_mm")
+    if tolerance <= 0:
+        raise ValueError("Use positive arc_error_um")
+    if "width_mm_by_layer" in cfg and ("width_mm" in cfg or "layer" in cfg):
+        raise ValueError("Choose width_mm_by_layer or single-layer settings")
     if cfg["positive"]["net"] == cfg["negative"]["net"]:
         raise ValueError("Specify two different nets")
     paths, traces = [], {}
     for leg in ("positive", "negative"):
         rows, traces[leg] = extract(nets, stack, cfg, leg, tolerance)
         paths.append(rows)
+    if "width_mm_by_layer" in cfg:
+        return multilayer(cfg, paths, traces, tolerance)
     arc_mm = sum(t["arc_mm"] for t in traces.values())
-    error = 0.
-    if arc_mm:
-        for case in cfg["cases"].values():
-            gradient = math.tau*math.hypot(*(a/p for a, p in zip(
-                pair(case["amplitude_ps_mm"]), pair(case["pitch_mm"]))))
-            error = max(error, gradient*tolerance*arc_mm)
+    error = max((arc_bound(c, arc_mm, tolerance) for c in cfg["cases"].values()), default=0.)
     reserve = number(cfg.get("reserve_ps", 0))
     if reserve < 0:
         raise ValueError("Use nonnegative reserve_ps")

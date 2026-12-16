@@ -41,7 +41,11 @@ def check_board(directory, name):
             stats = directory/"stats.json"
             run(directory, CLI, "pcb", "export", "stats", "--format", "json", "-o", stats, board)
             json.loads(stats.read_text())
-        return dict(drc="passed")
+        result = solve("kicad_weave", PCB/"assets/weave-layers.json")
+        case = result["installed"]["cases"]["nominal"]
+        if abs(case["center_ps"]-12.699111843)>1e-6 or case["via_ps"] != {"positive": 5, "negative": 5}:
+            raise ValueError("Unexpected via or routing contribution to pair delay")
+        return dict(drc="passed", center_ps=case["center_ps"])
     if name == "split":
         nets = solve("return_path", "--drc", report, "--layer", "F.Cu", "--reference-layer", "B.Cu",
                      "--reference-net", "GND", "--net", "DP", "--net", "DM")["nets"]

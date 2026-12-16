@@ -47,7 +47,7 @@ def bound(positive, negative, delta_mm, fixed, angle, case):
         raise ValueError("Use positive periods and a positive minimum local delay")
     theta = math.radians(angle-number(case["axis_deg"]))
     c, s = math.cos(theta), math.sin(theta)
-    origin = positive[0][0]
+    origin = (positive or negative)[0][0]
     axis_ps = []
     for axis, pitch, amp in zip(((c, -s), (s, c)), pitches, amps):
         delta = integral(negative, axis, pitch, origin) - integral(positive, axis, pitch, origin)
@@ -63,6 +63,13 @@ def analyze(cfg, paths=None):
         paths = segments(cfg["positive_mm"]), segments(cfg["negative_mm"])
     positive, negative = paths
     lengths = [math.fsum(row[2] for row in path) for path in (positive, negative)]
+    def evaluate(angle, case, fixed):
+        return bound(positive, negative, lengths[1]-lengths[0], fixed, angle, case)
+
+    return rank_angles(cfg, lengths, evaluate)
+
+
+def rank_angles(cfg, lengths, evaluate):
     fixed = number(cfg.get("fixed_n_minus_p_ps", 0))
     limit, reserve = number(cfg["limit_ps"]), number(cfg.get("reserve_ps", 0))
     if min(limit, reserve) < 0 or not cfg["cases"]:
@@ -70,7 +77,7 @@ def analyze(cfg, paths=None):
     installed = number(cfg["installed_deg"])
     candidates = []
     for angle in dict.fromkeys([installed, *map(number, cfg.get("candidate_deg", []))]):
-        cases = {name: bound(positive, negative, lengths[1]-lengths[0], fixed, angle, case)
+        cases = {name: evaluate(angle, case, fixed)
                  for name, case in cfg["cases"].items()}
         worst = max(cases, key=lambda k: cases[k]["worst_abs_ps"])
         skew = cases[worst]["worst_abs_ps"]
