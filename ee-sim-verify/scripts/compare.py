@@ -29,8 +29,10 @@ def definition(row):
             args[i] = None
         else:
             raise ValueError(f'{spec["id"]}: input index {i} refers to a numeric argument')
-    models = row.get("data", {}).get("models", {}) if spec.get("tool") == "osl" else {}
-    return dict(standard_models=models, tool=spec.get("tool"), source=spec.get("source"), args=args,
+    data = row.get("data", {}) if spec.get("tool") == "osl" else {}
+    return dict(standard_models=data.get("models", {}), calibration_criteria=data.get("criteria"),
+                calibration_references=data.get("references"), reference_ohm=data.get("z0_ohm"),
+                tool=spec.get("tool"), source=spec.get("source"), args=args,
                 routes=spec.get("routes"), sweep=spec.get("sweep"), input_from=spec.get("input_from"))
 
 

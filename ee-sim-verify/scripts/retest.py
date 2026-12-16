@@ -68,7 +68,7 @@ def write_plan(paths, stream):
     keys = dict.fromkeys(key for report in reports for key in report)
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(["check_id", "report", "stage", "file", "hz", "reason"])
-    counts, unresolved = {}, {}
+    counts, unresolved, calibration_issues = {}, {}, {}
     for key in keys:
         rows = [report[key] for report in reports if key in report]
         if not any("coverage" in r or "sweep" in r["spec"] for r in rows):
@@ -77,6 +77,20 @@ def write_plan(paths, stream):
                 or len({r["spec"]["tool"] for r in rows}) > 1):
             unresolved[key] = "missing_or_incompatible_grid"
             continue
+        if rows[0]["spec"]["tool"] == "osl":
+            for i, row in enumerate(rows):
+                points = row["data"]["points"]
+                rejected = [p for p in points if "gamma" not in p]
+                if not rejected:
+                    continue
+                # Plan grid additions on acquired frequencies. A failed check
+                # requires diagnosis, not another copy of every standard file.
+                rows[i] = dict(row, coverage=dict(row["coverage"], hz=[p["hz"] for p in points]))
+                unresolved[key] = "invalid_calibration"
+                for point in rejected:
+                    pairs = [r["files"] for r in point.get("repeatability", []) if r["over"]]
+                    calibration_issues.setdefault(key, []).append(dict(
+                        report=str(paths[i]), hz=point["hz"], reason=point["reason"], pairs=pairs))
         stages = [separate(row) for row in rows]
         seen = [set(row["coverage"]["hz"]) for row in rows]
         counts[key] = 0
@@ -90,7 +104,10 @@ def write_plan(paths, stream):
                         continue
                     writer.writerow([key, str(path), stage, file, f, reason])
                     counts[key] += 1
-    return dict(requests=sum(counts.values()), by_check=counts, unresolved=unresolved)
+    summary = dict(requests=sum(counts.values()), by_check=counts, unresolved=unresolved)
+    if calibration_issues:
+        summary["calibration_issues"] = calibration_issues
+    return summary
 
 
 def main():

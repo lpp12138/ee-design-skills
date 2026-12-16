@@ -122,3 +122,28 @@ class CalibrationChainTests(unittest.TestCase):
         rows = json.loads((self.folder/"changes.json").read_text())["results"]
         self.assertIn("standard_models", rows[2]["changes"])
         self.assertIn("upstream", rows[0]["changes"])
+
+    def test_relaxed_config_does_not_resolve_dut(self):
+        source = Path(self.osl["args"][0])
+        config = json.loads(source.read_text())
+        for pair in config["standards"] + config["checks"]:
+            for field in ("ideal", "measured"):
+                pair[field] = str(source.parent/pair[field])
+        config["measured"] = str(source.parent/config["measured"])
+        plan = self.folder/"setup.json"
+        self.osl["args"][0] = str(plan)
+        self.osl["metrics"] = []
+        for limit, status in [(12, "outside"), (10, "within")]:
+            config["min_rl_db"] = limit
+            plan.write_text(json.dumps(config))
+            calibration = self.run_chain(2)[2]
+            self.assertEqual(calibration["status"], status)
+            (self.folder/"board.json").rename(self.folder/f"{limit}.json")
+        proc = subprocess.run([sys.executable, ROOT/"scripts/compare.py", "12.json",
+                               "10.json", "--out", "changes"], cwd=self.folder,
+                              text=True, capture_output=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        rows = json.loads((self.folder/"changes.json").read_text())["results"]
+        self.assertEqual([r["change"] for r in rows], ["changed"]*3)
+        self.assertIn("calibration_criteria", rows[2]["changes"])
+        self.assertIn("upstream", rows[0]["changes"])

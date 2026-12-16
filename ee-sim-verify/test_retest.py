@@ -92,3 +92,20 @@ class RetestTests(unittest.TestCase):
             full = sorted(requests+direct)
             if len(full) >= 2:
                 self.assertFalse(assess("check", dict(frequency_hz=full), rule)["incomplete"])
+
+    def test_rejected_calibration_is_not_an_absent_sample(self):
+        config = ROOT.parent/"ee-rf/assets/osl/remate.json"
+        check = dict(id="osl", tool="osl", args=[str(config)],
+                     sweep=dict(required_hz=[2.4e9, 2.425e9, 2.45e9, 2.5e9], max_gap_hz=5e7))
+        (self.tmp/"plan.json").write_text(json.dumps(dict(checks=[check])))
+        p = subprocess.run([sys.executable, ROOT/"scripts/project.py", "plan.json", "--out", "board"],
+                           cwd=self.tmp, capture_output=True, text=True)
+        self.assertEqual(p.returncode, 1, p.stderr)
+        summary, rows = self.generate("board.json", code=3)
+        self.assertEqual(summary["unresolved"]["osl"], "invalid_calibration")
+        issue, = summary["calibration_issues"]["osl"]
+        self.assertEqual(issue["hz"], 2.45e9)
+        self.assertEqual(issue["reason"], "connection_span")
+        self.assertEqual(issue["pairs"], [["verify_b.s1p", "verify_c.s1p"]])
+        self.assertEqual(len(rows), 11)
+        self.assertEqual({float(r["hz"]) for r in rows}, {2.425e9})

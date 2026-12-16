@@ -783,10 +783,11 @@
       "source": "同一验证件至少三次连接，单次复反射偏差 ≤0.005，两两复反射距离 ≤0.006",
       "metrics": [
         {"path": "max_check_error", "label": "最大单次偏差", "max": 0.005},
-        {"path": "max_span", "label": "最大接插差", "max": 0.006},
-        {"path": "worst_pair.hz", "label": "最差频点", "unit": "Hz"},
-        {"path": "worst_pair.files.0", "label": "记录一"},
-        {"path": "worst_pair.files.1", "label": "记录二"}
+        {"path": "max_span", "label": "最大接插差"},
+        {"path": "worst_margin_pair.margin", "label": "最小接插裕量", "min": 0},
+        {"path": "worst_margin_pair.hz", "label": "最差频点", "unit": "Hz"},
+        {"path": "worst_margin_pair.files.0", "label": "记录一"},
+        {"path": "worst_margin_pair.files.1", "label": "记录二"}
       ]
     },
     {
