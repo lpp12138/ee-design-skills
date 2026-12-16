@@ -75,7 +75,13 @@ def check_board(directory, name):
                                 original, config, expected=1))
         skew = result["installed"]["worst_abs_ps"]
         ok = (before == result and abs(skew-9.930142556) < 1e-6 and result["best"]["angle_deg"] == 30)
-        metrics = dict(worst_abs_ps=skew, same_after_save=before == result)
+        panel_cfg = PCB/"assets/weave-panel.json"
+        panel = solve("kicad_weave", panel_cfg)
+        original_panel = json.loads(run(directory, "uv", "run", PCB/"scripts/kicad_weave.py",
+                                        original, panel_cfg, expected=1))
+        ok = ok and panel == original_panel and panel["recommendation_deg"] == 15
+        metrics = dict(worst_abs_ps=skew, same_after_save=before == result,
+                       panel_same_after_save=panel == original_panel, panel_deg=panel["recommendation_deg"])
     elif name == "stubs":
         result = solve("stubs", PCB/"assets/stubs.json")
         low = result["lowest_corner_ghz"]

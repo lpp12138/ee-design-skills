@@ -6,6 +6,8 @@ import json
 import math
 from pathlib import Path
 
+from weave_panel import panel
+
 
 def number(x):
     if type(x) not in (int, float) or not math.isfinite(x):
@@ -60,6 +62,8 @@ def bound(positive, negative, delta_mm, fixed, angle, case):
 
 
 def analyze(cfg, paths=None):
+    if paths is None and "pairs" in cfg:
+        return panel(cfg, analyze)
     if paths is None:
         paths = segments(cfg["positive_mm"]), segments(cfg["negative_mm"])
     positive, negative = paths

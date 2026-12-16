@@ -10,6 +10,7 @@ from pathlib import Path
 
 import sexpdata
 
+from weave_panel import panel
 from kicad_routes import field, graph, point, route_edges, routed_nets
 from weave import analyze, angle_options, bound, curvature, number, pair, rank_angles, read_config
 
@@ -41,6 +42,9 @@ def extract(nets, stack, cfg, leg, tolerance):
     spec = cfg[leg]
     name = spec["net"]
     adj = graph(nets[name], stack)
+    # KiCad may reorder track objects on save. Auto-directed paths should stay stable.
+    if "from" not in spec and "to" not in spec:
+        adj = dict(sorted(adj.items(), key=lambda item: (stack.index(item[0][0]), *item[0][1:])))
     rows, arcs, endpoints, vias = {}, {}, [], []
     multi = "width_mm_by_layer" in cfg
     for start, end, edge in route_edges(adj, spec):
@@ -136,6 +140,12 @@ def multilayer(cfg, paths, traces, tolerance):
 
 def evaluate(board, cfg):
     nets, stack = routed_nets(board)
+    if "pairs" in cfg:
+        return panel(cfg, lambda spec: evaluate_pair(nets, stack, spec))
+    return evaluate_pair(nets, stack, cfg)
+
+
+def evaluate_pair(nets, stack, cfg):
     tolerance = number(cfg.get("arc_error_um", .1)) * 1e-3
     if tolerance <= 0:
         raise ValueError("Use positive arc_error_um")
