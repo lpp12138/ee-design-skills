@@ -1,5 +1,11 @@
 """Record the evaluated frequency grid and check direct sample coverage."""
+from decimal import Decimal
 import math
+
+
+def hz_decimal(value):
+    """Compare the decimal frequencies carried by JSON and CSV, without an epsilon."""
+    return Decimal(str(value))
 
 
 def grid(tool, data):
@@ -23,11 +29,13 @@ def missing_targets(direct, required, tolerance):
     # When a missed target is already a sample, move its earlier assignment
     # along the chain until the requested replacement is a genuinely new point.
     owner, missing = {}, []
+    tol = hz_decimal(tolerance)
     i = 0
     for target in sorted(set(required)):
-        while i < len(direct) and direct[i] < target-tolerance:
+        center = hz_decimal(target)
+        while i < len(direct) and hz_decimal(direct[i]) < center-tol:
             i += 1
-        if i < len(direct) and direct[i] <= target+tolerance:
+        if i < len(direct) and hz_decimal(direct[i]) <= center+tol:
             owner[direct[i]] = target
             i += 1
         else:
@@ -67,7 +75,10 @@ def assess(tool, data, rule):
     synthetic = {f for frequencies in interpolated.values() for f in frequencies}
     direct = [f for f in hz if f not in synthetic]
     missing = missing_targets(direct, required, tolerance)
-    gaps = [[a, b] for a, b in zip(direct, direct[1:]) if maximum is not None and b-a > maximum]
+    gaps = []
+    if maximum is not None:
+        step = hz_decimal(maximum)
+        gaps = [[a, b] for a, b in zip(direct, direct[1:]) if hz_decimal(b)-hz_decimal(a) > step]
     too_few = maximum is not None and len(direct) < 2
     return dict(hz=hz, interpolated_hz=interpolated, samples=len(hz), direct_count=len(direct),
                 missing_hz=missing, excess_gaps=gaps, too_few=too_few,

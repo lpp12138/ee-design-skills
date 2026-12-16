@@ -109,3 +109,28 @@ class RetestTests(unittest.TestCase):
         self.assertEqual(issue["pairs"], [["verify_b.s1p", "verify_c.s1p"]])
         self.assertEqual(len(rows), 11)
         self.assertEqual({float(r["hz"]) for r in rows}, {2.425e9})
+
+    def test_align_failed_calibration_with_other_grid(self):
+        def report(name, grid, bad=None):
+            spec = dict(id="osl", tool="osl", sweep=dict(max_gap_hz=.1))
+            data = dict(points=[dict(hz=f, reason="rank_deficient") if f == bad else dict(hz=f, gamma={})
+                                for f in grid], frequency_hz=[f for f in grid if f != bad],
+                        inputs=dict(dut=dict(file=name+".s1p", interpolated_hz=[])))
+            row = dict(spec=spec, data=data, coverage=assess("osl", data, spec["sweep"]))
+            (self.tmp/(name+".json")).write_text(json.dumps(dict(results=[row])))
+        report("a", [.3, .4, .6], bad=.4)
+        report("b", [.3, .5, .6])
+        summary, rows = self.generate("a.json", "--align-with", "b.json", code=3)
+        self.assertEqual(summary["unresolved"], {"osl": "invalid_calibration"})
+        self.assertEqual([(r["file"], float(r["hz"]), r["reason"]) for r in rows],
+                         [("b.s1p", .4, "align"), ("a.s1p", .5, "align")])
+        self.assertEqual(summary["calibration_issues"]["osl"][0]["hz"], .4)
+
+    def test_resolution_does_not_emit_duplicates(self):
+        spec = dict(id="rf", tool="check", sweep=dict(max_gap_hz=1e-9))
+        data = dict(frequency_hz=[2400000000., 2400000000.1])
+        row = dict(spec=spec, data=data, coverage=assess("check", data, spec["sweep"]))
+        (self.tmp/"case.json").write_text(json.dumps(dict(results=[row])))
+        summary, rows = self.generate("case.json", code=3)
+        self.assertEqual(summary["unresolved"], {"rf": "frequency_resolution"})
+        self.assertEqual(rows, [])

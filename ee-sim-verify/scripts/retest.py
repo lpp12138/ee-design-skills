@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 import tempfile
 
-from sweep import missing_targets
+from sweep import hz_decimal, missing_targets
 
 
 def separate(row):
@@ -30,6 +30,29 @@ def direct(row):
     return set(grid["hz"])-absent
 
 
+def fill_gap(start, stop, limit):
+    """Emit distinct replayable numeric samples or identify a resolution limit."""
+    left, right, step = map(hz_decimal, (start, stop, limit))
+    if right-left > step and right-hz_decimal(math.nextafter(float(stop), -math.inf)) > step:
+        yield None, "frequency_resolution"
+        return
+    while right-left > step:
+        count = math.ceil((right-left)/step)
+        point = float(left+(right-left)/count)
+        # Round toward the previous sample if the nearest float exceeds the gap.
+        if hz_decimal(point)-left > step:
+            point = math.nextafter(point, -math.inf)
+        candidate = hz_decimal(point)
+        if candidate <= left:
+            point = math.nextafter(float(left), math.inf)
+            candidate = hz_decimal(point)
+        if not left < candidate < right or candidate-left > step:
+            yield None, "frequency_resolution"
+            return
+        yield point, "gap"
+        left = candidate
+
+
 def additions(rows):
     # A comparison requires the same points in every input of both revisions.
     all_hz = set().union(*(row["coverage"]["hz"] for row in rows))
@@ -46,9 +69,7 @@ def additions(rows):
     previous = None
     for f in sorted(anchors):
         if previous is not None and limit is not None:
-            count = math.ceil((f-previous)/limit)
-            for i in range(1, count):
-                yield previous+(f-previous)*i/count, "gap"
+            yield from fill_gap(previous, f, limit)
         if f in required:
             yield f, "required"
         elif len(rows) > 1:

@@ -431,6 +431,10 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
     return record
 
 
+def frequency_label(value):
+    return str(value).removesuffix(".0")
+
+
 def cell(value):
     if value is None:
         return "—"
@@ -486,12 +490,12 @@ def markdown(report):
                 details += f'<br>原始频点 {v["direct_count"]}/{v["samples"]}'
             if v["missing_hz"]:
                 missing_label = "缺少有效校准 " if spec["tool"] == "osl" else "缺少 "
-                details += "<br>" + missing_label + "、".join(f"{hz:.10g} Hz" for hz in v["missing_hz"][:4])
+                details += "<br>" + missing_label + "、".join(f"{frequency_label(hz)} Hz" for hz in v["missing_hz"][:4])
                 if len(v["missing_hz"]) > 4:
                     details += f' 等 {len(v["missing_hz"])} 点'
             if v["excess_gaps"]:
                 gap = v["excess_gaps"][0]
-                details += f'<br>间隔过大 {len(v["excess_gaps"])} 处，首段 {gap[0]:.10g}–{gap[1]:.10g} Hz'
+                details += f'<br>间隔过大 {len(v["excess_gaps"])} 处，首段 {frequency_label(gap[0])}–{frequency_label(gap[1])} Hz'
             if v["too_few"]:
                 details += "<br>原始频点不足两个，无法检查间隔"
         label = LABELS[row["status"]]
