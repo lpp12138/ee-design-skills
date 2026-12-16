@@ -190,6 +190,20 @@
       ]
     },
     {
+      "id": "PWR-14",
+      "name": "开关功率与探头零偏",
+      "tool": "switching",
+      "args": ["../../ee-power-emi/assets/switching_zero.json"],
+      "evidence": "PWR-13 同一合成波形，附测量前后两组零输入记录",
+      "source": "扫描时延和零偏组合，零偏范围 ±13 mV 和 ±8 mA，功率上限 33 mW",
+      "metrics": [
+        {"path": "cases.fast.worst.switching_mw", "label": "快沿最大功率", "unit": "mW", "max": 33},
+        {"path": "cases.slow.nominal.switching_mw", "label": "慢沿中心功率", "unit": "mW"},
+        {"path": "cases.slow.lowest.switching_mw", "label": "慢沿最小功率", "unit": "mW"},
+        {"path": "cases.slow.worst.switching_mw", "label": "慢沿最大功率", "unit": "mW", "max": 33}
+      ]
+    },
+    {
       "id": "PDN-01",
       "name": "去耦网络目标阻抗",
       "tool": "pdn",

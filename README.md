@@ -166,7 +166,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --only RF-16 --only EMI-07 --out reports/selected
 ```
 
-[采集板示例](ee-sim-verify/assets/project.json) 预期 16 项满足、72 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
+[采集板示例](ee-sim-verify/assets/project.json) 预期 16 项满足、73 项超限、1 项未评级，因此退出码为 1。打开 reports/board.md 查看摘要，reports/board.json 查看完整数据。报告仅包含合成数据和模型结果。
 
 [扫频覆盖示例](ee-sim-verify/references/project.md#检查扫频覆盖) 展示了相同频段、点数和最大间隔如何漏掉 100 MHz 陷波。可用 sweep 指定必测点，查看各级插值位置和复测区间。用 [retest.py 生成复测清单](ee-sim-verify/references/project.md#从报告生成复测清单)，可为两版的各级输入分别补齐直接采样点。
 
@@ -215,7 +215,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 - [示波器电感偏流测量](ee-power-emi/references/flux.md) 从绕组端电压和电流 CSV 分段积分，校正通道时差、零点和热态压降，对照增量电感曲线。
 - [Buck 电感偏流与温升](ee-power-emi/references/inductor.md) 在相同标称电感量下比较偏流曲线、峰值、纹波和热态铜损。示例中有效电流低于额定值，器件温度仍超出预算 5.3 °C。
 - [开关能量与探头时延](ee-power-emi/references/switching.md) 从同步电压、电流计算两段窗口的净能量，示例中 4 ns 边沿在中心校正时为 32 mW，残余时延扫描中最高为 33.44 mW。
-- [探头时延校准](ee-power-emi/references/switching.md#从独立夹具估计探头时延) 从电阻夹具的上升沿与下降沿估算通道延迟，将交点残差代入开关能量积分。
+- [探头时延校准](ee-power-emi/references/switching.md#从独立夹具估计探头时延) 从电阻夹具的上升沿与下降沿估算通道延迟，将交点残差代入开关能量积分。可叠加[测量前后零点偏移](ee-power-emi/references/switching.md#叠加电压和电流零点偏移)，检查功率预算是否仍满足。
 - [RC 阻尼选型](ee-power-emi/references/damping.md) 交叉检查有效容值、阻抗间隔、支路纹波和电阻功耗。16 个合成组合中有 3 个在两个工况下都满足示例预算。
 - [多端接噪声源辨识](ee-power-emi/references/norton.md) 用不同端接的同步相量拟合共模和差模源阻抗，再用独立负载复核，导出扼流圈仿真输入。
 - [源内部的模式转换](ee-power-emi/references/norton.md#辨识源内部的模式转换) 比较独立模态和完整导纳矩阵的预测误差，检查端接变化是否足以区分两个耦合方向。
