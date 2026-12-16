@@ -31,15 +31,15 @@ class RerunTests(unittest.TestCase):
         report = json.loads((self.folder / "board.json").read_text())
         scope = report["scope"]
         self.assertEqual(scope["requested"], ["RF-16", "EMI-07"])
-        self.assertEqual(scope["dependencies"], ["RF-15", "EMI-06"])
-        self.assertEqual(len(scope["omitted"]), scope["total"] - 4)
+        self.assertEqual(scope["dependencies"], ["RF-15", "RF-17", "EMI-06"])
+        self.assertEqual(len(scope["omitted"]), scope["total"] - 5)
         self.assertEqual([r["spec"]["id"] for r in report["results"]],
-                         ["RF-15", "RF-16", "EMI-06", "EMI-07"])
+                         ["RF-15", "RF-16", "RF-17", "EMI-06", "EMI-07"])
         self.assertNotIn("error", report["counts"])
         events = [json.loads(line) for line in proc.stderr.splitlines()]
-        self.assertEqual(len(events), 8)
-        self.assertEqual(events[-1]["completed"], 4)
-        self.assertIn("局部复跑 · 4/", (self.folder / "board.md").read_text())
+        self.assertEqual(len(events), 10)
+        self.assertEqual(events[-1]["completed"], 5)
+        self.assertIn("局部复跑 · 5/", (self.folder / "board.md").read_text())
 
     def setup_reports(self, statuses):
         checks = [dict(id=str(i), tool="loop", args=[LOOP, "--min-pm-deg", "5"])

@@ -55,12 +55,24 @@ def difference(before, after):
 
 
 def upstream(row, rows):
-    ref = row["spec"].get("input_from")
-    if ref is None:
-        return {}
-    parent = rows.get(ref)
-    if not parent or parent["status"] == "error" or parent["incomplete"]:
-        return None
+    chain = []
+    seen = set()
+    while "input_from" in row["spec"]:
+        ref = row["spec"]["input_from"]
+        if ref in seen:
+            return None
+        seen.add(ref)
+        row = rows.get(ref)
+        if not row or row["status"] == "error" or row["incomplete"]:
+            return None
+        stage = upstream_stage(row)
+        if stage is None:
+            return None
+        chain.append(stage)
+    return chain
+
+
+def upstream_stage(parent):
     limits = {path: (m["unit"], m["lower"], m["upper"])
               for path, m in observations(parent).items()}
     grid = None

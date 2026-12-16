@@ -216,7 +216,8 @@ def execute(tool, script, args, item, directory, record, cancel):
 # Producer, output option, and compatible consumer. Inputs always come
 # from this invocation, even when the requested checks are out of order.
 # None passes the complete JSON result to the consumer.
-LINKS = {"pwm_table": (None, "pwm_trigger"),
+LINKS = {"osl": ("--export", "feed"),
+         "pwm_table": (None, "pwm_trigger"),
          "feed": ("--export", "match_loss"), "norton": ("--export", "choke"), "modes": ("--csv", "choke"),
          "insertion": ("--impedance", "interaction")}
 
@@ -307,12 +308,12 @@ def run_plan(checks, directory, jobs=1, progress=False, timeout=None):
             if ref:
                 consumers.setdefault(ref, []).append(key)
                 if ref not in files:
-                    ext = {"feed": "s1p", "pwm_table": "json"}.get(specs[ref]["tool"], "csv")
+                    ext = {"osl": "s1p", "feed": "s1p", "pwm_table": "json"}.get(specs[ref]["tool"], "csv")
                     files[ref] = Path(tmp)/f"input-{len(files)}.{ext}"
-        # Each supported link has one producer and a distinct consumer type.
+        # A producer may itself depend on another check. Only roots start ready.
         waiting = {key for keys in consumers.values() for key in keys}
-        ready = deque(files)
-        ready.extend(key for key in specs if key not in files and (jobs==1 or key not in waiting))
+        ready = deque(key for key in files if key not in waiting)
+        ready.extend(key for key in specs if key not in files and key not in waiting)
         active = {}
         with ThreadPoolExecutor(max_workers=jobs) as pool:
             try:
@@ -330,8 +331,7 @@ def run_plan(checks, directory, jobs=1, progress=False, timeout=None):
                         key = active.pop(future)
                         results[key] = future.result()
                         notify(key,results[key]["status"])
-                        if jobs>1:
-                            ready.extendleft(reversed(consumers.get(key,[])))
+                        ready.extendleft(reversed(consumers.get(key,[])))
             finally:
                 cancel.set()
         return [results[key] for key in specs]
@@ -354,6 +354,9 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
                 raise ValueError(f"Missing or incompatible input_from: {ref}")
             if previous[ref]["status"] == "error":
                 raise ValueError(f"Cannot use {ref}: {previous[ref]['error']}")
+            if tool == "feed" and not inputs[ref].exists():
+                return dict(record, status="incomplete", incomplete=True,
+                            error=f"{ref} 未导出完整校准 S1P，无法去嵌")
             if tool == "match_loss":
                 if any(arg.split("=")[0] in ("--load","--feed-report") for arg in args):
                     raise ValueError("Choose input_from or a standalone load or feed report")
@@ -380,20 +383,33 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
             raise ValueError(result.stderr.strip() or "No JSON output")
         data = json.loads(result.stdout)
         record["data"] = data
-        if output is not None and tool=="feed":
+        if tool in ("feed", "match_loss") and "input_from" in item:
+            parent = previous[ref]
+            if tool == "feed":
+                # Keep the actual OSL source files for retest, not the temporary S1P.
+                measured = data["inputs"].pop("measured")
+                for name, stage in parent["data"]["inputs"].items():
+                    data["inputs"]["osl_"+name] = dict(stage, interpolated_hz=measured["interpolated_hz"])
+            else:
+                data["inputs"] = parent["data"]["inputs"]
+                data["file"] = ref
+            # A parent's return-loss target does not rate the next reference plane.
+            missing = list(parent.get("missing_coverage_from", []))
+            if parent.get("coverage", {}).get("incomplete"):
+                missing.append(ref)
+            if missing:
+                record["missing_coverage_from"] = missing
+                data["incomplete"] = True
+        if output is not None and tool in ("osl", "feed"):
             if output.exists():
                 record["export_s1p"] = output.read_text(encoding="ascii")
                 data["exported"] = "export_s1p"
-                output.with_suffix(".json").write_text(json.dumps(data,allow_nan=False),encoding="utf-8")
+                if tool == "feed":
+                    output.with_suffix(".json").write_text(json.dumps(data,allow_nan=False),encoding="utf-8")
         elif output is not None and LINKS[tool][0] is None:
             output.write_text(result.stdout, encoding="utf-8")
         elif output is not None:
             record["export_csv"] = output.read_text(encoding="utf-8")
-        if tool=="match_loss" and "input_from" in item:
-            data["inputs"] = previous[ref]["data"]["inputs"]
-            data["file"] = ref
-            # The upstream RL threshold applies to the raw feed, not to this network.
-            data["incomplete"] |= previous[ref].get("coverage",{}).get("incomplete",False)
         for spec in item.get("metrics", []):
             record["metrics"].append(metric(data, spec))
         record["status"], record["incomplete"] = classify(tool, data, result.returncode, record["metrics"])
@@ -456,6 +472,8 @@ def markdown(report):
             details = cell(row["error"].splitlines()[-1])
         if "input_from" in spec:
             details = f'输入 {spec["input_from"]}<br>' + details
+        if row.get("missing_coverage_from"):
+            details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
         if spec.get("tool") == "choke" and row.get("data", {}).get("skipped"):
             skipped = row["data"]["skipped"]
             preview = "、".join(f'{r["hz"]:.9g} Hz ({r["reason"]})' for r in skipped[:4])

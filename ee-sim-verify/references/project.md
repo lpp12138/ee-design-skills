@@ -36,7 +36,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --out
 
 ## 只复跑需要的检查
 
-调整馈线或共模扼流圈后，可以从当前计划里点选检查。下面第一条命令同时复跑 RF-16 和 EMI-07，自动加入 RF-15 的负载还原与 EMI-06 的噪声源提取。第二条命令复跑上次局部报告中仍有问题的检查。示例含超限数据，命令可返回 1。
+调整馈线或共模扼流圈后，可以从当前计划里点选检查。下面第一条命令同时复跑 RF-16 和 EMI-07，自动加入 RF-17 的单端口校准、RF-15 的负载还原与 EMI-06 的噪声源提取。第二条命令复跑上次局部报告中仍有问题的检查。示例含超限数据，命令可返回 1。
 
 ```sh
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --only RF-16 --only EMI-07 -j 2 --out reports/selected
@@ -178,11 +178,33 @@ python3 ee-sim-verify/scripts/retest.py reports/grid-a.json --align-with reports
 
 | 来源 | 接收方 | 自动传递的数据 |
 |---|---|---|
+| osl | feed | 校准面完整 S1P。接收方从馈线 S2P 参数开始填写，省略第一个 S1P 参数 |
 | feed | match_loss | 馈点复反射及误差圆盘。接收方保留配置文件并省略 --load 和 --feed-report。源端无法恢复完整数据时不回退到示例负载。报告以 export_s1p 保存标称结果 |
 | norton | choke | 参考端接的直通复电压、负载和逐频源阻抗或完整导纳矩阵 |
 | modes | choke | 通道校准后的同步复电压，源阻抗和负载取自扼流圈配置 |
 | pwm_table | pwm_trigger | 本次运行的分档结果 JSON，接收方只填事件 CSV 和容差 |
 | insertion | interaction | 每个滤波方案的复输出阻抗及变换器输入阻抗 |
+
+### 复跑校准、去嵌和匹配
+
+从仓库根目录执行。示例的两项超限会使进程返回 1。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json \
+  --only RF-16 --jobs 4 --progress --out reports/antenna
+```
+
+| 执行顺序 | 输入与结果 | 判定依据 |
+| --- | --- | --- |
+| RF-17 单端口校准 | 三件标准、独立验证件和待测原始 S1P，校准面最差回损 11.13 dB | 验证件复反射绝对误差 ≤0.005，校准面回损 ≥10 dB |
+| RF-15 馈线去嵌 | 本次校准 S1P 和馈线 S2P，馈点标称最差回损 5.77 dB | 单独假设校准面误差半径 0.01，馈点回损下界 5.46 dB |
+| RF-16 匹配预算 | 馈点误差圆盘和元件公差，现装方案负载净吸收下界 88.24% | 匹配后回损 ≥15 dB，净吸收 ≥94% |
+
+计划中的 input_from 分别填直接上游的 ID。即使检查倒序排列或多个检查共用同一来源，串行与并行都按依赖执行一次。任务进度按实际顺序输出，最终表格遵照计划顺序。JSON 中 RF-17 和 RF-15 的 export_s1p 分别保留两个参考面的标称数据。
+
+独立验证失败或校准无法求解时，后两项标记为证据不足。若只是在校准面或馈点回损超限，仍可继续分析下一个参考面。已知超限与必测频点缺失可以同时出现，missing_coverage_from 会标明缺点的上游检查。retest.py 会列出需要补齐的标准定义、测量记录和馈线文件，标准定义应从校准件模型取得。compare.py 会沿整个依赖链核对配置和覆盖条件，避免直接对比不同校准判据下的匹配裕量。
+
+### 电源与干扰示例
 
 下面是[整板示例](../assets/project.json)中 EMI-06 和 EMI-07 的精简写法，路径相对 ee-sim-verify/assets。norton 的 --export、modes 的 --csv、insertion 的 --impedance 和接收方输入由计划运行器填写。choke 保留配置文件参数，省略 --capture。interaction 只写选项，省略开头的阻抗文件名。
 

@@ -732,9 +732,10 @@
       "id": "RF-15",
       "name": "天线馈点反射与测量误差范围",
       "tool": "feed",
-      "args": ["../../ee-rf/assets/fed.s1p", "../../ee-rf/assets/feed.s2p", "--error", "0.01", "--min-rl-db", "10"],
+      "input_from": "RF-17",
+      "args": ["../../ee-rf/assets/feed.s2p", "--error", "0.01", "--min-rl-db", "10"],
       "sweep": {"required_hz":[2400000000,2450000000,2500000000], "max_gap_hz":50000000},
-      "evidence": "已知负载与馈线级联的合成 S1P，固定馈线模型，仪器端复反射误差半径 0.01",
+      "evidence": "使用 RF-17 本次校准的合成 S1P，固定馈线模型，仪器端复反射误差半径 0.01",
       "source": "天线馈点回波损耗至少 10 dB，按完整误差区间判定，区间跨越门限时标记证据不足",
       "metrics": [
         {"path": "worst_input_db", "label": "仪器端最差回损", "unit": "dB"},
