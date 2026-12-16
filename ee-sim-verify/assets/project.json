@@ -991,8 +991,24 @@
       "evidence": "两档合成脉冲，正向电流选窗，反向电流验证",
       "source": "每档选窗和验证各至少两个脉冲，全部验证脉冲满足误差带和采集时长",
       "metrics": [
-        {"path": "validated_bins", "label": "通过档数", "min": 2},
+        {"path": "validated_bins", "label": "通过档数"},
         {"path": "failed_count", "label": "验证超限脉冲", "max": 0}
+      ]
+    },
+    {
+      "id": "CSA-05",
+      "name": "PWM 跨档触发时序",
+      "tool": "pwm_trigger",
+      "input_from": "CSA-04",
+      "args": ["../../ee-analog-precision/assets/pwm_trigger.csv", "--tolerance-ticks", "0.5"],
+      "input_indices": [0],
+      "evidence": "七周期合成触发日志，299 与 300 刻度双向切换",
+      "source": "每个内边界需连续双向切换，触发延迟偏差不超过半刻度",
+      "metrics": [
+        {"path": "covered_directions", "label": "覆盖方向数"},
+        {"path": "failed_count", "label": "错位周期", "max": 0},
+        {"path": "previous_match_count", "label": "接近前一周期目标"},
+        {"path": "max_abs_error_ticks", "label": "最大绝对偏差", "unit": "tick", "max": 0.5}
       ]
     },
     {

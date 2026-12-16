@@ -67,6 +67,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --rer
 | placement | [源端电阻位置](../../ee-pcb-layout/references/placement.md)，保持总飞行时间与采样时刻，扫描电阻前后的走线比例与阻值。见 TERM-02 |
 | termination | [源端串联匹配](../../ee-pcb-layout/references/termination.md)，ngspice 传输线瞬态与固定参考眼图，按已装阻值和公差端点评级 |
 | eye | [NRZ 眼图](../../ee-pcb-layout/references/eye.md)，已知码型与波形 CSV，缺失 UI 单列，按完整建立保持窗口判定 |
+| pwm_trigger | [跨档触发日志](../../ee-analog-precision/references/pwm_sense.md#核对跨档触发日志)，检查连续周期的触发偏差与边界覆盖。见 CSA-05 |
 | pwm_table | [分档触发刻度表](../../ee-analog-precision/references/pwm_sense.md#按指令脉宽分档)，检查每档的选窗和独立验证覆盖。见 CSA-04 |
 | pwm_validate | [独立 PWM 波形验证](../../ee-analog-precision/references/pwm_sense.md)，锁定选窗刻度并检查最差时间余量。见 CSA-03 |
 | pwm_sense | [PWM 电流采样窗口](../../ee-analog-precision/references/pwm_sense.md)，按完整采集时间和抖动求各脉冲的共同触发刻度。见 CSA-02 |
@@ -177,6 +178,7 @@ python3 ee-sim-verify/scripts/retest.py reports/grid-a.json --align-with reports
 | feed | match_loss | 馈点复反射及误差圆盘。接收方保留配置文件并省略 --load 和 --feed-report。源端无法恢复完整数据时不回退到示例负载。报告以 export_s1p 保存标称结果 |
 | norton | choke | 参考端接的直通复电压、负载和逐频源阻抗或完整导纳矩阵 |
 | modes | choke | 通道校准后的同步复电压，源阻抗和负载取自扼流圈配置 |
+| pwm_table | pwm_trigger | 本次运行的分档结果 JSON，接收方只填事件 CSV 和容差 |
 | insertion | interaction | 每个滤波方案的复输出阻抗及变换器输入阻抗 |
 
 下面是[整板示例](../assets/project.json)中 EMI-06 和 EMI-07 的精简写法，路径相对 ee-sim-verify/assets。norton 的 --export、modes 的 --csv、insertion 的 --impedance 和接收方输入由计划运行器填写。choke 保留配置文件参数，省略 --capture。interaction 只写选项，省略开头的阻抗文件名。
@@ -277,6 +279,6 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 - 保持 id 与检查对象一一对应。按 id 匹配检查，再按 path 匹配指标，展示名称与顺序可变。点分路径与等价的数组路径可互换。每个检查中同一路径只列一次。
 - 默认比较完整 args。若每版更换采样文件，在两版检查里都加 `"input_indices": [2]`，示例中 2 指 args 从零计数的第三项，即 --scope 后的 CSV 路径。只声明可替换的测量输入。保持端口映射、门限、分析设置和参考面一致。输入位置声明仅影响对比，不影响 project.py 的运行。
 - 工具、参数、routes、source、指标路径集合、单位或上下限不同，标记 changed，跳过差值计算。用 source 记录判据版本。脚本无法察觉同路径文件的内容更改或核实设备校准、测试条件及模型的一致性。请逐项核对 evidence，尤其是采样范围和工况。判据变化后可对保存的原始数据用统一计划重跑。
-- 对 input_from 关联的检查，同时比较来源 ID、来源分析参数和指标判据、导出频率及各频点有效状态。上游配置或频率覆盖变化时不计算下游差值。来源记录缺失、执行异常或任一版覆盖不全时，不声明超限已消除。
+- 对 input_from 关联的检查，同时比较来源 ID、来源分析参数和指标判据、导出频率及各频点有效状态。对 PWM 触发检查还比较上游分档边界及验证通过的刻度表。上游配置、刻度表或频率覆盖变化时不计算下游差值。来源记录缺失、执行异常或任一版覆盖不全时，不声明超限已消除。
 - 差值一律为新版减原版。裕量为正表示有余量，裕量变化为负表示余量变小。双边限值取离越界最近的一侧。没有限值的指标仅显示观测值差，缺失数值不补零。单个指标跨越限值时会单独标注，即使整项持续超限也能看到。
 - 退出码按优先级判读。2 表示输入异常或新版有执行错误，1 表示新版仍有超限（含新增检查），3 表示没有已知超限但有缺项、定义变化、无法判定的转换或新版证据不足，0 表示新版全部满足且没有上述待复核项。新增且通过的检查可以返回 0。原版执行失败而新版满足时仍需复核原始基线。

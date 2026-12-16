@@ -64,7 +64,13 @@ def upstream(row, rows):
     limits = {path: (m["unit"], m["lower"], m["upper"])
               for path, m in observations(parent).items()}
     grid = None
-    if "export_csv" in parent:
+    if parent["spec"]["tool"] == "pwm_table":
+        data = parent["data"]
+        if data["validated_table"] is None:
+            return None
+        grid = [(row["start"], row["stop"], tick)
+                for row, tick in zip(data["rows"], data["validated_table"])]
+    elif "export_csv" in parent:
         samples = csv.DictReader(io.StringIO(parent["export_csv"]))
         grid = [(float(r["hz"]), r.get("status", "ok")) for r in samples]
     return dict(definition=definition(parent["spec"]), limits=limits, grid=grid,

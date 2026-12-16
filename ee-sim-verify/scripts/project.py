@@ -50,6 +50,7 @@ TOOLS = {
     "irdrop": "ee-pcb-layout", "sheet": "ee-pcb-layout", "bridge": "ee-pcb-layout",
     "impedance": "ee-pcb-layout", "adc": "ee-analog-precision", "fft": "ee-analog-precision",
     "mux": "ee-analog-precision",
+    "pwm_trigger": "ee-analog-precision",
     "pwm_table": "ee-analog-precision",
     "pwm_validate": "ee-analog-precision",
     "pwm_sense": "ee-analog-precision",
@@ -211,7 +212,9 @@ def execute(tool, script, args, item, directory, record, cancel):
 
 # Producer, output option, and compatible consumer. Inputs always come
 # from this invocation, even when the requested checks are out of order.
-LINKS = {"feed": ("--export", "match_loss"), "norton": ("--export", "choke"), "modes": ("--csv", "choke"),
+# None passes the complete JSON result to the consumer.
+LINKS = {"pwm_table": (None, "pwm_trigger"),
+         "feed": ("--export", "match_loss"), "norton": ("--export", "choke"), "modes": ("--csv", "choke"),
          "insertion": ("--impedance", "interaction")}
 
 
@@ -301,7 +304,7 @@ def run_plan(checks, directory, jobs=1, progress=False, timeout=None):
             if ref:
                 consumers.setdefault(ref, []).append(key)
                 if ref not in files:
-                    ext = "s1p" if specs[ref]["tool"] == "feed" else "csv"
+                    ext = {"feed": "s1p", "pwm_table": "json"}.get(specs[ref]["tool"], "csv")
                     files[ref] = Path(tmp)/f"input-{len(files)}.{ext}"
         # Each supported link has one producer and a distinct consumer type.
         waiting = {key for keys in consumers.values() for key in keys}
@@ -361,7 +364,7 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
                 args = [*args, "--capture", str(inputs[ref])]
             else:
                 args = [str(inputs[ref]), *args]
-        if output is not None:
+        if output is not None and LINKS[tool][0] is not None:
             option = LINKS[tool][0]
             if any(arg.split("=")[0] == option for arg in args):
                 raise ValueError(f"Remove {option} when exporting to another check")
@@ -379,6 +382,8 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
                 record["export_s1p"] = output.read_text(encoding="ascii")
                 data["exported"] = "export_s1p"
                 output.with_suffix(".json").write_text(json.dumps(data,allow_nan=False),encoding="utf-8")
+        elif output is not None and LINKS[tool][0] is None:
+            output.write_text(result.stdout, encoding="utf-8")
         elif output is not None:
             record["export_csv"] = output.read_text(encoding="utf-8")
         if tool=="match_loss" and "input_from" in item:

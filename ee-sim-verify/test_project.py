@@ -28,6 +28,22 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_incomplete_table_and_dependent_trigger(self):
+        checks = [c for c in json.loads(EXAMPLE.read_text())["checks"] if c["id"] in ("CSA-04", "CSA-05")]
+        for check in checks:
+            for i, arg in enumerate(check["args"]):
+                if arg.startswith("../../"):
+                    check["args"][i] = str((EXAMPLE.parent/arg).resolve())
+        with tempfile.TemporaryDirectory() as folder:
+            cfg = json.loads(Path(checks[0]["args"][0]).read_text())
+            cfg["min_per_bin"] = 3
+            path = Path(folder)/"more.json"
+            path.write_text(json.dumps(cfg))
+            checks[0]["args"][0] = str(path)
+            report, _ = self.execute(checks[::-1], code=3)
+            self.assertEqual(report["counts"], {"incomplete": 2})
+            self.assertEqual(report["results"][0]["data"]["checked_count"], 0)
+
     def test_unresolved_weave_angle(self):
         item = next(c for c in json.loads(EXAMPLE.read_text())["checks"] if c["id"] == "PCB-13")
         with tempfile.TemporaryDirectory() as folder:
@@ -72,7 +88,7 @@ class ProjectTests(unittest.TestCase):
 
     def test_project_from_another_directory(self):
         data, summary = self.execute(code=1)
-        self.assertEqual(data["counts"], {"within": 14, "outside": 70, "unrated": 1})
+        self.assertEqual(data["counts"], {"within": 14, "outside": 71, "unrated": 1})
         self.assertIn("BUS-01", summary)
         by_id = {row["spec"]["id"]: row for row in data["results"]}
         self.assertEqual(by_id["PDN-01"]["status"], "outside")
@@ -144,6 +160,11 @@ class ProjectTests(unittest.TestCase):
         self.assertEqual(coupled["status"], "outside")
         self.assertAlmostEqual(coupled["metrics"][0]["value"], -1.27579722)
         self.assertEqual(coupled["metrics"][-1]["value"], 13)
+        triggers = by_id["CSA-05"]
+        self.assertEqual(triggers["status"], "outside")
+        self.assertEqual(triggers["data"]["previous_match_count"], 2)
+        self.assertEqual(triggers["data"]["covered_directions"], 2)
+        self.assertEqual(triggers["data"]["max_abs_error_ticks"], 185)
         table = by_id["CSA-04"]
         self.assertEqual(table["status"], "within")
         self.assertEqual(table["data"]["fixed_common_ticks"], [])

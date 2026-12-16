@@ -40,6 +40,22 @@ class CompareTests(unittest.TestCase):
         self.markdown = (self.base / (prefix + ".md")).read_text()
         return report
 
+    def test_trigger_uses_current_table(self):
+        proc = subprocess.run([sys.executable, ROOT/"scripts/project.py", ROOT/"assets/project.json",
+                               "--only", "CSA-05", "--jobs", "2", "--out", "timing"],
+                              cwd=self.base, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        data = json.loads((self.base/"timing.json").read_text())
+        self.assertEqual(data["scope"]["dependencies"], ["CSA-04"])
+        old = copy.deepcopy(data)
+        old["results"][0]["data"]["validated_table"][0] += 1
+        trigger = self.run_diff(old, data, 1)["results"][1]
+        self.assertEqual(trigger["change"], "changed")
+        self.assertIn("upstream", trigger["changes"])
+        for metric in trigger["metrics"]:
+            self.assertNotIn("margin_delta", metric)
+            self.assertNotIn("value_delta", metric)
+
     def test_actual_plans(self):
         report = self.run_diff(self.a, self.b, 1)
         self.assertEqual(report["counts"], dict(regressed=1, resolved=1, removed=1))
