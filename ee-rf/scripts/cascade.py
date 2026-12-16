@@ -70,7 +70,8 @@ def align_networks(paths, reverse, a, ports=None):
             net = net.interpolate(f, coords="cart", kind="linear")
         else:
             net = net[np.searchsorted(net.f, f)]
-        stages.append(dict(file=paths[index-1].name, reversed=index in reverse,
+        stages.append(dict(file=paths[index-1].name, source_path=str(paths[index-1]),
+                           reversed=index in reverse,
                            interpolated=missing, interpolated_hz=f[~present].tolist()))
         selected.append(net)
     return selected, stages, f, z0

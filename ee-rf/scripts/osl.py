@@ -173,7 +173,7 @@ def analyze(path, export):
     return dict(models=models, criteria=criteria, references=references,
                 worst_pair=worst, worst_margin_pair=tightest, max_span=worst["span"] if worst else None,
                 points=points, z0_ohm=z0, frequency_hz=[r["hz"] for r in valid],
-                inputs={k: dict(file=p.name, interpolated_hz=[]) for k, p in zip(names, paths)},
+                inputs={k: dict(file=p.name, source_path=str(p), interpolated_hz=[]) for k, p in zip(names, paths)},
                 max_check_error=max((r["max_check_error"] for r in points if "max_check_error" in r), default=None),
                 max_fit_error=max((r["max_fit_error"] for r in points if "max_fit_error" in r), default=None),
                 worst_raw_db=min(r["raw_rl_db"] for r in points),

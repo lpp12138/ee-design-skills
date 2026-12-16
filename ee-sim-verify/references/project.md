@@ -160,16 +160,17 @@ python3 ee-sim-verify/scripts/retest.py reports/grid-a.json --align-with reports
 
 单独检查 B 只需补 100 MHz。对齐两版时，A 已经有 100 MHz 但缺 120 MHz，B 正好相反。复测清单会列出两条请求。
 
-| check_id | report | stage | file | hz | reason |
-|---|---|---|---|---:|---|
-| RF-100 | reports/grid-b.json | input | sweep-b.s2p | 100000000 | align |
-| RF-100 | reports/grid-a.json | input | sweep-a.s2p | 120000000 | align |
+| check_id | report | stage | file | hz | reason | source_path |
+|---|---|---|---|---:|---|---|
+| RF-100 | reports/grid-b.json | input | sweep-b.s2p | 100000000 | align | sweep-b.s2p |
+| RF-100 | reports/grid-a.json | input | sweep-a.s2p | 120000000 | align | sweep-a.s2p |
 
 - required 表示补测计划规定的频点。容差范围重叠时，一个原始点只能用于一次匹配。例如要求 100、101、102 Hz，允许偏差 1 Hz，已有 101 和 102 Hz 时，会请求 100 Hz。
 - gap 表示在已有直接采样点和待补必测点之间等分过宽的区段。例如 100、300 MHz 之间要求测 150 MHz，最大间隔为 75 MHz，工具会先加入 150 MHz 再补 225 MHz。
 - 频率按报告数值的十进制表示比较。间隔和容差均包含端点。例如 2400000000.0 至 2400000000.3 Hz 之间要求最大间隔 0.1 Hz 时，补 2400000000.1 和 2400000000.2 Hz 即可。若浮点频率网格无法表示所需间距，unresolved 中会出现 frequency_resolution，返回 3。请核对采集仪器的实际频率分辨率，已被输入文件舍去的有效数字无法还原。
 - align 表示在两份报告相同 ID、相同工具的检查中，补齐任一方已经使用的频点，包括插值位置。两版的最大间隔要求不同时采用较小值。仍须统一分析频段、测试条件和判据后再对比。
 - 级联的 stage 是从 1 开始的级号，去嵌入和换能增益使用输入角色名。只有缺少直接数据的输入会收到请求。其他工具按整项列出 input。file 是数据来源提示，可能是配置文件或空值。多端接辨识要在目标频点重新取得各个拟合和验证端接的相量。
+- source_path 保留输入来源路径。相对路径以原计划所在目录为基准，绝对路径保持不变。级联的 a/port.s2p 和 b/port.s2p 能据此区分。校准、馈线去嵌和匹配串联时沿用各原始输入的路径。旧报告或来源不明时该列可能为空或仅有文件名。
 - 标准输出的 requests 按检查、报告和输入统计。返回 0 表示已生成计划，即使清单只有表头。若只有一个锚点且仅指定间隔，工具无法推断带边，在 unresolved 中记录 need_band_edges。对齐时缺少对应报告项、覆盖数据或工具不一致，记录 missing_or_incompatible_grid。这两种情况返回 3 并保留其他可执行请求。输入或输出错误返回 2。
 - 单端口校准已采到但无法使用的频点会在 unresolved 中标为 invalid_calibration，返回 3。查看 calibration_issues 里的频率、原因和接插文件对。RF-18 的 2.45 GHz 应先复核接插，清单只对真正缺失的网格点提出补测请求。
 - 工具只规划频率覆盖，不能恢复校准、操作仪器或确认产品达标。按仪器频率分辨率核对拟补频点，复测后将新的原始数据交给 project.py 重跑。若仪器更改点数后需要重新校准或全带重扫，应以完整新扫频替换旧数据。

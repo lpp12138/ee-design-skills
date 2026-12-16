@@ -113,7 +113,7 @@ def analyze(path, export, phase_ps=None):
     delta = max(deltas, default=None)
     incomplete = bool(ambiguous or missing_half or delta is None or delta > tolerance)
     failed = sum(e["margin_ps"] < 0 for e in events)
-    return dict(file=cfg["network"], config=cfg, period_ps=period, step_ps=period/n,
+    return dict(file=cfg["network"], source_path=str(path.parent/cfg["network"]), config=cfg, period_ps=period, step_ps=period/n,
                 frequency_hz=net.f[idx].tolist(), phase_step_ps=period/steps if phase_ps is None else None,
                 baseline_ps=base, ambiguous_ps=ambiguous, half_band_missing_ps=missing_half,
                 earliest=min(events, key=lambda e:e["shift_ps"], default=None),

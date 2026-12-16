@@ -113,7 +113,7 @@ def analyze(path, override=None, feed=None):
     options = {name:candidate(parts,samples,z0,cfg) for name,parts in cfg["candidates"].items()}
     current = options[cfg["installed"]]
     good = [name for name,c in options.items() if c["meets"]]
-    return dict(file=source.name,z0_ohm=z0,frequency_hz=[row[0] for row in samples],
+    return dict(file=source.name,source_path=str(source),z0_ohm=z0,frequency_hz=[row[0] for row in samples],
                 feed_bounds=bool(feed),incomplete=current["incomplete"],
                 baseline=candidate([],samples,z0,cfg),candidates=options,installed=current,
                 recommended=max(good,key=lambda name:options[name]["delivery_bound"]["min_delivered_pct"],default=None),

@@ -393,6 +393,7 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
             else:
                 data["inputs"] = parent["data"]["inputs"]
                 data["file"] = ref
+                data.pop("source_path", None)
             # A parent's return-loss target does not rate the next reference plane.
             missing = list(parent.get("missing_coverage_from", []))
             if parent.get("coverage", {}).get("incomplete"):

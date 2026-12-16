@@ -19,8 +19,15 @@ def separate(row):
     else:
         args = row["spec"].get("args", [])
         fallback = args[0] if args and "input_from" not in row["spec"] else ""
-        stages = {"input": {"file": data.get("file", fallback)}}
-    return {name: (stage.get("file", ""), set(grid["interpolated_hz"].get(name, [])))
+        file = data.get("file", fallback)
+        source = data.get("source_path")
+        if source is None and file and "input_from" not in row["spec"]:
+            matches = [arg for arg in args if Path(arg).name == file]
+            if len(matches) == 1:
+                source = matches[0]
+        stages = {"input": {"file": file, "source_path": source or file}}
+    return {name: (stage.get("file", ""), stage.get("source_path", ""),
+                   set(grid["interpolated_hz"].get(name, [])))
             for name, stage in stages.items()}
 
 
@@ -88,7 +95,7 @@ def write_plan(paths, stream):
     reports = [load(path) for path in paths]
     keys = dict.fromkeys(key for report in reports for key in report)
     writer = csv.writer(stream, lineterminator="\n")
-    writer.writerow(["check_id", "report", "stage", "file", "hz", "reason"])
+    writer.writerow(["check_id", "report", "stage", "file", "hz", "reason", "source_path"])
     counts, unresolved, calibration_issues = {}, {}, {}
     for key in keys:
         rows = [report[key] for report in reports if key in report]
@@ -120,10 +127,10 @@ def write_plan(paths, stream):
                 unresolved[key] = reason
                 continue
             for path, inputs, present in zip(paths, stages, seen):
-                for stage, (file, interpolated) in inputs.items():
+                for stage, (file, source, interpolated) in inputs.items():
                     if f in present and f not in interpolated:
                         continue
-                    writer.writerow([key, str(path), stage, file, f, reason])
+                    writer.writerow([key, str(path), stage, file, f, reason, source])
                     counts[key] += 1
     summary = dict(requests=sum(counts.values()), by_check=counts, unresolved=unresolved)
     if calibration_issues:
