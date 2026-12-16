@@ -170,3 +170,25 @@ uv run ee-pcb-layout/scripts/kicad_weave.py ee-pcb-layout/assets/weave.kicad_pcb
 - candidates 的 limiting_pair 给出控制裕量下界的线对。各对最差采样位置和工况见 margins。不同线对的峰值可能出现在不同角度，不能将这些峰值当成同一次实测。
 - failed_pairs 列出已知超限项，unresolved_pairs 列出尚未确定的项。已知超限时该角不可选。如果没有超限而有未确定项，返回的 margin_ps 为空。当前安装角对应退出码分别为 1 和 3。全部通过返回 0，输入错误返回 2。
 - feasible_deg 列出全部通过的角度，unresolved_deg 列出仍需细化的角度。没有共同通过的方向时 recommendation_deg 留空。best 仍保留最小裕量下界最高的方向，方便定位需要改线或重测的线对。保留原有网络路径，工具不会旋转或保存板图。
+
+## 导出裕量图
+
+```sh
+uv run ee-pcb-layout/scripts/kicad_weave.py ee-pcb-layout/assets/weave.kicad_pcb ee-pcb-layout/assets/weave-panel.json --svg reports/panel.svg
+```
+
+![三组差分对在六种板图角度下的裕量下界与判定](../assets/weave-panel.svg)
+
+weave.py 和 kicad_weave.py 都支持 --svg。图中每个数字是裕量下界，状态由上下界共同决定。建议角度有外框，负值旁的“未定”表示还需细化搜索。浏览器中单独打开 SVG，悬停可查看裕量范围。图中数字经过舍入，复算请使用 JSON。当前角度超限也会生成图，程序仍返回 1。
+
+## 让校准参数进入指定线对或铜层
+
+```sh
+uv run ee-pcb-layout/scripts/weave_fit.py ee-pcb-layout/assets/weave-layers.json ee-pcb-layout/assets/weave_coupons.csv --case nominal --layer F.Cu --board ee-pcb-layout/assets/pair.kicad_pcb --max-error-ps 0.1 --svg reports/calibrated.svg
+```
+
+这条命令用同节距的合成数据演示参数传递。拟合通过后，在内存里更新 nominal 工况的 F.Cu 层幅度，用 KiCad 走线复算，原配置和板文件不变。标称顶层的变化半径从约 0.368 ps 降至 0.340 ps。底层参数与 via_offset 工况保持原值。若两个工况代表同一批材料，应分别校准或核实未更新的幅度符合该工况假设。
+
+- 多层工况用 --layer 指明铜层。--board 指定 KiCad 文件，省略时读取配置中的中心线折线。核对试片和目标的层别、线宽、节距、耦合和测试条件。工具无法从这些列判断试片是否代表目标板。
+- 多对配置未指定 --pair 时，更新继承顶层 cases 的线对。自带 cases 的线对保持不变。如果没有任何线对继承顶层参数，需用 --pair 指定实际校准对象。指定后只有该对更新，其他线对仍参与共同选角。target_pairs 列出计划更新对象，applied_pairs 记录实际复算对象。
+- 退出码对应校准验证结果。整板 PCB-15 另外检查 prediction.installed.margin_ps，避免把校准通过当作走线通过。验证不通过时 prediction 为空，若指定 --svg，已有图片保持不变，标准错误提示本次未更新。比较不同批次时请给图片使用独立文件名。

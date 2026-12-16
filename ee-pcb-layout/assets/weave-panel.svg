@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 626" width="880" height="626" font-family="Arial, PingFang SC, sans-serif">
+<title>拼板角度与差分偏斜裕量</title>
+<rect width="880" height="626" fill="#fff"/>
+<text x="28" y="43" font-size="25" fill="#193148" font-weight="700" text-anchor="start">拼板角度与差分偏斜裕量</text>
+<text x="28" y="75" font-size="14" fill="#536678" font-weight="400" text-anchor="start">裕量下界  /  ps     ·     负值表示可能超限，判定同时考虑裕量上界</text>
+<text x="850" y="43" font-size="20" fill="#125c4a" font-weight="700" text-anchor="end">建议角度  15°</text>
+<text x="850" y="75" font-size="15" fill="#193148" font-weight="400" text-anchor="end">满足  3 / 6</text>
+<text x="32" y="121" font-size="15" fill="#193148" font-weight="600" text-anchor="start">板图角度</text>
+<text x="278.0" y="121" font-size="16" fill="#193148" font-weight="600" text-anchor="middle">data</text>
+<text x="442.0" y="121" font-size="16" fill="#193148" font-weight="600" text-anchor="middle">clock</text>
+<text x="606.0" y="121" font-size="16" fill="#193148" font-weight="600" text-anchor="middle">aux</text>
+<text x="770.0" y="121" font-size="16" fill="#193148" font-weight="600" text-anchor="middle">最小裕量</text>
+<text x="32" y="174" font-size="18" fill="#193148" font-weight="600" text-anchor="start">0°</text>
+<text x="114" y="173" font-size="13" fill="#39556a" font-weight="400" text-anchor="start">当前</text>
+<g data-status="over"><title>-10.017753 … -10.014755 ps</title><rect x="199.0" y="139" width="158.0" height="57" rx="4" fill="#fce3dc"/>
+<text x="278.0" y="163" font-size="18" fill="#a13a20" font-weight="500" text-anchor="middle">-10.018</text>
+<text x="278.0" y="183" font-size="13" fill="#a13a20" font-weight="400" text-anchor="middle">超限</text>
+</g>
+<g data-status="within"><title>+0.27203938 … +0.27499241 ps</title><rect x="363.0" y="139" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="442.0" y="163" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.272</text>
+<text x="442.0" y="183" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="within"><title>+0.25495103 … +0.25775283 ps</title><rect x="527.0" y="139" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="606.0" y="163" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.255</text>
+<text x="606.0" y="183" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="over"><title>-10.017753 … -10.014755 ps</title><rect x="691.0" y="139" width="158.0" height="57" rx="4" fill="#fce3dc"/>
+<text x="770.0" y="163" font-size="18" fill="#a13a20" font-weight="700" text-anchor="middle">-10.018</text>
+<text x="770.0" y="183" font-size="13" fill="#a13a20" font-weight="400" text-anchor="middle">超限</text>
+</g>
+<text x="32" y="242" font-size="18" fill="#193148" font-weight="600" text-anchor="start">10°</text>
+<text x="114" y="241" font-size="13" fill="#39556a" font-weight="400" text-anchor="start"></text>
+<g data-status="within"><title>+0.040547831 … +0.042833746 ps</title><rect x="199.0" y="207" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="278.0" y="231" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.041</text>
+<text x="278.0" y="251" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="within"><title>+0.25003334 … +0.25278575 ps</title><rect x="363.0" y="207" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="442.0" y="231" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.250</text>
+<text x="442.0" y="251" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="within"><title>+0.1988235 … +0.20159049 ps</title><rect x="527.0" y="207" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="606.0" y="231" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.199</text>
+<text x="606.0" y="251" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="within"><title>+0.040547831 … +0.042833746 ps</title><rect x="691.0" y="207" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="770.0" y="231" font-size="18" fill="#125c4a" font-weight="700" text-anchor="middle">+0.041</text>
+<text x="770.0" y="251" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<rect x="21" y="271" width="838" height="65" rx="6" fill="none" stroke="#125c4a" stroke-width="2"/>
+<text x="32" y="310" font-size="18" fill="#193148" font-weight="600" text-anchor="start">15°</text>
+<text x="114" y="309" font-size="13" fill="#39556a" font-weight="400" text-anchor="start">建议</text>
+<g data-status="within"><title>+0.11150838 … +0.11400565 ps</title><rect x="199.0" y="275" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="278.0" y="299" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.112</text>
+<text x="278.0" y="319" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="within"><title>+0.2328454 … +0.23550115 ps</title><rect x="363.0" y="275" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="442.0" y="299" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.233</text>
+<text x="442.0" y="319" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="within"><title>+0.14502042 … +0.14765075 ps</title><rect x="527.0" y="275" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="606.0" y="299" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.145</text>
+<text x="606.0" y="319" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="within"><title>+0.11150838 … +0.11400565 ps</title><rect x="691.0" y="275" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="770.0" y="299" font-size="18" fill="#125c4a" font-weight="700" text-anchor="middle">+0.112</text>
+<text x="770.0" y="319" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<text x="32" y="378" font-size="18" fill="#193148" font-weight="600" text-anchor="start">20°</text>
+<text x="114" y="377" font-size="13" fill="#39556a" font-weight="400" text-anchor="start"></text>
+<g data-status="within"><title>+0.16782147 … +0.17071594 ps</title><rect x="199.0" y="343" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="278.0" y="367" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.168</text>
+<text x="278.0" y="387" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="within"><title>+0.19020819 … +0.19308975 ps</title><rect x="363.0" y="343" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="442.0" y="367" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.190</text>
+<text x="442.0" y="387" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="within"><title>+0.030558871 … +0.033395097 ps</title><rect x="527.0" y="343" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="606.0" y="367" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.031</text>
+<text x="606.0" y="387" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="within"><title>+0.030558871 … +0.033395097 ps</title><rect x="691.0" y="343" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="770.0" y="367" font-size="18" fill="#125c4a" font-weight="700" text-anchor="middle">+0.031</text>
+<text x="770.0" y="387" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<text x="32" y="446" font-size="18" fill="#193148" font-weight="600" text-anchor="start">30°</text>
+<text x="114" y="445" font-size="13" fill="#39556a" font-weight="400" text-anchor="start"></text>
+<g data-status="within"><title>+0.22762303 … +0.22991103 ps</title><rect x="199.0" y="411" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="278.0" y="435" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.228</text>
+<text x="278.0" y="455" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="within"><title>+0.09262841 … +0.095560505 ps</title><rect x="363.0" y="411" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="442.0" y="435" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.093</text>
+<text x="442.0" y="455" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="over"><title>-10.448735 … -10.447371 ps</title><rect x="527.0" y="411" width="158.0" height="57" rx="4" fill="#fce3dc"/>
+<text x="606.0" y="435" font-size="18" fill="#a13a20" font-weight="500" text-anchor="middle">-10.449</text>
+<text x="606.0" y="455" font-size="13" fill="#a13a20" font-weight="400" text-anchor="middle">超限</text>
+</g>
+<g data-status="over"><title>-10.448735 … -10.447371 ps</title><rect x="691.0" y="411" width="158.0" height="57" rx="4" fill="#fce3dc"/>
+<text x="770.0" y="435" font-size="18" fill="#a13a20" font-weight="700" text-anchor="middle">-10.449</text>
+<text x="770.0" y="455" font-size="13" fill="#a13a20" font-weight="400" text-anchor="middle">超限</text>
+</g>
+<text x="32" y="514" font-size="18" fill="#193148" font-weight="600" text-anchor="start">45°</text>
+<text x="114" y="513" font-size="13" fill="#39556a" font-weight="400" text-anchor="start"></text>
+<g data-status="over"><title>-0.73978788 … -0.73748907 ps</title><rect x="199.0" y="479" width="158.0" height="57" rx="4" fill="#fce3dc"/>
+<text x="278.0" y="503" font-size="18" fill="#a13a20" font-weight="500" text-anchor="middle">-0.740</text>
+<text x="278.0" y="523" font-size="13" fill="#a13a20" font-weight="400" text-anchor="middle">超限</text>
+</g>
+<g data-status="over"><title>-9.7527025 … -9.7509636 ps</title><rect x="363.0" y="479" width="158.0" height="57" rx="4" fill="#fce3dc"/>
+<text x="442.0" y="503" font-size="18" fill="#a13a20" font-weight="500" text-anchor="middle">-9.753</text>
+<text x="442.0" y="523" font-size="13" fill="#a13a20" font-weight="400" text-anchor="middle">超限</text>
+</g>
+<g data-status="within"><title>+0.1117531 … +0.1145203 ps</title><rect x="527.0" y="479" width="158.0" height="57" rx="4" fill="#dcefe9"/>
+<text x="606.0" y="503" font-size="18" fill="#125c4a" font-weight="500" text-anchor="middle">+0.112</text>
+<text x="606.0" y="523" font-size="13" fill="#125c4a" font-weight="400" text-anchor="middle">满足</text>
+</g>
+<g data-status="over"><title>-9.7527025 … -9.7509636 ps</title><rect x="691.0" y="479" width="158.0" height="57" rx="4" fill="#fce3dc"/>
+<text x="770.0" y="503" font-size="18" fill="#a13a20" font-weight="700" text-anchor="middle">-9.753</text>
+<text x="770.0" y="523" font-size="13" fill="#a13a20" font-weight="400" text-anchor="middle">超限</text>
+</g>
+<text x="28" y="592" font-size="14" fill="#536678" font-weight="400" text-anchor="start">每行共用同一板图角度。悬停可查看裕量上下界。结果仅适用于输入模型及所列工况。</text>
+</svg>
