@@ -968,6 +968,21 @@
       ]
     },
     {
+      "id": "CSA-03",
+      "name": "独立 PWM 波形验证",
+      "tool": "pwm_validate",
+      "args": ["../../ee-analog-precision/assets/pwm_sense.json", "--select", "../../ee-analog-precision/assets/pwm_sense.csv", "--check", "../../ee-analog-precision/assets/pwm_holdout.csv"],
+      "input_indices": [2, 4],
+      "evidence": "CSA-02 选窗，另用三段反向电流合成脉冲验证",
+      "source": "锁定刻度后，含抖动的整个采集窗口须位于合格区间内",
+      "metrics": [
+        {"path": "locked_tick", "label": "锁定刻度"},
+        {"path": "checked_pulses", "label": "验证脉冲"},
+        {"path": "failed_count", "label": "超限脉冲", "max": 0},
+        {"path": "min_margin_ns", "label": "最差余量", "unit": "ns", "min": 0}
+      ]
+    },
+    {
       "id": "TIA-01",
       "name": "光电跨阻放大器补偿",
       "tool": "tia",
