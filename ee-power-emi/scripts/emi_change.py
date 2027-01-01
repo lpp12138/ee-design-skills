@@ -137,6 +137,23 @@ def indexed(path, cfg, reserve):
     return readings, rows, errors, summary
 
 
+def reserve_check(after, budget, frequencies, required):
+    """Keep absolute evidence even if the baseline or cross calibration is missing."""
+    points = []
+    for hz, row in budget.items():
+        low, high = row["remaining_range_db"]
+        points.append(dict(hz=hz, after_level=after[hz]["level"], limit=after[hz]["limit"],
+                           after_margin_db=after[hz]["margin_db"], after_reserve=row["status"],
+                           after_remaining_lower_db=low, after_remaining_upper_db=high))
+    failed = [p["hz"] for p in points if p["after_reserve"] == "over"]
+    uncertain = [p["hz"] for p in points if p["after_reserve"] == "uncertain"]
+    unavailable = sorted(frequencies-budget.keys())
+    return dict(required=required, evaluated=len(points), failed_hz=failed, uncertain_hz=uncertain,
+                unavailable_hz=unavailable, rows=points,
+                worst=min(points, key=lambda p: p["after_remaining_lower_db"], default=None),
+                status="over" if failed else "uncertain" if uncertain or unavailable else "within")
+
+
 def compare(a):
     if a.before.samefile(a.after):
         raise ValueError("Need separate before and after acquisitions")
@@ -173,7 +190,9 @@ def compare(a):
         def difference(x, y):
             return math.hypot(sigma(x), sigma(y)), None
     rows, issues = [], []
-    for f in sorted(before.keys() | after.keys() | missing0.keys() | missing1.keys()):
+    frequencies = before.keys() | after.keys() | missing0.keys() | missing1.keys()
+    reserve = reserve_check(after, u1, frequencies, a.require_after_reserve)
+    for f in sorted(frequencies):
         if f not in u0 or f not in u1:
             issues.append(dict(hz=f, before=missing0.get(f, "absent" if f not in before else None),
                                after=missing1.get(f, "absent" if f not in after else None)))
@@ -212,7 +231,10 @@ def compare(a):
     margins = [margin_result(rule, rows, issues, u0, u1, a.reserve_db) for rule in a.margin_band]
     violations = len(failed) + sum(b["status"] == "over" for b in bands+margins)
     pending = bool(issues or uncertain or any(b["status"] in ("incomplete", "uncertain") for b in bands+margins))
-    return dict(before=base, after=revised, profile=cfg, after_profile=other if a.after_profile else None,
+    if reserve["required"]:
+        violations += len(reserve["failed_hz"])
+        pending |= bool(reserve["uncertain_hz"] or reserve["unavailable_hz"])
+    return dict(after_reserve_check=reserve, before=base, after=revised, profile=cfg, after_profile=other if a.after_profile else None,
                 cross_correlations=cross, shared=sorted(shared), unit=cfg["unit"],
                 reserve_db=a.reserve_db, min_reduction_db=a.min_reduction_db, compared=len(rows),
                 rows=rows, issues=issues, failed_hz=failed, uncertain_hz=uncertain,
@@ -235,6 +257,8 @@ if __name__ == "__main__":
                         metavar=("START_HZ", "STOP_HZ", "MAX_GAP_HZ", "MIN_GAIN_DB"),
                         help="Also require improvement of the minimum sampled limit margin, repeatable")
     parser.add_argument("--reserve-db", type=number, default=0)
+    parser.add_argument("--require-after-reserve", action="store_true",
+                        help="Also require the revised sweep to meet the absolute reserve including uncertainty")
     model = parser.add_mutually_exclusive_group(required=True)
     model.add_argument("--shared", action="append", help="Component ID identical across both sweeps, repeatable")
     model.add_argument("--cross-correlations", type=Path, help="JSON rows [before_id, after_id, rho] or frequency table")

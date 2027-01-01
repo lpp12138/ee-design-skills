@@ -390,11 +390,14 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
                 changes, review = change_plan(data)
                 uncertain_bands = [b for b in data.get("peak_bands", []) if b["status"] == "uncertain"]
                 uncertain_margins = [b for b in data.get("margin_bands", []) if b["status"] == "uncertain"]
-                if review or data["uncertain_hz"] or uncertain_bands or uncertain_margins:
+                reserve = data.get("after_reserve_check", {})
+                reserve_hz = reserve["uncertain_hz"] if reserve.get("required") else []
+                if review or data["uncertain_hz"] or uncertain_bands or uncertain_margins or reserve_hz:
                     unresolved[key] = "review_emi_change"
                     change_issues.setdefault(key, []).append(dict(
                         report=str(path), issues=review, uncertain_hz=data["uncertain_hz"],
-                        uncertain_bands=uncertain_bands, uncertain_margins=uncertain_margins))
+                        uncertain_bands=uncertain_bands, uncertain_margins=uncertain_margins,
+                        after_reserve_uncertain_hz=reserve_hz))
             background = row["data"].get("ambient", {}) if row["spec"]["tool"] == "prescan" else {}
             repeat = row["data"].get("attenuation", {}) if row["spec"]["tool"] == "prescan" else {}
             floors = {stage:(set(meta["valid_hz"]),{p["hz"]:p["reason"] for p in meta["issues"]})

@@ -412,3 +412,56 @@ class ChangeTests(unittest.TestCase):
         self.assertIsNone(result["margin_bands"][0]["gain_db"])
         summary, rows = self.retest(args, -5, [30e6], 0)
         self.assertEqual([r[0] for r in rows], [52.5e6, 52.5e6])
+
+    def test_required_reserve_is_independent_of_reduction(self):
+        self.after = (ASSETS/"prescan-improved.csv").read_text()
+        baseline = self.compare(code=0)
+        self.assertFalse(baseline["after_reserve_check"]["required"])
+        report = self.compare(SHARED+["--require-after-reserve", "--svg", "reserve.svg"])
+        self.assertFalse(report["failed_hz"])
+        self.assertEqual(report["violations"], 1)
+        self.assertFalse(report["incomplete"])
+        check = report["after_reserve_check"]
+        self.assertEqual(check["failed_hz"], [60e6])
+        self.assertEqual(check["worst"]["after_margin_db"], 0)
+        self.assertAlmostEqual(check["worst"]["after_remaining_upper_db"], -3+2*math.sqrt(.94))
+        self.assertIn("Required after reserve", (self.tmp/"reserve.svg").read_text())
+        self.after = self.after.replace("60,47", "60,40")
+        passed = self.compare(SHARED+["--require-after-reserve"], code=0)
+        self.assertEqual(passed["after_reserve_check"]["status"], "within")
+
+    def test_revised_failure_even_without_baseline(self):
+        self.before = self.before.replace("60,50\n", "")
+        self.after = self.after.replace("60,43", "60,52").replace("30,31\n", "")
+        report = self.compare(SHARED+["--require-after-reserve", "--csv", "reserve.csv"], target=-5)
+        self.assertTrue(report["incomplete"])
+        check = report["after_reserve_check"]
+        self.assertEqual(check["failed_hz"], [60e6])
+        self.assertEqual(check["unavailable_hz"], [30e6])
+        with (self.tmp/"reserve.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(rows[0]["after_reserve"], "")
+        self.assertEqual(rows[2]["status"], "unpaired")
+        self.assertEqual(rows[2]["after_reserve"], "over")
+        self.assertEqual(float(rows[2]["after_margin_db"]), -5)
+        self.assertEqual(rows[2]["reduction_db"], "")
+
+    def test_reserve_only_retest_review(self):
+        args = SHARED+["--require-after-reserve", "--reserve-db", "3"]
+        report = self.compare(args, target=-5, code=3)
+        self.assertEqual(report["after_reserve_check"]["uncertain_hz"], [60e6, 120e6])
+        summary, requests = self.retest(args, -5, [60e6], 3)
+        self.assertFalse(requests)
+        review = summary["change_issues"]["EMI-CHANGE"][0]
+        self.assertEqual(review["after_reserve_uncertain_hz"], [60e6, 120e6])
+        self.assertFalse(review["uncertain_hz"])
+
+    def test_reserve_failure_survives_missing_cross_calibration(self):
+        self.after = (ASSETS/"prescan-improved.csv").read_text()
+        table = dict(max_gap_hz=0, knots=[dict(hz=30e6, pairs=[["antenna", "antenna", .9]])])
+        (self.tmp/"cross.json").write_text(json.dumps(table))
+        report = self.compare(["--cross-correlations", "cross.json", "--require-after-reserve"])
+        self.assertEqual(report["compared"], 1)
+        self.assertEqual(report["after_reserve_check"]["evaluated"], 7)
+        self.assertEqual(report["after_reserve_check"]["failed_hz"], [60e6])
+        self.assertTrue(report["incomplete"])

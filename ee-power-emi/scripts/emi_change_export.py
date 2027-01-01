@@ -7,11 +7,15 @@ import tempfile
 
 
 def table(path, report):
+    check = report["after_reserve_check"]
+    absolute = {p["hz"]: p for p in check["rows"]}
     columns = ["hz", "unit", "min_reduction_db", "reserve_db", "before_raw", "after_raw",
                "before_correction_db", "after_correction_db", "before_level", "after_level",
                "limit", "before_margin_db", "after_margin_db", "reduction_db", "expanded_db", "lower_db", "upper_db", "status",
+               "require_after_reserve", "after_remaining_lower_db", "after_remaining_upper_db",
                "before_reserve", "after_reserve", "dwell_ms", "shared", "cross_correlations", "cross_bounds_hz", "cross_weight", "issue"]
     meta = {key: report[key] for key in ("unit", "min_reduction_db", "reserve_db")}
+    meta["require_after_reserve"] = check["required"]
     meta["shared"] = json.dumps(report["shared"], ensure_ascii=False)
     if isinstance(report["cross_correlations"], list):
         meta["cross_correlations"] = json.dumps(report["cross_correlations"], ensure_ascii=False)
@@ -21,7 +25,7 @@ def table(path, report):
         writer = csv.DictWriter(stream, fieldnames=columns)
         writer.writeheader()
         for row in sorted(entries, key=lambda r: r["hz"]):
-            record = {**meta, **row}
+            record = {**meta, **absolute.get(row["hz"], {}), **row}
             evidence = record.pop("cross_table", None)
             if evidence:
                 record.update(cross_correlations=json.dumps(evidence["pairs"], ensure_ascii=False),
@@ -39,7 +43,8 @@ def plot(path, report):
     lo, hi = math.floor(low/step-.1), math.ceil(high/step+.1)
     bottom = 154+44*len(rows)
     bands = report.get("peak_bands", []) + report.get("margin_bands", [])
-    height = bottom+104+34*len(bands)
+    check = report["after_reserve_check"]
+    height = bottom+104+34*(len(bands)+int(check["required"]))
     ink, muted, blue = "#17324a", "#49657b", "#2557ba"
     states = {"within": ("#007861", "Met"), "over": ("#b42342", "Miss"),
               "uncertain": ("#985305", "Review")}
@@ -99,6 +104,14 @@ def plot(path, report):
         goal = band["min_gain_db"] if margin else band["min_reduction_db"]
         label(380, y, f'{value:+.4g} dB   [{band["lower_db"]:.4g}, {band["upper_db"]:.4g}]')
         label(740, y, f'Target ≥ {goal:g} dB')
+        label(967, y, status, color, weight=700)
+    if check["required"]:
+        y = bottom+103+len(bands)*34
+        color, status = states[check["status"]]
+        label(30, y, "Required after reserve", weight=700)
+        label(380, y, f'{len(check["failed_hz"])} missed   •   {len(check["uncertain_hz"])} uncertain'
+              f'   •   {len(check["unavailable_hz"])} unavailable')
+        label(740, y, f'Margin ≥ {report["reserve_db"]:g} dB')
         label(967, y, status, color, weight=700)
     path.write_text("\n".join(out+["</svg>", ""]), encoding="utf-8")
 

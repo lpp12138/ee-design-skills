@@ -267,7 +267,7 @@ python3 ee-power-emi/scripts/emi_change.py \
 
 使用上述独立或完全共用模型时，两次独立部分的标准不确定度分别为 u₀ 和 u₁，差值的扩展不确定度为 k × √(u₀² + u₁²)。下界达到目标即满足，上界低于目标即未满足，其余待定。目标 0 dB 要求不恶化。示例在 60 MHz 降低 7 ± 1.13 dB，但改板后能否留足 3 dB 仍待确认。90 MHz 升高 3 dB，导致命令退出 1。30 和 75 MHz 的区间跨过目标。
 
-退出码评估逐点改善目标以及显式指定的频段峰值和最差裕量改善目标。0 表示全部满足，1 表示存在明确未满足点，2 表示输入错误，3 表示仍缺证据。另看 `after_reserve` 并用 prescan.py 单独核查绝对预留。两次均未测的频点需通过项目的 sweep 约束检查。
+退出码评估逐点改善目标以及显式指定的频段峰值和最差裕量改善目标。0 表示全部满足，1 表示存在明确未满足点，2 表示输入错误，3 表示仍缺证据。默认单列改板后绝对预留，加 `--require-after-reserve` 将其一并纳入判定。两次均未测的频点需通过项目的 sweep 约束检查。
 
 ### 改板后重新校准
 
@@ -358,4 +358,26 @@ python3 ee-sim-verify/scripts/retest.py /tmp/emi-margin.json --out /tmp/emi-marg
 
 示例中改板后的最高电平出现在 45 MHz，最小裕量在 60 MHz。名义峰值下降 2.5 dB，区间跨过 3 dB 目标，项目和复测命令均退出 3。最小裕量从 −3 dB 增至 4 dB，改善量下界约 3.42 dB，达到目标。改板后最小裕量本身的下界约 2.06 dB，仍需复核能否留足 3 dB。
 
-JSON 的 margin_bands 记录改善量 gain_db 和判定 status。before 与 after 分别保留最差裕量、区间、并列频点和可能成为最差点的候选频率。reserve_status 单独评估绝对预留，不参与改善量退出码。CSV 的 limit、before_margin_db、after_margin_db 用于逐点复算。SVG 分行显示峰值降幅和最差裕量改善量。
+JSON 的 margin_bands 记录改善量 gain_db 和判定 status。before 与 after 分别保留最差裕量、区间、并列频点和可能成为最差点的候选频率。reserve_status 单独评估该段绝对预留。加 `--require-after-reserve` 时检查整个改板后扫频的预留。CSV 的 limit、before_margin_db、after_margin_db 用于逐点复算。SVG 分行显示峰值降幅和最差裕量改善量。
+
+### 同时要求降幅和绝对裕量
+
+`--reserve-db` 指定预留量，默认只展示其结果。要让任一改板后频点明确达不到预留时项目失败，额外指定 `--require-after-reserve`。未指定预留量时采用 0 dB。此项覆盖改板后整条扫频，包括峰值或裕量检查频段以外的读数。
+
+在仓库根目录执行[联合检查项目](../../ee-sim-verify/assets/emi-reserve-project.json)，或直接导出复核表与图形。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/emi-reserve-project.json --out /tmp/emi-reserve
+python3 ee-power-emi/scripts/emi_change.py \
+  ee-power-emi/assets/prescan.csv ee-power-emi/assets/prescan-improved.csv \
+  ee-power-emi/assets/prescan-budget.json --min-reduction-db 0 \
+  --reserve-db 3 --require-after-reserve \
+  --shared antenna --shared cable --shared amplifier --shared pad \
+  --csv /tmp/emi-reserve.csv --svg /tmp/emi-reserve.svg
+```
+
+合成示例中所有频点的降幅下界都大于零。60 MHz 改板后电平等于限值，名义裕量为零。扣除 3 dB 预留后，剩余裕量区间约为 [−4.94, −1.06] dB。两条命令均退出 1，原因是明确未达到设计预留。仅凭这项结果无法认定违反法规限值。
+
+JSON 的 after_reserve_check 按改板后的独立预算计算，worst 选择扣除预留后下界最小的点。上下界分别为名义裕量减预留再减、加扩展不确定度。下界非负为满足，上界小于零为未满足，跨界列入 uncertain_hz。缺少改板后读数或无法评价的点列入 unavailable_hz。即使缺少改板前数据或跨采集校准，仍保留可用的改板后判定。CSV 中 unpaired 行也可有 after_reserve 及上下界。
+
+启用联合检查后，任一明确失败使退出码为 1，同时缺证据时保留 incomplete 标志。没有明确失败但仍有跨界或缺测点时退出 3。复测计划将跨界点放入 after_reserve_uncertain_hz 供人工核对，不自动重复采集。violations 统计未满足的判据数，同一频点可以触发多条判据。两次均未测的频点仍需由项目扫频计划约束。

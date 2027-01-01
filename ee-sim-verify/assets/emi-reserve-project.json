@@ -1,0 +1,64 @@
+{
+  "title": "改板降幅与绝对裕量联合检查（合成数据）",
+  "checks": [
+    {
+      "id": "EMI-RESERVE",
+      "name": "逐点不恶化且改板后预留至少 3 dB",
+      "tool": "emi_change",
+      "args": [
+        "../../ee-power-emi/assets/prescan.csv",
+        "../../ee-power-emi/assets/prescan-improved.csv",
+        "../../ee-power-emi/assets/prescan-budget.json",
+        "--min-reduction-db",
+        "0",
+        "--reserve-db",
+        "3",
+        "--shared",
+        "antenna",
+        "--shared",
+        "cable",
+        "--shared",
+        "amplifier",
+        "--shared",
+        "pad",
+        "--require-after-reserve"
+      ],
+      "sweep": {
+        "required_hz": [
+          30000000,
+          120000000
+        ],
+        "max_gap_hz": 15000000
+      },
+      "source": "示例要求降幅下界至少为零，改板后最小裕量下界至少为 3 dB",
+      "evidence": "假设只有接收机读数误差在两次采集间独立",
+      "metrics": [
+        {
+          "path": "worst.lower_db",
+          "unit": "dB",
+          "label": "最小改善量下界"
+        },
+        {
+          "path": "after_reserve_check.worst.hz",
+          "unit": "Hz",
+          "label": "改板后最差下界频点"
+        },
+        {
+          "path": "after_reserve_check.worst.after_margin_db",
+          "unit": "dB",
+          "label": "该点名义裕量"
+        },
+        {
+          "path": "after_reserve_check.worst.after_remaining_lower_db",
+          "unit": "dB",
+          "label": "扣除预留后下界"
+        },
+        {
+          "path": "after_reserve_check.worst.after_remaining_upper_db",
+          "unit": "dB",
+          "label": "扣除预留后上界"
+        }
+      ]
+    }
+  ]
+}
