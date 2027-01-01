@@ -177,7 +177,7 @@ def check_ambient(report, points, path, headroom):
     if not rows:
         raise ValueError("No ambient samples")
     valid = [f for f, (_, _, issues) in rows.items() if not issues]
-    problems = []
+    problems, paired = [], []
     worst = None
     for point in points:
         f = point["hz"]
@@ -195,6 +195,7 @@ def check_ambient(report, points, path, headroom):
         item = dict(hz=f, level=level, raw=raw, threshold=threshold,
                     margin_db=threshold-level, on_level=point["level"],
                     on_minus_off_db=point["raw"]-raw)
+        paired.append(item)
         if worst is None or item["margin_db"] < worst["margin_db"]:
             worst = item
         if item["margin_db"] < 0:
@@ -204,6 +205,7 @@ def check_ambient(report, points, path, headroom):
                              receiver_checked="receiver" in cfg)
     if problems:
         report["sampled_status"] = "partial"
+    return paired
 
 
 def main():
@@ -213,6 +215,7 @@ def main():
     parser.add_argument("--reserve-db", type=number, default=0)
     parser.add_argument("--ambient", type=Path, help="DUT-off CSV acquired with the same settings")
     parser.add_argument("--ambient-headroom-db", type=number, help="Required background clearance below reserved limit")
+    parser.add_argument("--svg", type=Path, help="Plot sampled levels and background checks")
     parser.add_argument("--csv", type=Path, help="Write rated rows for check.py emi")
     a = parser.parse_args()
     if a.reserve_db < 0:
@@ -224,14 +227,28 @@ def main():
         inputs = [a.sweep, a.profile]
         if (a.ambient is None) != (a.ambient_headroom_db is None):
             parser.error("Specify --ambient and --ambient-headroom-db together")
+        paired = []
         if a.ambient:
             if a.ambient_headroom_db < 0 or a.ambient.samefile(a.sweep):
                 parser.error("Use a separate ambient acquisition and nonnegative headroom")
             inputs.append(a.ambient)
-            check_ambient(report, points, a.ambient, a.ambient_headroom_db)
+            paired = check_ambient(report, points, a.ambient, a.ambient_headroom_db)
+        if a.svg:
+            if a.svg.suffix.lower() != ".svg":
+                parser.error("Expected .svg output")
+            inputs.append(a.svg)
         if a.csv:
-            if any(a.csv.resolve() == path.resolve() for path in inputs):
-                parser.error("Output would overwrite an input file")
+            inputs.append(a.csv)
+        if len(set(p.resolve() for p in inputs)) != len(inputs):
+            parser.error("Use separate input and output paths")
+        if a.svg:
+            from prescan_plot import svg
+            drawing = svg(report, points, paired)
+            with tempfile.TemporaryDirectory(dir=a.svg.parent) as temp:
+                output = Path(temp)/"plot.svg"
+                output.write_text(drawing, encoding="utf-8")
+                output.replace(a.svg)
+        if a.csv:
             with tempfile.TemporaryDirectory(dir=a.csv.parent) as temp:
                 output = Path(temp) / "points.csv"
                 export_rows(output, cfg, points)

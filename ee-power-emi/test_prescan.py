@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parent
 SAMPLE = (ROOT / "assets/prescan.csv").read_text()
@@ -113,6 +114,49 @@ class PreScanTests(unittest.TestCase):
         self.assertIsNone(self.ambient(SAMPLE, 2, "--csv", "off.csv"))
         self.assertIsNone(self.ambient(SAMPLE, 2, "--ambient", "on.csv"))
         self.assertIsNone(self.ambient(SAMPLE, 2, "--ambient-headroom-db", "-1"))
+
+    def test_ambient_svg(self):
+        assets = ROOT/"assets"
+        with tempfile.TemporaryDirectory() as tmp:
+            plot = Path(tmp)/"trace.svg"
+            cmd = [sys.executable, ROOT/"scripts/prescan.py", assets/"dut-on.csv",
+                   assets/"receiver.json", "--ambient", assets/"dut-off.csv",
+                   "--ambient-headroom-db", "6", "--reserve-db", "3", "--svg", plot]
+            proc = subprocess.run(cmd, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            self.assertEqual(json.loads(proc.stdout)["sampled_status"], "partial")
+            self.assertEqual(plot.read_text(), (assets/"ambient.svg").read_text())
+            tree = ElementTree.parse(plot)
+            self.assertEqual(len(tree.findall('.//{*}circle[@class="powered"]')), 5)
+            self.assertEqual(len(tree.findall('.//{*}circle[@class="ambient"]')), 3)
+            self.assertEqual(len(tree.findall('.//{*}path[@stroke="#007861"][@stroke-width="2"]')), 1)
+            for label in ("Background high · 1", "Background missing · 1", "Settings mismatch · 1"):
+                self.assertIn(label, plot.read_text())
+            for other in (["--csv", plot], ["--svg", "bad.csv"]):
+                proc = subprocess.run(cmd+other, cwd=tmp, text=True, capture_output=True)
+                self.assertEqual(proc.returncode, 2)
+                self.assertFalse(proc.stdout)
+                self.assertEqual(plot.read_text(), (assets/"ambient.svg").read_text())
+
+    def test_svg_log_axis_and_empty_trace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path, cfg, plot = [Path(tmp)/name for name in ("input.csv", "cfg.json", "plot.svg")]
+            path.write_text("Hz,dBuV,Detector,RBW_Hz,Dwell_ms\n100,41,PK,9000,10\n"
+                            "1000,42,PK,9000,10\n10000,43,PK,9000,10\n")
+            profile = json.loads((ROOT/"assets/receiver.json").read_text())
+            cmd = [sys.executable, ROOT/"scripts/prescan.py", path, cfg, "--svg", plot]
+            for limits, code in (([], 2), ([[100, 10000, 50, 54, "log"]], 0)):
+                profile["limits"] = limits
+                cfg.write_text(json.dumps(profile))
+                proc = subprocess.run(cmd, text=True, capture_output=True)
+                self.assertEqual(proc.returncode, code, proc.stderr)
+                self.assertIn("Frequency (Hz)  /  log", plot.read_text())
+                circles = ElementTree.parse(plot).findall(".//{*}circle")
+                if limits:
+                    self.assertEqual([float(c.get("cx")) for c in circles], [90, 575, 1060])
+                else:
+                    self.assertFalse(circles)
+                    self.assertIn("No powered samples", plot.read_text())
 
     def test_receiver_settings(self):
         self.cfg = json.loads((ROOT/"assets/receiver.json").read_text())

@@ -82,8 +82,14 @@ python3 ee-sim-verify/scripts/retest.py reports/input-a.json --out reports/input
 
 ```sh
 python3 scripts/prescan.py assets/dut-on.csv assets/receiver.json --reserve-db 3 \
-  --ambient assets/dut-off.csv --ambient-headroom-db 6
+  --ambient assets/dut-off.csv --ambient-headroom-db 6 --svg paired.svg
 ```
+
+![合成开机谱与关机谱，154 kHz 开机超限且背景偏高，158 和 162 kHz 无有效背景](../assets/ambient.svg)
+
+使用 `--svg` 指定独立的 .svg 路径，已有同名输出会被替换。蓝色为开机、绿色为关机，红色点圈表示开机剩余裕量为负，橙色点圈表示背景超过门限。限值和两档预留按采样点标记，仅连接相邻等值门限。鼠标悬停在原始 SVG 的样点上可查看频率、修正后电平和对应裕量。频率跨度达到十倍时采用对数横轴。
+
+曲线连接线仅辅助辨认样点。开机未评级或关机无法配对时中断相应曲线。两份文件都没有记录的频点无法从图中识别，仍需项目 sweep 检查。底栏每类至多显示前两个频率，完整清单见 JSON。仅提供开机数据也可绘图。
 
 - 按 Hz 精确配对已评级开机点，不插值背景。若提供 receiver，关机记录需满足配置，同时检波器、RBW 和驻留时间与开机记录相同。两次扫描即便都满足最短驻留时间，实际时长不同也要复核。缺少 receiver 时 ambient.receiver_checked 为 false，需人工核对。
 - 背景门限等于当前频点限值减项目预留，再减要求的背景余量。背景读数等于门限时通过。示例门限 50 − 3 − 6 = 41 dBµV。154 kHz 开机 51 dBµV，保留开机剩余裕量 −4 dB。关机 49 dBµV，高出背景门限 8 dB。on_minus_off_db 的 2 dB 只表示两次读数差，无法单凭它计算设备自身发射或确定来源。
