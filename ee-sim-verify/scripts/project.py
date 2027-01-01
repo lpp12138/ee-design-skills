@@ -516,6 +516,9 @@ def markdown(report):
             for name, net in row["data"]["nets"].items():
                 if net.get("gaps"):
                     details += f'<br>{cell(name)} 中心线缺口 {len(net["gaps"])} 处'
+                    merged = [g["fragments"] for g in net["gaps"] if "fragments" in g]
+                    if merged:
+                        details += f'，其中 {len(merged)} 处跨越多段走线（共 {sum(map(len,merged))} 个片段）'
                     if net["max_extra_mm"] is not None:
                         details += f'，已求解路径最大几何增量 {net["max_extra_mm"]:.5g} mm'
                     if net["unrouted_gaps"]:

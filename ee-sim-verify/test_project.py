@@ -536,6 +536,21 @@ class ProjectTests(unittest.TestCase):
         self.assertIn("覆盖不全", summary)
         self.assertIn("已求解路径最大几何增量 6 mm", summary)
 
+    def test_reference_gap_crosses_two_tracks(self):
+        board = ROOT.parent / "ee-pcb-layout/assets/split.kicad_pcb"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp,"segmented.kicad_pcb")
+            path.write_text(board.read_text().replace("(start 10 10) (end 20 10)",
+                '(start 10 10) (end 15 10) (width 0.2) (layer "F.Cu") (net 1)) '
+                '(segment (start 15 10) (end 20 10)'))
+            row = dict(id="segmented",tool="return_path",
+                       args=[str(path),"--net","DP","--detour","--layer","F.Cu",
+                             "--reference-layer","B.Cu","--reference-net","GND"])
+            data,summary = self.execute([row],code=1)
+            self.assertEqual(data["results"][0]["status"],"outside")
+            self.assertIn("1 处跨越多段走线（共 2 个片段）",summary)
+            self.assertIn("最大几何增量 6 mm",summary)
+
     def test_detour_search_limit_retains_gap(self):
         board = ROOT.parent / "ee-pcb-layout/assets/split.kicad_pcb"
         points = " ".join(f"(xy {14-.001*(i%2)} {9+i/200})" for i in range(1,300))

@@ -4,6 +4,7 @@
 # ///
 """Project selected KiCad tracks onto saved copper zone fills on one reference layer."""
 import argparse
+from collections import defaultdict, deque
 import heapq
 import json
 import math
@@ -93,6 +94,57 @@ def centerline(item, tolerance):
     angles = [begin+sweep*i/count for i in range(1, count)]
     return sh.LineString([start, *((cx+radius*math.cos(t), cy+radius*math.sin(t))
                                   for t in angles), end])
+
+
+def join_gaps(gaps, lines, copper):
+    """Follow only exact two-way endpoint joins outside the reference fill."""
+    if len(gaps) < 2:
+        return gaps
+    ends = defaultdict(list)
+    for index, gap in enumerate(gaps):
+        for key in ("start_mm","end_mm"):
+            ends[gap[key]].append(index)
+    tree = sh.STRtree(lines)
+    joins = {}
+    for xy, incident in ends.items():
+        if len(incident) != 2 or incident[0] == incident[1]:
+            continue
+        point = sh.Point(xy)
+        if copper.covers(point):
+            continue
+        # A track through the junction may not have an endpoint there.
+        touching = tree.query(point,predicate="intersects")
+        if len(touching) == 2 and all(xy in (lines[i].coords[0],lines[i].coords[-1])
+                                     for i in touching):
+            joins[xy] = incident
+
+    used, groups = set(), []
+    for seed, gap in enumerate(gaps):
+        if seed in used:
+            continue
+        used.add(seed)
+        chain = deque([gap])
+        for side in ("end_mm","start_mm"):
+            while True:
+                xy = (chain[-1] if side == "end_mm" else chain[0])[side]
+                index = next((i for i in joins.get(xy,()) if i not in used),None)
+                if index is None:
+                    break
+                used.add(index)
+                part = gaps[index]
+                if part[side] == xy:
+                    part = dict(part,start_mm=part["end_mm"],end_mm=part["start_mm"])
+                if side == "end_mm":
+                    chain.append(part)
+                else:
+                    chain.appendleft(part)
+        if len(chain) == 1:
+            groups.append(gap)
+        else:
+            groups.append(dict(start_mm=chain[0]["start_mm"],end_mm=chain[-1]["end_mm"],
+                               length_mm=math.fsum(p["length_mm"] for p in chain),
+                               track=None, fragments=list(chain)))
+    return groups
 
 
 def detour(copper, gap):
@@ -214,10 +266,11 @@ def check(board, a):
             results[name] = dict(status="unconfirmed", tracks=len(tracks),
                                  reason="missing tracks" if not tracks else "missing reference fills")
             continue
-        gaps, projections = [], []
+        gaps, projections, lines = [], [], []
         total = 0
         for item in tracks:
             line = centerline(item, a.arc_error_mm)
+            lines.append(line)
             total += line.length
             radius = field(item, "width")[0]/2 + a.extra_mm
             projections.append(line.buffer(radius, quad_segs=32))
@@ -225,6 +278,7 @@ def check(board, a):
                 gaps.append(dict(start_mm=gap.coords[0], end_mm=gap.coords[-1],
                                  length_mm=gap.length, track=attr(item, "uuid", attr(item, "tstamp"))))
         if a.detour:
+            gaps = join_gaps(gaps, lines, copper)
             for gap in gaps:
                 gap["detour"] = detour(copper, gap)
         traces[name] = sh.union_all(projections)

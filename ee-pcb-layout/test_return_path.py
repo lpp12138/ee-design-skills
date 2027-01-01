@@ -141,3 +141,47 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(large["path_mm"],small["path_mm"][::-1])
         self.assertEqual(large["length_mm"],6)
         self.assertEqual(large["extra_mm"],2)
+
+    def segmented(self, paths):
+        original = next(line for line in BOARD.splitlines() if line.startswith("  (segment (start 10 10)"))
+        tracks = []
+        for i, coords in enumerate(paths):
+            kind = "arc" if len(coords)==3 else "segment"
+            fields = ("start","mid","end") if kind=="arc" else ("start","end")
+            body = " ".join(f"({key} {x} {y})" for key,(x,y) in zip(fields,coords))
+            tracks.append(f'({kind} {body} (width 0.2) (layer "F.Cu") (net 1) (tstamp track-{i}))')
+        return BOARD.replace(original,"\n".join(tracks))
+
+    def test_reversed_multi_segment_join(self):
+        board = self.segmented([[(14.5,10),(15.5,10)],[(14.5,10),(10,10)],[(20,10),(15.5,10)]])
+        dp = self.check(board,detour=True)["nets"]["DP"]
+        self.assertEqual(dp["unrouted_gaps"],0)
+        self.assertEqual(len(dp["gaps"]),1)
+        gap = dp["gaps"][0]
+        self.assertEqual([p["track"] for p in gap["fragments"]],["track-1","track-0","track-2"])
+        self.assertEqual(gap["length_mm"],2)
+        self.assertEqual(gap["detour"]["length_mm"],8)
+        self.assertEqual(dp["uncovered_mm"],2)
+        self.assertEqual(len(self.check(board)["nets"]["DP"]["gaps"]),3)
+
+    def test_arc_join_retains_curved_length(self):
+        board = self.segmented([[(10,10),(14.5,10)],[(15.5,10),(20,10)],
+                                [(14.5,10),(15,10.5),(15.5,10)]])
+        dp = self.check(board,detour=True)["nets"]["DP"]
+        self.assertEqual(len(dp["gaps"]),1)
+        self.assertAlmostEqual(dp["uncovered_mm"],1+math.pi/2,delta=.002)
+        self.assertEqual(dp["gaps"][0]["detour"]["chord_mm"],2)
+
+    def test_branch_or_near_miss_does_not_join(self):
+        paths = [[(10,10),(15,10)],[(15,10),(20,10)]]
+        for case in (paths+[[(15,10),(15,11)]],paths+[[(15,9),(15,11)]],
+                     [paths[0],[(15.000001,10),(20,10)]]):
+            dp = self.check(self.segmented(case),detour=True)["nets"]["DP"]
+            self.assertEqual(dp["unrouted_gaps"],len(case))
+            self.assertTrue(all("fragments" not in g for g in dp["gaps"]))
+
+    def test_closed_loop_inside_gap(self):
+        pts = [(14.5,10),(15.5,10),(15,11),(14.5,10)]
+        dp = self.check(self.segmented(list(zip(pts,pts[1:]))),detour=True)["nets"]["DP"]
+        self.assertEqual(dp["unrouted_gaps"],1)
+        self.assertEqual(dp["gaps"][0]["detour"]["status"],"unanchored")
