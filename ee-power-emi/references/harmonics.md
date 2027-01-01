@@ -176,3 +176,28 @@ python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonic
 - background_overlap 表示开机读数减去最高背景读数小于要求。恰好等于要求时允许通过这项检查。
 
 任一相关候选出现上述问题时，该轨迹不写入草稿。若未提供关机背景，报告中的 background 为 null，仍需另行排除环境干扰。单次背景记录无法反映间歇性外部信号或长期漂移。
+
+## 对比开机测试前后的背景漂移
+
+按关机、开机、再次关机的顺序记录三份频谱。保持供电布置、接收机、线束和探头位置一致。用 --background 指定第一次关机记录，--background-after 指定第二次关机记录。两份背景在每个候选峰的搜索带及两端包围点上应使用相同频率网格。程序检查文件是否相同，采集时间和工况仍须核对原始记录。
+
+```sh
+python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonics-sweep.csv \
+  --max-order 10 --mix-order 3 --retest-padding-hz 1000 \
+  --max-step-hz 250 --threshold-dbuv 35 --error-hz 500 \
+  --background assets/harmonics-before.csv --background-after assets/harmonics-after.csv \
+  --background-radius-hz 500 --min-contrast-db 6 --max-background-drift-db 3 \
+  --draft paired-draft.csv
+```
+
+示例使用合成数据，预期退出码为 1。开机峰必须分别满足两次背景对比度要求。工具还会逐点计算后一次背景减前一次背景的读数差。drift 报告绝对变化最大的频点，并保留变化方向。最大绝对变化超过 --max-background-drift-db 时标为 background_drift，等于门限时通过这项检查。示例门限按演示需要选取，实际门限请结合重复测量的波动和项目预算设置。
+
+| 开机候选 | 两次背景对比度 | 最大逐点变化 | 草稿处理 |
+|---|---|---|---|
+| IM3，30 kHz | 3 dB、28 dB | −25 dB | 对比度不足且背景漂移，复核 |
+| Beat，490 kHz | 16 dB、16 dB | +12 dB | 背景漂移，复核 |
+| Sum，1.53 MHz | 28 dB、28 dB | 0 dB | 追加到草稿 |
+
+在 Beat 的搜索带内，背景峰从 490.25 kHz 移到 489.75 kHz。虽然两次最高读数都是 32 dBµV，peak_change_db 为零，但两个频点各变化 12 dB。绝对变化并列时报告较低频点。
+
+查看 windows 中对应峰的 background_pair.before 和 after 可区分哪次背景存在问题。任一侧未覆盖、步进过大或带内缺测时，不给出漂移值。两侧各自覆盖但网格不同则标记 background_grid_mismatch，请按同一网格复扫。两次关机记录无法排除仅在开机测试期间发生的外部干扰。

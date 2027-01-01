@@ -92,7 +92,37 @@ def check_background(sweep, peak, level, step, radius, minimum):
                 issue="background_overlap" if delta < minimum else None)
 
 
-def review(report, sweeps, step, threshold, error, background=None, radius=None, minimum=None):
+def paired_background(before, after, peak, level, step, radius, minimum, drift_limit):
+    """Check both off-state contrasts and pointwise changes at identical bins."""
+    first = check_background(before, peak, level, step, radius, minimum)
+    last = check_background(after, peak, level, step, radius, minimum)
+    issues = {r["issue"] for r in (first, last) if r["issue"]}
+    result = dict(before=first, after=last)
+    if all("worst_dbuv" in r for r in (first, last)):
+        def samples(sweep):
+            freq, levels = sweep
+            start = bisect_right(freq, max(0, peak-radius))-1
+            end = bisect_left(freq, peak+radius)+1
+            return freq[start:end], levels[start:end]
+
+        f, a = samples(before)
+        g, b = samples(after)
+        result["peak_change_db"] = float(max(b)-max(a))
+        if f != g:
+            issues.add("background_grid_mismatch")
+        else:
+            i = max(range(len(f)), key=lambda j: abs(b[j]-a[j]))
+            delta = b[i]-a[i]
+            result["drift"] = dict(hz=float(f[i]), before_dbuv=float(a[i]), after_dbuv=float(b[i]),
+                                   change_db=float(delta), margin_db=float(drift_limit-abs(delta)),
+                                   bins=len(f))
+            if abs(delta) > drift_limit:
+                issues.add("background_drift")
+    return dict(result, issues=sorted(issues))
+
+
+def review(report, sweeps, step, threshold, error, background=None, radius=None, minimum=None,
+           after=None, drift_limit=None):
     if step <= 0 or error < 0:
         raise ValueError("Require positive maximum step and nonnegative frequency error")
     if background is None:
@@ -100,6 +130,9 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
             raise ValueError("Background settings require an off-state sweep")
     elif radius is None or minimum is None or radius < 0 or minimum <= 0:
         raise ValueError("Supply a nonnegative background radius and positive minimum contrast")
+    if after is not None or drift_limit is not None:
+        if background is None or after is None or drift_limit is None or drift_limit < 0:
+            raise ValueError("Paired checks require two off-state sweeps and a nonnegative maximum drift")
     plan = report["retest"]
     windows, tracks, owners = [], {}, {}
     for gap in plan["unresolved"]:
@@ -112,9 +145,15 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
         result["peaks"] = []
         for f, y in peaks:
             point = dict(hz=float(f), level_dbuv=float(y))
-            if background is not None:
-                checks[f] = check_background(background.get(state, ([], [])), f, y, step, radius, minimum)
-                point["background"] = checks[f]
+            if after is not None:
+                pair = paired_background(background.get(state, ([], [])), after.get(state, ([], [])),
+                                         f, y, step, radius, minimum, drift_limit)
+                point["background_pair"] = pair
+                checks[f] = pair["issues"]
+            elif background is not None:
+                off = check_background(background.get(state, ([], [])), f, y, step, radius, minimum)
+                point["background"] = off
+                checks[f] = [off["issue"]] if off["issue"] else []
             result["peaks"].append(point)
         windows.append(result)
         for target in window["targets"]:
@@ -124,8 +163,7 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
             lo, hi = target["predicted_hz"]
             for f, y in peaks:
                 if f+error >= lo and f-error <= hi:
-                    if f in checks and checks[f]["issue"]:
-                        issues.add(checks[f]["issue"])
+                    issues.update(checks.get(f, ()))
                     owners.setdefault((state, f), set()).add(key)
                     matches.setdefault(f, []).append(target)
     proposals = []
@@ -141,9 +179,13 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
         proposals.append(dict(state=state, track=key, status="review" if issues else "proposed",
                               issues=sorted(issues), matches=[dict(hz=float(f), targets=targets)
                                                              for f, targets in sorted(matches.items())]))
+    settings = None
+    if background is not None:
+        settings = dict(radius_hz=float(radius), minimum_contrast_db=float(minimum))
+        if after is not None:
+            settings["max_drift_db"] = float(drift_limit)
     return dict(max_step_hz=float(step), threshold_dbuv=float(threshold), error_hz=float(error),
-                background=None if background is None else dict(radius_hz=float(radius),
-                                                               minimum_contrast_db=float(minimum)),
+                background=settings,
                 windows=windows, proposals=proposals)
 
 
@@ -156,6 +198,8 @@ def main():
     for name in ("retest-padding-hz", "max-step-hz", "threshold-dbuv", "error-hz"):
         parser.add_argument("--"+name, required=True)
     parser.add_argument("--background", type=Path, help="Matched off-state sweep")
+    parser.add_argument("--background-after", type=Path, help="Second off-state sweep taken after the on-state sweep")
+    parser.add_argument("--max-background-drift-db")
     parser.add_argument("--background-radius-hz")
     parser.add_argument("--min-contrast-db")
     parser.add_argument("--draft", type=Path)
@@ -167,11 +211,16 @@ def main():
         sweeps = read_sweeps(args.sweeps, report["states"], original)
         if args.background and args.background.samefile(args.sweeps):
             parser.error("Use a distinct off-state sweep")
+        if args.background_after and (args.background_after.samefile(args.sweeps) or
+                                      (args.background and args.background_after.samefile(args.background))):
+            parser.error("Use distinct before, on and after sweeps")
+        after = read_sweeps(args.background_after, report["states"]) if args.background_after else None
         off = read_sweeps(args.background, report["states"]) if args.background else None
         result = review(report, sweeps, value(args.max_step_hz), value(args.threshold_dbuv),
                         value(args.error_hz), off,
                         value(args.background_radius_hz) if args.background_radius_hz is not None else None,
-                        value(args.min_contrast_db) if args.min_contrast_db is not None else None)
+                        value(args.min_contrast_db) if args.min_contrast_db is not None else None, after,
+                        value(args.max_background_drift_db) if args.max_background_drift_db is not None else None)
         if args.draft:
             if args.draft.suffix.lower() != ".csv":
                 parser.error("Use a new .csv for the draft")

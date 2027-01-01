@@ -134,3 +134,55 @@ class ReadbackTests(unittest.TestCase):
         for args in ((None, 1, 2), ({}, None, 2), ({}, 1, None), ({}, -1, 2), ({}, 1, 0)):
             with self.assertRaises(ValueError):
                 review(self.report, self.sweep, 250, 35, 500, *args)
+
+    def test_paired_background_cli(self):
+        cmd = [sys.executable, ROOT/"scripts/harmonic_readback.py", OBS, SWEEP,
+               "--max-order", "10", "--mix-order", "3", "--retest-padding-hz", "1000",
+               "--max-step-hz", "250", "--threshold-dbuv", "35", "--error-hz", "500",
+               "--background", ROOT/"assets/harmonics-before.csv", "--background-radius-hz", "500",
+               "--min-contrast-db", "6", "--background-after", ROOT/"assets/harmonics-after.csv",
+               "--max-background-drift-db", "3", "--draft", self.path]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        result = json.loads(proc.stdout)
+        pair = result["windows"][2]["peaks"][0]["background_pair"]
+        self.assertEqual(pair["peak_change_db"], 0)
+        self.assertEqual(pair["drift"]["change_db"], 12)
+        self.assertEqual(pair["drift"]["margin_db"], -9)
+        self.assertEqual(pair["issues"], ["background_drift"])
+        self.assertEqual(result["proposals"][1]["issues"], ["background_drift", "background_overlap"])
+        rows = screen(self.path, 10, mix_order=3)["tracks"]
+        self.assertEqual({r["id"]: r["missing_states"] for r in rows},
+                         {"Beat": ["C"], "IM3": ["C"], "Sum": []})
+        for reused in (SWEEP, ROOT/"assets/harmonics-before.csv"):
+            cmd[cmd.index("--background-after")+1] = reused
+            proc = subprocess.run(cmd[:-2], capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 2)
+            self.assertIn("distinct before", proc.stderr)
+
+    def test_background_drift_boundary(self):
+        from scripts.harmonic_readback import paired_background
+        before = ([1, 2, 3], [21, 25, 20])
+        after = ([1, 2, 3], [21, 22, 20])
+        result = paired_background(before, after, 2, 31, 1, 1, 6, 3)
+        self.assertEqual(result["issues"], [])
+        self.assertEqual(result["drift"]["change_db"], -3)
+        self.assertEqual(result["drift"]["margin_db"], 0)
+        failed = paired_background(after, before, 2, 30, 1, 1, 6, 2)
+        self.assertEqual(failed["issues"], ["background_drift", "background_overlap"])
+        self.assertEqual(failed["after"]["issue"], "background_overlap")
+
+    def test_background_drift_coverage(self):
+        from scripts.harmonic_readback import paired_background
+        before = ([1, 2, 3], [21, 25, 20])
+        for after, issue in [(([], []), "background_missing"),
+                             (([1, 3], [21, 20]), "background_gap"),
+                             (([1, 1.5, 2, 3], [21, 22, 25, 20]), "background_grid_mismatch")]:
+            result = paired_background(before, after, 2, 31, 1, 1, 6, 3)
+            self.assertEqual(result["issues"], [issue])
+            self.assertNotIn("drift", result)
+
+    def test_paired_arguments(self):
+        for before, after, limit in [({}, {}, None), ({}, None, 3), (None, {}, 3), ({}, {}, -1)]:
+            with self.assertRaises(ValueError):
+                review(self.report, self.sweep, 250, 35, 500, before, 500, 6, after, limit)
