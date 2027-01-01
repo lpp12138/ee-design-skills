@@ -253,3 +253,65 @@ class SequenceTests(unittest.TestCase):
                 lo,hi = ramp(trace, spec, Fraction(3))["reverse_range_v"]
                 self.assertLessEqual(lo, exact)
                 self.assertGreaterEqual(hi, exact)
+
+    def transition_case(self):
+        self.cfg = json.loads((ROOT/"assets/transitions.json").read_text())
+        return self.cfg["transitions"]
+
+    def test_transition_directions_and_timebase(self):
+        self.transition_case()
+        up,down = self.solve(3)["transitions"]
+        self.assertEqual(up["status"], "within")
+        self.assertEqual(down["status"], "unconfirmed")
+        self.assertEqual(down["start"]["threshold_v"], 1.62)
+        self.assertEqual(down["stop"]["threshold_v"], .18)
+        self.assertEqual(up["duration_s"], [.0001899905,.0004100205])
+        self.assertEqual(down["duration_s"], up["duration_s"])
+        self.assertAlmostEqual(up["avg_slew_abs_v_s"][0], .8/.0004100205)
+        self.assertAlmostEqual(down["avg_slew_abs_v_s"][1], 1.44/.0001899905)
+
+    def test_transition_coincident_brackets(self):
+        up, _ = self.transition_case()
+        self.cfg["transitions"] = [up]
+        up.update(levels_v=[.1,.2], timing_error_s=0, timebase_ppm=0, limits_s=[0,.0001])
+        r = self.solve(0)["transitions"][0]
+        self.assertEqual(r["duration_s"], [0,.0001])
+        self.assertEqual(r["avg_slew_abs_v_s"], [1000,None])
+        up["limits_s"] = [.00011,.0002]
+        self.assertEqual(self.solve(1)["transitions"][0]["status"], "over")
+
+    def test_transition_unresolved_capture(self):
+        up,_ = self.transition_case()
+        self.cfg["transitions"] = [up]
+        self.rows[8] = "7e-4,0.8,0"
+        tr = self.solve(3)["transitions"][0]
+        self.assertIn("recrossed", tr["reasons"])
+        self.assertIsNone(tr["duration_s"])
+        self.rows.pop(8)
+        self.assertIn("sample_gap", self.solve(3)["transitions"][0]["reasons"])
+        up["levels_v"] = [.1,1.2]
+        self.assertIn("no_confirmed_crossing", self.solve(3)["transitions"][0]["reasons"])
+
+    def test_transition_invalid(self):
+        for opts in (dict(levels_v=[.9,.1]), dict(levels_v=[.2,.2]), dict(timebase_ppm=-1),
+                     dict(timebase_ppm=1e6), dict(edge="x"), dict(limits_s=[-1,0])):
+            self.transition_case()[0].update(opts)
+            self.solve(2)
+
+    def test_ngspice_transition_durations(self):
+        import math
+        transitions = self.transition_case()
+        for rule in transitions:
+            rule.update(error_v=0, timing_error_s=0, timebase_ppm=0, limits_s=[.0002,.00024])
+        self.cfg["max_gap_s"] = 1e-5
+        subprocess.run(["ngspice","-n","-b",ROOT/"assets/sequence.cir"],cwd=self.base,
+                       check=True,capture_output=True)
+        self.rows = self.rows[:1]
+        for i,line in enumerate((self.base/"rails.dat").read_text().splitlines()):
+            t,core,io = map(float,line.split())
+            self.rows.append(f"{i}e-5,{core},{io}")
+        for r in self.solve(0)["transitions"]:
+            lo,hi = r["duration_s"]
+            self.assertLessEqual(lo, math.log(9)*100e-6)
+            self.assertGreaterEqual(hi, math.log(9)*100e-6)
+            self.assertAlmostEqual(hi-lo, 20e-6)

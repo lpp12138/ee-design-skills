@@ -91,6 +91,40 @@ def event(samples, spec, max_gap):
     return report, bounds
 
 
+def transition(samples, rule, gap):
+    """Bracket a single channel's edge duration without assuming linear ramps."""
+    low, high = pair(rule["levels_v"])
+    minimum, maximum = pair(rule["limits_s"])
+    ppm = number(rule.get("timebase_ppm", 0))
+    if low == high or minimum < 0 or not 0 <= ppm < 1_000_000:
+        raise ValueError("Expected distinct thresholds, nonnegative duration and timebase error below 1e6 ppm")
+    # Keep the original decimal thresholds. Fraction strings are not decimal literals.
+    thresholds = rule["levels_v"] if rule["edge"] == "rise" else rule["levels_v"][::-1]
+    (first, a), (last, b) = [event(samples, dict(rule, threshold_v=v), gap) for v in thresholds]
+    reasons = sorted(set(first["reasons"] + last["reasons"]))
+    row = dict(column=rule["column"], edge=rule["edge"], start=first, stop=last,
+               duration_s=None, avg_slew_abs_v_s=None, margin_s=None, reasons=reasons,
+               limits_s=[float(minimum), float(maximum)], status="unconfirmed")
+    if reasons or a is None or b is None:
+        return row
+    scale = ppm/1_000_000
+    lower = max(Fraction(0), b[0]-a[1])*(1-scale)
+    upper = (b[1]-a[0])*(1+scale)
+    if upper <= 0:
+        raise ValueError("Inconsistent crossing order")
+    span = high-low
+    margin = min(lower-minimum, maximum-upper)
+    row.update(duration_s=[float(lower), float(upper)], margin_s=float(margin),
+               avg_slew_abs_v_s=[float(span/upper), float(span/lower) if lower else None])
+    if upper < minimum or lower > maximum:
+        row["status"] = "over"
+    elif margin >= 0:
+        row["status"] = "within"
+    else:
+        reasons.append("duration_uncertain")
+    return row
+
+
 def rail_bounds(trace, channel, error, slew):
     # Tighten the sample intervals using all earlier and later measurements.
     bounds = [[row[channel]-error, row[channel]+error] for _, row in trace]
@@ -256,15 +290,18 @@ def analyze(path):
     rules = cfg.get("delays", [])
     tracks = cfg.get("tracking", [])
     ramps = cfg.get("ramps", [])
+    transitions = cfg.get("transitions", [])
     gap = number(cfg["max_gap_s"])
     if (not isinstance(specs, dict) or not isinstance(rules, list) or not isinstance(tracks, list)
-            or not isinstance(ramps, list) or not (rules or tracks or ramps) or gap <= 0):
-        raise ValueError("Expected named events, delay checks and positive max_gap_s")
+            or not isinstance(ramps, list) or not isinstance(transitions, list)
+            or not (rules or tracks or ramps or transitions) or gap <= 0):
+        raise ValueError("Expected at least one sequence check and positive max_gap_s")
     source = path.parent/name(cfg["csv"])
     columns = {name(s["column"]) for s in specs.values()}
     columns.update(name(rule[key]["column"]) for rule in tracks for key in ("positive", "negative"))
-    columns.update(name(rule["column"]) for rule in ramps)
+    columns.update(name(rule["column"]) for rule in ramps + transitions)
     samples = read_trace(source, columns)
+    durations = [transition(samples, rule, gap) for rule in transitions]
     ramp_checks = [ramp(samples, rule, gap) for rule in ramps]
     tracking_checks = [tracking(samples, rule, gap) for rule in tracks]
     events, bounds, checks = {}, {}, []
@@ -287,12 +324,13 @@ def analyze(path):
                 elif margin >= 0 and all(events[k]["status"] == "within" for k in (a,b)):
                     row["status"] = "within"
         checks.append(row)
-    states = [x["status"] for x in [*events.values(), *checks, *tracking_checks, *ramp_checks]]
+    states = [x["status"] for x in [*events.values(), *checks, *tracking_checks, *ramp_checks, *durations]]
     incomplete = "unconfirmed" in states or any(
         set(e["reasons"])-{"recrossed"} for e in events.values())
     incomplete |= any(t["incomplete"] for t in tracking_checks + ramp_checks)
     criteria = {key: value for key, value in cfg.items() if key != "csv"}
-    return dict(criteria=criteria, file=source.name, max_gap_s=float(gap), events=events, delays=checks, tracking=tracking_checks, ramps=ramp_checks,
+    return dict(criteria=criteria, file=source.name, max_gap_s=float(gap), events=events, delays=checks,
+                tracking=tracking_checks, ramps=ramp_checks, transitions=durations,
                 violations=states.count("over"), incomplete=incomplete,
                 sampled_status="over" if "over" in states else "unconfirmed" if incomplete else "within")
 

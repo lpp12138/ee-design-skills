@@ -28,6 +28,15 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_supply_transitions(self):
+        check = dict(id="EDGE", tool="sequence", args=[str(POWER/"transitions.json")],
+                     metrics=[dict(path="transitions.1.duration_s.1")])
+        result, md = self.execute([check], code=3)
+        self.assertEqual(result["results"][0]["status"], "incomplete")
+        self.assertIn("core_v 上升时间 满足", md)
+        self.assertIn("io_v 下降时间 待复核", md)
+        self.assertIn("duration_uncertain", md)
+
     def test_rail_reversal(self):
         check = dict(id="RAMP", tool="sequence", args=[str(POWER/"ramp.json")],
                      metrics=[dict(path="ramps.0.reverse_range_v.0")])

@@ -1,0 +1,12 @@
+{
+  "csv": "sequence.csv",
+  "max_gap_s": 0.0001,
+  "transitions": [
+    {"column": "core_v", "edge": "rise", "levels_v": [0.1, 0.9],
+     "window_s": [0, 0.0015], "error_v": 0.01, "timing_error_s": 0.000005,
+     "timebase_ppm": 50, "limits_s": [0.00015, 0.00045]},
+    {"column": "io_v", "edge": "fall", "levels_v": [0.18, 1.62],
+     "window_s": [0.0015, 0.003], "error_v": 0.01, "timing_error_s": 0.000005,
+     "timebase_ppm": 50, "limits_s": [0.0001, 0.00035]}
+  ]
+}

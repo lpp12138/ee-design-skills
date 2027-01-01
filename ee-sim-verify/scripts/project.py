@@ -755,6 +755,15 @@ def markdown(report):
                 if check["delay_s"]:
                     low, high = check["delay_s"]
                     details += f' {low*1e6:.6g} 至 {high*1e6:.6g} μs'
+            for tr in data.get("transitions", []):
+                label = {"within":"满足", "over":"超限", "unconfirmed":"待复核"}[tr["status"]]
+                edge = "上升" if tr["edge"] == "rise" else "下降"
+                details += f'<br>{cell(tr["column"])} {edge}时间 {label}'
+                if tr["duration_s"]:
+                    low, high = tr["duration_s"]
+                    details += f' {low*1e6:.6g} 至 {high*1e6:.6g} μs'
+                if tr["reasons"]:
+                    details += f'，{cell(", ".join(tr["reasons"]))}'
             for ramp in data.get("ramps", []):
                 label = {"within":"满足", "over":"超限", "unconfirmed":"待复核"}[ramp["status"]]
                 event = "上电回落" if ramp["edge"] == "rise" else "掉电反弹"
