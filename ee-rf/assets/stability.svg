@@ -1,0 +1,199 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 780" width="1060" height="780" font-family="Arial,sans-serif">
+<title>RF reflection bounds at measured frequencies</title>
+<rect width="1060" height="780" fill="white"/>
+<text x="48" y="48" fill="#112f43" font-size="30" font-weight="700" text-anchor="start">Source and load mismatch</text>
+<text x="48" y="80" fill="#445e70" font-size="18" font-weight="400" text-anchor="start">4 sampled frequencies    /    50 Ω reference    /    Independent phases</text>
+<text x="104" y="116" fill="#112f43" font-size="16" font-weight="700" text-anchor="start">Load reflection magnitude bound</text>
+<g shape-rendering="crispEdges">
+<rect class="within" x="104.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="109.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="114.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="120.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="125.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="131.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="136.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="141.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="147.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="152.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="158.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="163.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="168.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="174.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="179.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="185.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="190.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="195.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="201.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="206.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="212.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="217.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="222.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="228.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="233.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="239.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="244.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="249.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="255.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="260.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="266.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="271.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="276.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="282.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="287.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="293.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="298.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="303.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="309.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="314.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="320.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="325.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="330.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="336.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="341.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="347.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="352.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="357.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="363.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="368.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="374.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="379.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="384.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="390.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="395.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="401.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="406.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="411.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="417.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="422.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="428.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="433.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="438.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="444.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="449.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="455.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="460.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="465.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="471.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="476.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="482.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="487.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="492.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="498.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="503.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="509.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="514.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="519.800" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="525.200" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="530.600" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="536.000" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="within" x="541.400" y="132.000" width="5.400" height="540.000" fill="#a5e1ca"/>
+<rect class="unresolved" x="546.800" y="132.000" width="5.400" height="5.400" fill="#fdd577"/>
+<rect class="within" x="546.800" y="137.400" width="5.400" height="534.600" fill="#a5e1ca"/>
+<rect class="unresolved" x="552.200" y="132.000" width="5.400" height="16.200" fill="#fdd577"/>
+<rect class="within" x="552.200" y="148.200" width="5.400" height="523.800" fill="#a5e1ca"/>
+<rect class="outside" x="557.600" y="132.000" width="5.400" height="10.800" fill="#f39c93"/>
+<rect class="unresolved" x="557.600" y="142.800" width="5.400" height="10.800" fill="#fdd577"/>
+<rect class="within" x="557.600" y="153.600" width="5.400" height="518.400" fill="#a5e1ca"/>
+<rect class="outside" x="563.000" y="132.000" width="5.400" height="16.200" fill="#f39c93"/>
+<rect class="unresolved" x="563.000" y="148.200" width="5.400" height="16.200" fill="#fdd577"/>
+<rect class="within" x="563.000" y="164.400" width="5.400" height="507.600" fill="#a5e1ca"/>
+<rect class="outside" x="568.400" y="132.000" width="5.400" height="27.000" fill="#f39c93"/>
+<rect class="unresolved" x="568.400" y="159.000" width="5.400" height="10.800" fill="#fdd577"/>
+<rect class="within" x="568.400" y="169.800" width="5.400" height="502.200" fill="#a5e1ca"/>
+<rect class="outside" x="573.800" y="132.000" width="5.400" height="32.400" fill="#f39c93"/>
+<rect class="unresolved" x="573.800" y="164.400" width="5.400" height="10.800" fill="#fdd577"/>
+<rect class="within" x="573.800" y="175.200" width="5.400" height="496.800" fill="#a5e1ca"/>
+<rect class="outside" x="579.200" y="132.000" width="5.400" height="37.800" fill="#f39c93"/>
+<rect class="unresolved" x="579.200" y="169.800" width="5.400" height="16.200" fill="#fdd577"/>
+<rect class="within" x="579.200" y="186.000" width="5.400" height="486.000" fill="#a5e1ca"/>
+<rect class="outside" x="584.600" y="132.000" width="5.400" height="48.600" fill="#f39c93"/>
+<rect class="unresolved" x="584.600" y="180.600" width="5.400" height="10.800" fill="#fdd577"/>
+<rect class="within" x="584.600" y="191.400" width="5.400" height="480.600" fill="#a5e1ca"/>
+<rect class="outside" x="590.000" y="132.000" width="5.400" height="54.000" fill="#f39c93"/>
+<rect class="unresolved" x="590.000" y="186.000" width="5.400" height="10.800" fill="#fdd577"/>
+<rect class="within" x="590.000" y="196.800" width="5.400" height="475.200" fill="#a5e1ca"/>
+<rect class="outside" x="595.400" y="132.000" width="5.400" height="59.400" fill="#f39c93"/>
+<rect class="unresolved" x="595.400" y="191.400" width="5.400" height="16.200" fill="#fdd577"/>
+<rect class="within" x="595.400" y="207.600" width="5.400" height="464.400" fill="#a5e1ca"/>
+<rect class="outside" x="600.800" y="132.000" width="5.400" height="70.200" fill="#f39c93"/>
+<rect class="unresolved" x="600.800" y="202.200" width="5.400" height="10.800" fill="#fdd577"/>
+<rect class="within" x="600.800" y="213.000" width="5.400" height="459.000" fill="#a5e1ca"/>
+<rect class="outside" x="606.200" y="132.000" width="5.400" height="75.600" fill="#f39c93"/>
+<rect class="unresolved" x="606.200" y="207.600" width="5.400" height="10.800" fill="#fdd577"/>
+<rect class="within" x="606.200" y="218.400" width="5.400" height="453.600" fill="#a5e1ca"/>
+<rect class="outside" x="611.600" y="132.000" width="5.400" height="81.000" fill="#f39c93"/>
+<rect class="unresolved" x="611.600" y="213.000" width="5.400" height="10.800" fill="#fdd577"/>
+<rect class="within" x="611.600" y="223.800" width="5.400" height="448.200" fill="#a5e1ca"/>
+<rect class="outside" x="617.000" y="132.000" width="5.400" height="86.400" fill="#f39c93"/>
+<rect class="unresolved" x="617.000" y="218.400" width="5.400" height="16.200" fill="#fdd577"/>
+<rect class="within" x="617.000" y="234.600" width="5.400" height="437.400" fill="#a5e1ca"/>
+<rect class="outside" x="622.400" y="132.000" width="5.400" height="97.200" fill="#f39c93"/>
+<rect class="unresolved" x="622.400" y="229.200" width="5.400" height="10.800" fill="#fdd577"/>
+<rect class="within" x="622.400" y="240.000" width="5.400" height="432.000" fill="#a5e1ca"/>
+<rect class="outside" x="627.800" y="132.000" width="5.400" height="102.600" fill="#f39c93"/>
+<rect class="unresolved" x="627.800" y="234.600" width="5.400" height="10.800" fill="#fdd577"/>
+<rect class="within" x="627.800" y="245.400" width="5.400" height="426.600" fill="#a5e1ca"/>
+<rect class="outside" x="633.200" y="132.000" width="5.400" height="108.000" fill="#f39c93"/>
+<rect class="unresolved" x="633.200" y="240.000" width="5.400" height="10.800" fill="#fdd577"/>
+<rect class="within" x="633.200" y="250.800" width="5.400" height="421.200" fill="#a5e1ca"/>
+<rect class="outside" x="638.600" y="132.000" width="5.400" height="113.400" fill="#f39c93"/>
+<rect class="unresolved" x="638.600" y="245.400" width="5.400" height="16.200" fill="#fdd577"/>
+<rect class="within" x="638.600" y="261.600" width="5.400" height="410.400" fill="#a5e1ca"/>
+</g>
+<path d="M104.0 132 V672 M104 672.0 H644" stroke="white" opacity=".78"/>
+<text x="104" y="696" fill="#445e70" font-size="15" font-weight="400" text-anchor="middle">0.0</text>
+<text x="91" y="677" fill="#445e70" font-size="15" font-weight="400" text-anchor="end">0.0</text>
+<path d="M158.0 132 V672 M104 618.0 H644" stroke="white" opacity=".78"/>
+<text x="158" y="696" fill="#445e70" font-size="15" font-weight="400" text-anchor="middle">0.1</text>
+<text x="91" y="623" fill="#445e70" font-size="15" font-weight="400" text-anchor="end">0.1</text>
+<path d="M212.0 132 V672 M104 564.0 H644" stroke="white" opacity=".78"/>
+<text x="212" y="696" fill="#445e70" font-size="15" font-weight="400" text-anchor="middle">0.2</text>
+<text x="91" y="569" fill="#445e70" font-size="15" font-weight="400" text-anchor="end">0.2</text>
+<path d="M266.0 132 V672 M104 510.0 H644" stroke="white" opacity=".78"/>
+<text x="266" y="696" fill="#445e70" font-size="15" font-weight="400" text-anchor="middle">0.3</text>
+<text x="91" y="515" fill="#445e70" font-size="15" font-weight="400" text-anchor="end">0.3</text>
+<path d="M320.0 132 V672 M104 456.0 H644" stroke="white" opacity=".78"/>
+<text x="320" y="696" fill="#445e70" font-size="15" font-weight="400" text-anchor="middle">0.4</text>
+<text x="91" y="461" fill="#445e70" font-size="15" font-weight="400" text-anchor="end">0.4</text>
+<path d="M374.0 132 V672 M104 402.0 H644" stroke="white" opacity=".78"/>
+<text x="374" y="696" fill="#445e70" font-size="15" font-weight="400" text-anchor="middle">0.5</text>
+<text x="91" y="407" fill="#445e70" font-size="15" font-weight="400" text-anchor="end">0.5</text>
+<path d="M428.0 132 V672 M104 348.0 H644" stroke="white" opacity=".78"/>
+<text x="428" y="696" fill="#445e70" font-size="15" font-weight="400" text-anchor="middle">0.6</text>
+<text x="91" y="353" fill="#445e70" font-size="15" font-weight="400" text-anchor="end">0.6</text>
+<path d="M482.0 132 V672 M104 294.0 H644" stroke="white" opacity=".78"/>
+<text x="482" y="696" fill="#445e70" font-size="15" font-weight="400" text-anchor="middle">0.7</text>
+<text x="91" y="299" fill="#445e70" font-size="15" font-weight="400" text-anchor="end">0.7</text>
+<path d="M536.0 132 V672 M104 240.0 H644" stroke="white" opacity=".78"/>
+<text x="536" y="696" fill="#445e70" font-size="15" font-weight="400" text-anchor="middle">0.8</text>
+<text x="91" y="245" fill="#445e70" font-size="15" font-weight="400" text-anchor="end">0.8</text>
+<path d="M590.0 132 V672 M104 186.0 H644" stroke="white" opacity=".78"/>
+<text x="590" y="696" fill="#445e70" font-size="15" font-weight="400" text-anchor="middle">0.9</text>
+<text x="91" y="191" fill="#445e70" font-size="15" font-weight="400" text-anchor="end">0.9</text>
+<path d="M644.0 132 V672 M104 132.0 H644" stroke="white" opacity=".78"/>
+<text x="644" y="696" fill="#445e70" font-size="15" font-weight="400" text-anchor="middle">1.0</text>
+<text x="91" y="137" fill="#445e70" font-size="15" font-weight="400" text-anchor="end">1.0</text>
+<text x="374" y="733" fill="#112f43" font-size="17" font-weight="700" text-anchor="middle">Source reflection magnitude bound</text>
+<path d="M104 186.000 H536.000 V672" stroke="#164caf" fill="none" stroke-dasharray="5 5"/>
+<circle cx="536.000" cy="186.000" r="7" fill="#164caf" stroke="white" stroke-width="2"/>
+<text x="700" y="145" fill="#112f43" font-size="21" font-weight="700" text-anchor="start">Specified bounds</text>
+<text x="700" y="178" fill="#164caf" font-size="18" font-weight="700" text-anchor="start">Source 0.8   /   Load 0.9</text>
+<text x="700" y="208" fill="#112f43" font-size="16" font-weight="400" text-anchor="start">0 of 4 points with a singular pair</text>
+<text x="700" y="237" fill="#445e70" font-size="16" font-weight="400" text-anchor="start">Unconditional screen failures: 1</text>
+<text x="700" y="298" fill="#112f43" font-size="20" font-weight="700" text-anchor="start">Joint return loss change</text>
+<path d="M564.304 144.158 l10 10 -10 10 -10 -10 Z" stroke="#a42b30" stroke-width="3" fill="none"/>
+<text x="700" y="338" fill="#a42b30" font-size="28" font-weight="700" text-anchor="start">+0.551217 dB</text>
+<text x="700" y="367" fill="#112f43" font-size="16" font-weight="400" text-anchor="start">First singular pair at 100 MHz</text>
+<text x="700" y="395" fill="#445e70" font-size="16" font-weight="400" text-anchor="start">Bounds 0.85241 / 0.95897</text>
+<text x="700" y="459" fill="#112f43" font-size="20" font-weight="700" text-anchor="start">100 × 100 cells</text>
+<rect x="700" y="480" width="22" height="17" fill="#a5e1ca"/>
+<text x="734" y="495" fill="#112f43" font-size="16" font-weight="400" text-anchor="start">Upper right passes</text>
+<rect x="700" y="516" width="22" height="17" fill="#f39c93"/>
+<text x="734" y="531" fill="#112f43" font-size="16" font-weight="400" text-anchor="start">Lower left fails</text>
+<rect x="700" y="552" width="22" height="17" fill="#fdd577"/>
+<text x="734" y="567" fill="#112f43" font-size="16" font-weight="400" text-anchor="start">Boundary cell: check separately</text>
+<text x="700" y="627" fill="#164caf" font-size="16" font-weight="400" text-anchor="start">Blue dot = specified bounds</text>
+<text x="700" y="655" fill="#a42b30" font-size="16" font-weight="400" text-anchor="start">Red diamond = joint boundary</text>
+<text x="700" y="707" fill="#445e70" font-size="15" font-weight="400" text-anchor="start">Only recorded frequencies are tested.</text>
+<text x="700" y="730" fill="#445e70" font-size="15" font-weight="400" text-anchor="start">No interpolation between samples.</text>
+</svg>

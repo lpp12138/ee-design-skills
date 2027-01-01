@@ -202,3 +202,45 @@ class StabilityTests(unittest.TestCase):
         self.assertAlmostEqual(abs(gs),edge["source_abs"])
         self.assertAlmostEqual(abs(gl),edge["load_abs"])
         self.assertLess(abs((1-(.35+.3j)*gs)*(1-(-.25+.35j)*gl)-(4-2j)*(.2+.13j)*gs*gl),1e-12)
+
+    def test_grid_against_denominator_at_every_corner(self):
+        from xml.etree import ElementTree
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp,"bounds.svg")
+            r = self.run_tool("--source-max",".8","--load-max",".9","--svg",str(path),code=1)
+            grid = r["bounded"]["grid"]
+            self.assertEqual(grid["steps"],100)
+            self.assertEqual(len(grid["columns"]),100)
+            # At 100 MHz all feedback terms align at phase zero. Multiply
+            # by 200000 to evaluate cell corners using integer arithmetic.
+            def passes(i,j):
+                return 1000*i+600*j+7*i*j < 200000
+            for i,column in enumerate(grid["columns"]):
+                for j in range(100):
+                    if j < column["within"]:
+                        self.assertTrue(passes(i+1,j+1),(i,j))
+                    elif j >= 100-column["outside"]:
+                        self.assertFalse(passes(i,j),(i,j))
+                    else:
+                        self.assertTrue(passes(i,j),(i,j))
+                        self.assertFalse(passes(i+1,j+1),(i,j))
+            self.assertEqual(path.read_bytes(),(ROOT/"assets/stability.svg").read_bytes())
+            tree = ElementTree.parse(path)
+            self.assertIn("First singular pair at 100 MHz",path.read_text())
+            self.assertTrue(tree.findall('.//{*}rect[@class="unresolved"]'))
+
+    def test_grid_all_passive_or_blocked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp,"bounds.svg")
+            args = ("--source-max","1","--load-max","1","--svg",str(path))
+            r = self.run_tool(*args,"--lo","9e8")
+            self.assertTrue(all(c["within"]==100 for c in r["bounded"]["grid"]["columns"]))
+            self.assertIn("No crossing",path.read_text())
+            r = self.run_tool(*args,data="1 2 0 3 0 0 0 0 0\n",code=1)
+            cols = r["bounded"]["grid"]["columns"]
+            self.assertEqual(cols[49]["unresolved"],100)
+            self.assertEqual(cols[50]["outside"],100)
+            before = path.read_bytes()
+            self.run_tool("--svg",str(path),code=2)
+            self.run_tool(*args,"--svg",str(path.with_suffix(".s2p")),code=2)
+            self.assertEqual(path.read_bytes(),before)

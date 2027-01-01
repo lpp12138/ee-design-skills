@@ -7,6 +7,7 @@ import argparse
 import cmath
 import json
 import math
+import tempfile
 from pathlib import Path
 
 from cascade import load
@@ -178,6 +179,14 @@ def analyze(args):
                                  source_boundary=limiting_boundary(rows,"source_boundary"),
                                  load_boundary=limiting_boundary(rows,"load_boundary"),
                                  failed_hz=unsafe, violations=len(unsafe))
+    if args.svg:
+        from stability_plot import envelope
+        samples = []
+        for f,s in zip(network.f,network.s):
+            if lo <= f <= hi:
+                a,rev,fwd,b = map(complex,s.flat)
+                samples.append((float(f),a,b,rev*fwd))
+        report["bounded"]["grid"] = envelope(samples,boundary,response)
     return report
 
 
@@ -189,9 +198,21 @@ def main():
     parser.add_argument("--min-mu", type=float, default=1, help="Additional floor on both mu factors")
     parser.add_argument("--source-max",type=float,help="Maximum source reflection magnitude")
     parser.add_argument("--load-max",type=float,help="Maximum load reflection magnitude")
+    parser.add_argument("--svg",type=Path,help="Draw the bounded source/load feasibility grid")
+    args = parser.parse_args()
+    if args.svg and (args.source_max is None or args.load_max is None or args.svg.suffix.lower() != ".svg"
+                     or args.svg.resolve() == args.file.resolve()):
+        parser.error("Use a separate .svg output with both reflection bounds")
     try:
-        result = analyze(parser.parse_args())
-        print(json.dumps(result, indent=2, allow_nan=False))
+        result = analyze(args)
+        payload = json.dumps(result,indent=2,allow_nan=False)
+        if args.svg:
+            from stability_plot import svg
+            with tempfile.TemporaryDirectory(dir=args.svg.parent) as tmp:
+                path = Path(tmp)/"bounds.svg"
+                path.write_text(svg(result),encoding="utf-8")
+                path.replace(args.svg)
+        print(payload)
         return int(bool(result["violations"]))
     except (OSError, ValueError, TypeError, IndexError, KeyError, ArithmeticError) as exc:
         parser.error(str(exc))
