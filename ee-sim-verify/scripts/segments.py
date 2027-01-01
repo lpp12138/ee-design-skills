@@ -66,7 +66,46 @@ def partition(values, cap):
     return reversed(result)
 
 
-def convert(path, max_points, max_segments):
+def batch_plan(values, cap, slots, budget=None):
+    """Return contiguous batches of (start, exclusive end) segment indices."""
+    n = len(values)
+    budget = n if budget is None else budget
+    # Preserve the global minimum-segment partition if it also packs well.
+    packed = []
+    for i,j in partition(values,min(cap,budget)):
+        if not packed or len(packed[-1])==slots or j-packed[-1][0][0]>budget:
+            packed.append([])
+        packed[-1].append((i,j))
+    if budget>=n or len(packed)<=1:
+        return packed
+
+    # Every prefix or suffix of a feasible batch is feasible. Taking the
+    # longest legal prefix for each segment, then batch, minimizes batch count.
+    full = []
+    start = 0
+    while start<n:
+        stop = min(n,start+budget)
+        end = start
+        for _ in range(slots):
+            first = end
+            end += 1
+            if cap>1 and end<stop:
+                delta = values[end]-values[first]
+                end += 1
+                while end<stop and end-first<cap and values[end]-values[end-1]==delta:
+                    end += 1
+            if end==stop:
+                break
+        full.append([(start+i,start+j) for i,j in partition(values[start:end],cap)])
+        start = end
+
+    def score(plan):
+        return len(plan),sum(map(len,plan)),sum(j-i==1 for batch in plan for i,j in batch)
+
+    return min((packed,full),key=score)
+
+
+def convert(path, max_points, max_segments, max_batch_points=None):
     groups = read_requests(path)
     output = io.StringIO(newline="")
     writer = csv.writer(output,lineterminator="\n")
@@ -76,18 +115,21 @@ def convert(path, max_points, max_segments):
         ctx.prec = 128
         for key,requested in groups.items():
             values = sorted(requested)
-            for index,(i,j) in enumerate(partition(values,max_points)):
-                if index%max_segments==0:
-                    batches += 1
-                n = j-i
-                step = values[i+1]-values[i] if n>1 else Decimal(0)
-                if any(values[i]+step*k!=values[i+k] for k in range(n)):
-                    raise ValueError("Segment does not reproduce requested frequencies")
-                writer.writerow([*key,batches,index%max_segments+1,"linear" if n>1 else "spot",
-                                 format(values[i],"f"),format(values[j-1],"f"),n,format(step,"f")])
-                count += 1
-                points += n
-                spots += n==1
+            for batch in batch_plan(values,max_points,max_segments,max_batch_points):
+                batches += 1
+                size = sum(j-i for i,j in batch)
+                if len(batch)>max_segments or (max_batch_points is not None and size>max_batch_points):
+                    raise ValueError("Sweep batch exceeds capacity")
+                for index,(i,j) in enumerate(batch,1):
+                    n = j-i
+                    step = values[i+1]-values[i] if n>1 else Decimal(0)
+                    if any(values[i]+step*k!=values[i+k] for k in range(n)):
+                        raise ValueError("Segment does not reproduce requested frequencies")
+                    writer.writerow([*key,batches,index,"linear" if n>1 else "spot",
+                                     format(values[i],"f"),format(values[j-1],"f"),n,format(step,"f")])
+                    count += 1
+                    points += n
+                    spots += n==1
     return output.getvalue(),dict(groups=len(groups),batches=batches,segments=count,spots=spots,points=points)
 
 
@@ -96,12 +138,13 @@ def main():
     parser.add_argument("requests",type=Path)
     parser.add_argument("--max-points",type=int,required=True,help="Maximum points per linear segment")
     parser.add_argument("--max-segments",type=int,required=True,help="Maximum segments per batch")
+    parser.add_argument("--max-batch-points",type=int,help="Maximum total points across all segments per batch")
     parser.add_argument("--out",type=Path,required=True)
     args = parser.parse_args()
-    if min(args.max_points,args.max_segments)<1:
-        parser.error("Both limits must be positive")
+    if min(args.max_points,args.max_segments)<1 or (args.max_batch_points is not None and args.max_batch_points<1):
+        parser.error("All limits must be positive")
     try:
-        body,summary = convert(args.requests,args.max_points,args.max_segments)
+        body,summary = convert(args.requests,args.max_points,args.max_segments,args.max_batch_points)
         with args.out.open("x",encoding="utf-8",newline="") as stream:
             stream.write(body)
         print(json.dumps(summary))

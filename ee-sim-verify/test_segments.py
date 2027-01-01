@@ -104,3 +104,49 @@ class SegmentTests(unittest.TestCase):
         self.write([])
         self.assertEqual(self.convert()["points"],0)
         self.assertEqual(self.replay(),[])
+
+    def test_batch_cap_roundtrip(self):
+        self.write(range(1,13))
+        result = self.run_script("segments.py","requests.csv","--out","segments.csv",
+                                 "--max-points","4","--max-segments","2","--max-batch-points","6")
+        self.assertEqual(result,dict(groups=1,batches=2,segments=4,spots=0,points=12))
+        self.assertEqual(self.replay(),[("a.json",i) for i in range(1,13)])
+        with (self.folder/"segments.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+            self.assertEqual([r["segment"] for r in rows],["1","2","1","2"])
+            for batch in ("1","2"):
+                self.assertEqual(sum(int(r["points"]) for r in rows if r["batch"]==batch),6)
+
+    def test_batch_limit_invalid(self):
+        self.write([100,200])
+        for v in ("0","-1","2.5"):
+            self.run_script("segments.py","requests.csv","--out","segments.csv","--max-points","2",
+                            "--max-segments","1","--max-batch-points",v,code=2)
+            self.assertFalse((self.folder/"segments.csv").exists())
+
+    def test_minimum_batches_exhaustive(self):
+        from segments import batch_plan
+        for n in range(1,8):
+            for values in itertools.combinations(range(7),n):
+                for cap,slots,budget in itertools.product(range(1,5),range(1,4),range(1,8)):
+                    @lru_cache(None)
+                    def segments(i,j):
+                        if i==j:
+                            return 0
+                        return 1+min(segments(k,j) for k in range(i+1,min(i+cap,j)+1)
+                                     if len({values[t]-values[t-1] for t in range(i+1,k)})<=1)
+                    @lru_cache(None)
+                    def optimal(i):
+                        if i==n:
+                            return 0
+                        return 1+min(optimal(j) for j in range(i+1,min(i+budget,n)+1)
+                                     if segments(i,j)<=slots)
+                    batches = batch_plan(values,cap,slots,budget)
+                    self.assertEqual(len(batches),optimal(0))
+                    self.assertEqual([k for batch in batches for i,j in batch for k in range(i,j)],list(range(n)))
+                    for batch in batches:
+                        self.assertLessEqual(len(batch),slots)
+                        self.assertLessEqual(sum(j-i for i,j in batch),budget)
+                        for i,j in batch:
+                            self.assertLessEqual(j-i,cap)
+                            self.assertLessEqual(len({values[t]-values[t-1] for t in range(i+1,j)}),1)
