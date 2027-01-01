@@ -141,3 +141,24 @@ python3 ee-analog-precision/scripts/staircase_plan.py \
 示例整轮置信度与目标检出率均设为 95%。首个可行方案每阶 34 次，共 2312 次。每阶等待 2 ms，转换速率 10 kS/s，估计共 0.3672 s。目标检出率仅针对单一方向判断，无法保证所有转换点都能在指定步长内找到两侧端点。统计前提和实际建立时间仍需实测确认。采集开始前固定方案，避免边采边看结果决定何时停止。
 
 返回 0 表示找到方案，1 表示在范围内无解，2 表示输入或输出错误。无解时 selected 为空且不写清单。best_tested 保存已搜索的可判定候选中检出率最高者，若连全票门槛也达不到则为空。项目工具名 staircase_plan，可给 selected.duration_s 设置额外的时间上限。规划通过只说明给定假设下方案可行。
+
+### 对照固定计划核查实测记录
+
+采集前保存一份固定配置和规划输出。将实测记录按时间顺序保存，同一步内共用同一个实测电压。传入规划配置或完整规划结果 JSON，两者都会按配置重新计算次数。传入规划结果时还会检查 selected 是否一致。此检查不能识别采集后人为更换配置，需另行保留带版本的实验记录。
+
+```sh
+python3 ee-analog-precision/scripts/staircase.py ee-analog-precision/assets/staircase.csv \
+  --plan ee-analog-precision/assets/staircase-plan.json --setpoint-tolerance-v 0.0002 \
+  --max-step-v 0.001 --input-error-v 0.0001 --max-hysteresis-v 0.002
+```
+
+示例故意使用先前每阶仅 3 次的记录。规划要求 34 次，预期 68 阶均不满足，退出 3。--plan 读取位数、码序、转换范围、样本量和置信度。不要重复传这些参数。先完成上扫，再执行下扫。--setpoint-tolerance-v 限制实测电压与设定值的绝对偏差，取值必须小于最小设定间距的一半。--input-error-v 描述测量误差界限，两者分别处理。匹配成功后仍用实测电压计算转换区间。
+
+| plan_audit.issues 中的原因 | 含义 |
+| --- | --- |
+| missing | 计划中的电压阶没有匹配记录 |
+| unexpected_voltage | 实测电压落在全部匹配范围之外 |
+| ambiguous | 同一设定值匹配到多个不同的实测电压阶 |
+| sample_count | 转换次数与固定计划不一致，少采和多采都需核实 |
+
+偏差阶不参与投票，保留计划内的比较总数。错位的一阶可能同时产生 unexpected_voltage 和 missing，因此偏差记录条数与缺阶数不一定相等。只要存在偏差，incomplete 就为真。其他有效阶检出的超限仍会保留。CSV 没有时间戳，无法核实实际等待时长、转换速率、独立性和同侧概率。不要为凑齐次数复制、删选或事后追加读数。调查偏差后按固定方案重新采集。

@@ -371,3 +371,14 @@ python3 ee-sim-verify/scripts/retest.py reports/lot.json --coupons --out reports
 [合成三音项目](../assets/iq-project.json) 以 iq 为上游，spectrum 的 input_from 指向 IQ，args 只填信道配置。项目会自动传递当次生成的密度 CSV，并把内容保存在上游结果的 export_csv。下游 source_path 指向原始采样。单独运行 `--only TX` 时也会重算 IQ。信道判据和采集配置分开保存，比较时核对采样数、窗函数、重叠、幅度约定、积分频格和信道定义。参见[复包络标定及样例结果](../../ee-rf/references/spectrum.md#从-iq-电压得到双边功率谱)。
 
 IQ 的通过状态只表明功率归一化和导出复核成功。某信道积分为零时无法据此判定无限大的邻道抑制，需检查采集链、量化和噪底。应结合下游信道覆盖、功率和泄漏判据使用。
+
+### ADC 固定计划与采集记录联查
+
+[示例计划](../assets/staircase-audit.json) 中 staircase_plan 计算固定采样次数，staircase 通过 input_from 接收本次规划结果。下游 args 保留实测文件、设定点偏差、最大搜索步长、输入误差和迟滞限值，省略 --plan 及上游已确定的统计设置。参见[记录匹配规则](../../ee-analog-precision/references/histogram.md#对照固定计划核查实测记录)。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/staircase-audit.json \
+  --only ADC-READ --out reports/adc-audit
+```
+
+预期自动运行 ADC-PLAN，得到每阶 34 次、最低 28 票。示例数据每阶只有 3 次，ADC-READ 标为证据不足，项目退出 3。若采样次数搜索无解，上游超限且下游标为证据不足。版本比较会核对原计划与设定点容差，避免用更少的实际采样阶数放宽统计门槛。

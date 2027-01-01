@@ -220,7 +220,8 @@ def execute(tool, script, args, item, directory, record, cancel):
 # Producer, output option, and compatible consumer. Inputs always come
 # from this invocation, even when the requested checks are out of order.
 # None passes the complete JSON result to the consumer.
-LINKS = {"iq": ("--csv", "spectrum"),
+LINKS = {"staircase_plan": (None, "staircase"),
+         "iq": ("--csv", "spectrum"),
          "osl": ("--export", "feed"),
          "pwm_table": (None, "pwm_trigger"),
          "feed": ("--export", "match_loss"), "norton": ("--export", "choke"), "modes": ("--csv", "choke"),
@@ -369,6 +370,13 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
                     return dict(record,status="incomplete",incomplete=True,
                                 error=f"{ref} 未能还原完整的无源负载 S1P")
                 args = [*args,"--feed-report",str(inputs[ref].with_suffix(".json"))]
+            elif tool == "staircase":
+                if any(arg.split("=")[0] == "--plan" for arg in args):
+                    raise ValueError("Choose input_from or --plan")
+                if previous[ref]["data"]["selected"] is None:
+                    return dict(record, status="incomplete", incomplete=True,
+                                error=f"{ref} 未找到满足检出率要求的采样方案")
+                args = [*args, "--plan", str(inputs[ref])]
             elif tool == "choke":
                 if any(arg.split("=")[0] == "--capture" for arg in args):
                     raise ValueError("Choose input_from or --capture")
@@ -511,6 +519,10 @@ def markdown(report):
         if spec.get("tool") == "staircase" and "data" in row:
             data = row["data"]
             details += f'<br>超限 {len(data["failed"])} 处，待复测 {len(data["unconfirmed"])} 处'
+            if data.get("plan_audit"):
+                audit = data["plan_audit"]
+                accepted = sum(audit["accepted_steps"].values())
+                details += f'<br>符合计划 {accepted}/{2*len(audit["criteria"]["levels_v"])} 阶，偏差记录 {len(audit["issues"])} 条'
             if data.get("statistics"):
                 stat = data["statistics"]
                 details += (f'<br>整轮置信度 {stat["confidence"] * 100:g}%，'

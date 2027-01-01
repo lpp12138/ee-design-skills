@@ -1,0 +1,25 @@
+{
+  "title": "ADC 采集计划与读数核对（合成数据）",
+  "checks": [
+    {
+      "id": "ADC-PLAN", "name": "固定采样次数", "tool": "staircase_plan",
+      "args": ["../../ee-analog-precision/assets/staircase-plan.json"],
+      "source": "整轮置信度 95%，假设同侧概率 0.9，目标检出率 95%",
+      "evidence": "实验前规划",
+      "metrics": [
+        {"path": "selected.samples_per_step", "label": "转换次数", "unit": "次/阶"},
+        {"path": "selected.required_votes", "label": "最低票数", "unit": "票"},
+        {"path": "selected.duration_s", "label": "估算时长", "unit": "s"}
+      ]
+    },
+    {
+      "id": "ADC-READ", "name": "采集记录核对", "tool": "staircase", "input_from": "ADC-PLAN",
+      "args": ["../../ee-analog-precision/assets/staircase.csv", "--setpoint-tolerance-v", "0.0002",
+               "--max-step-v", "0.001", "--max-hysteresis-v", "0.002", "--input-error-v", "0.0001"],
+      "input_indices": [0],
+      "source": "设定点偏差不超过 0.2 mV，绝对方向差不超过 2 mV",
+      "evidence": "故意少采的三次重复记录",
+      "metrics": [{"path": "max_abs_v", "label": "可用区间方向差上界", "unit": "V"}]
+    }
+  ]
+}

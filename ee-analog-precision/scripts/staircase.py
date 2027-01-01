@@ -2,7 +2,7 @@
 import argparse
 from bisect import bisect_left
 import csv
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from fractions import Fraction
 from itertools import accumulate
 import json
@@ -38,7 +38,38 @@ def vote_threshold(size, alpha):
     return hits
 
 
-def levels(path, low, high, minimum, confidence=None, transitions=1, stats=None):
+def audit_steps(sweeps, audit):
+    targets = [voltage(str(v)) for v in audit["criteria"]["levels_v"]]
+    tolerance = voltage(audit["setpoint_tolerance_v"])
+    if tolerance < 0 or any(b-a <= 2*tolerance for a,b in zip(targets, targets[1:])):
+        raise ValueError("Setpoint tolerance must be nonnegative and matching intervals disjoint")
+    audit["setpoint_tolerance_v"] = float(tolerance)
+    issues = audit["issues"]
+    count = audit["samples_per_step"]
+    for direction, steps in sweeps.items():
+        matches = {}
+        for v, codes in steps:
+            i = bisect_left(targets, v-tolerance)
+            if i == len(targets) or targets[i] > v+tolerance:
+                issues.append(dict(direction=direction, input_v=float(v), samples=len(codes),
+                                   reason="unexpected_voltage"))
+            else:
+                matches.setdefault(i, []).append((v,codes))
+        valid = []
+        indices = range(len(targets)) if direction == "up" else reversed(range(len(targets)))
+        for i in indices:
+            rows = matches.get(i, [])
+            if len(rows) == 1 and len(rows[0][1]) == count:
+                valid.append(rows[0])
+                continue
+            reason = "missing" if not rows else "ambiguous" if len(rows)>1 else "sample_count"
+            issues.append(dict(direction=direction, setpoint_v=float(targets[i]), reason=reason,
+                               observed=[dict(input_v=float(v), samples=len(codes)) for v,codes in rows]))
+        sweeps[direction] = valid
+        audit["accepted_steps"][direction] = len(valid)
+
+
+def levels(path, low, high, minimum, confidence=None, transitions=1, stats=None, audit=None):
     sweeps = {"up": [], "down": []}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = csv.DictReader(stream)
@@ -49,6 +80,8 @@ def levels(path, low, high, minimum, confidence=None, transitions=1, stats=None)
             v, code = voltage(row["input_v"]), int(row["code"])
             if direction not in sweeps or not low <= code <= high or None in row:
                 raise ValueError(f"Check direction, code and row width at line {rows.line_num}")
+            if audit is not None and direction == "up" and sweeps["down"]:
+                raise ValueError("Expected a complete up sweep followed by down")
             steps = sweeps[direction]
             if not steps or v != steps[-1][0]:
                 if steps and (v > steps[-1][0]) != (direction == "up"):
@@ -57,7 +90,11 @@ def levels(path, low, high, minimum, confidence=None, transitions=1, stats=None)
             steps[-1][1].append(code)
     if not any(sweeps.values()):
         raise ValueError("No ADC records")
-    tests = 2*transitions*sum(map(len, sweeps.values()))
+    if audit is not None:
+        audit_steps(sweeps, audit)
+        tests = audit["comparisons"]
+    else:
+        tests = 2*transitions*sum(map(len, sweeps.values()))
     alpha = (1-Fraction(confidence))/tests if confidence is not None else None
     cutoffs = {}
     if stats is not None and alpha is not None:
@@ -108,7 +145,7 @@ def bracket(sweep, code, max_step):
     return dict(below_v=float(a), above_v=float(b), reason=reason, support=support), None if reason else (a, b)
 
 
-def analyze(args):
+def analyze(args, audit=None):
     if not 2 <= args.bits <= 32 or args.min_samples < 1 or args.max_step_v <= 0:
         raise ValueError("Check ADC bits, minimum repeats and maximum voltage step")
     if args.input_error_v < 0 or args.max_hysteresis_v < 0:
@@ -122,7 +159,7 @@ def analyze(args):
     if confidence is not None and not 0 < float(confidence) < 1:
         raise ValueError("Expected confidence strictly between 0 and 1")
     stats = {}
-    sweeps = levels(args.file, low, high, args.min_samples, confidence, last-first+1, stats)
+    sweeps = levels(args.file, low, high, args.min_samples, confidence, last-first+1, stats, audit)
     results, failed, unknown = {}, [], []
     worst = None
     for code in range(first, last+1):
@@ -153,34 +190,67 @@ def analyze(args):
         seen = sweep[4]
         candidates[direction] = ([k for k in range(max(first-1, min(seen)+1), min(last+1, max(seen)))
                                   if k not in seen] if seen else [])
-    return dict(statistics=stats or None, unseen_internal_codes=candidates,
+    incomplete = bool(unknown or (audit and audit["issues"]))
+    return dict(plan_audit=audit, statistics=stats or None, unseen_internal_codes=candidates,
                 criteria=dict(bits=args.bits, signed=args.signed, transitions=[first,last],
                               min_samples=args.min_samples, max_step_v=float(args.max_step_v),
                               input_error_v=float(args.input_error_v), max_hysteresis_v=float(args.max_hysteresis_v)),
                 sparse_steps={d:s[3] for d,s in sweeps.items()}, transitions=results,
                 worst_code=worst[1] if worst else None, max_abs_v=float(worst[0]) if worst else None,
-                failed=failed, unconfirmed=unknown, incomplete=bool(unknown),
-                sampled_status="over" if failed else "unconfirmed" if unknown else "within")
+                failed=failed, unconfirmed=unknown, incomplete=incomplete,
+                sampled_status="over" if failed else "unconfirmed" if incomplete else "within")
+
+
+def bind_plan(args):
+    if args.plan is None:
+        if args.setpoint_tolerance_v is not None or args.bits is None or args.min_samples is None:
+            raise ValueError("Supply --bits and --min-samples, or --plan and --setpoint-tolerance-v")
+        return None
+    if args.setpoint_tolerance_v is None or any(x is not None for x in
+            (args.bits, args.transitions, args.confidence, args.min_samples)) or args.signed:
+        raise ValueError("With --plan supply --setpoint-tolerance-v and omit standalone sampling settings")
+    from staircase_plan import analyze as plan
+    source = json.loads(args.plan.read_text(encoding="utf-8-sig"))
+    if isinstance(source, dict) and "selected" in source:
+        design = plan(source["criteria"])
+        if design["selected"] != source["selected"]:
+            raise ValueError("Stale or inconsistent staircase plan")
+    else:
+        design = plan(source)
+    if design["selected"] is None:
+        raise ValueError("No feasible staircase schedule")
+    cfg = design["criteria"]
+    args.bits, args.signed = cfg["bits"], cfg["signed"]
+    args.transitions = cfg["transitions"]
+    args.confidence = str(cfg["confidence"])
+    args.min_samples = cfg["min_samples"]
+    return dict(criteria=cfg, comparisons=design["comparisons"], accepted_steps={}, issues=[],
+                samples_per_step=design["selected"]["samples_per_step"],
+                required_votes=design["selected"]["required_votes"],
+                setpoint_tolerance_v=args.setpoint_tolerance_v)
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("file", type=Path)
-    p.add_argument("--bits", type=int, required=True)
+    p.add_argument("--plan", type=Path, help="Fixed staircase plan configuration or planner JSON result")
+    p.add_argument("--setpoint-tolerance-v", help="Maximum allowed difference between measured and programmed voltage")
+    p.add_argument("--bits", type=int)
     p.add_argument("--signed", action="store_true")
     p.add_argument("--transitions", type=int, nargs=2, metavar=("FIRST", "LAST"))
     p.add_argument("--confidence", help="Simultaneous decision confidence, e.g. 0.95")
-    p.add_argument("--min-samples", type=int, required=True)
+    p.add_argument("--min-samples", type=int)
     for option in ("max-step-v", "max-hysteresis-v", "input-error-v"):
         p.add_argument("--"+option, required=True)
     a = p.parse_args()
     try:
         for field in ("max_step_v", "max_hysteresis_v", "input_error_v"):
             setattr(a, field, voltage(getattr(a, field)))
-        result = analyze(a)
+        audit = bind_plan(a)
+        result = analyze(a, audit)
         print(json.dumps(result, allow_nan=False, indent=2))
         return {"within":0, "over":1, "unconfirmed":3}[result["sampled_status"]]
-    except (OSError, ValueError, TypeError, InvalidOperation, csv.Error) as exc:
+    except (OSError, ValueError, TypeError, KeyError, ArithmeticError, csv.Error) as exc:
         p.error(str(exc))
 
 
