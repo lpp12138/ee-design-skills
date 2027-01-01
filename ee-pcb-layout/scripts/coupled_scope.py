@@ -14,6 +14,58 @@ def advance(y, start, slope, duration, tau):
     return y+(start-y)*decay+slope*ramp
 
 
+def over_intervals(t0, a, y, slope, tau, knots, limit):
+    """Find both polarities on monotone pieces of a filtered ramp after trigger."""
+    for (left, low), (right, high) in zip(knots, knots[1:]):
+        if t0+right <= 0 or max(abs(low), abs(high)) <= limit:
+            continue
+        for sign in (1, -1):
+            first, last = sign*low > limit, sign*high > limit
+            if not first and not last:
+                continue
+            start, end = left, right
+            if first != last:
+                lo, hi = left, right
+                for _ in range(55):
+                    mid = (lo+hi)/2
+                    if (sign*advance(y, a, slope, mid, tau) > limit) == first:
+                        lo = mid
+                    else:
+                        hi = mid
+                if first:
+                    end = (lo+hi)/2
+                else:
+                    start = (lo+hi)/2
+            if t0+end > 0:
+                yield max(0., t0+start), t0+end
+
+
+def coverage(intervals, period, stop):
+    """Project time intervals onto one sample period. Endpoints have zero measure."""
+    spans = []
+    for start, end in intervals:
+        if end-start >= period:
+            spans = [(0., period)]
+            break
+        a, b = start % period, end % period
+        if a > b:
+            spans.extend([(a, period), (0., b)])
+        else:
+            spans.append((a, b))
+    merged = []
+    for a, b in sorted(spans):
+        if a == b:
+            continue
+        if merged and a <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    available = min(stop, period)
+    width = math.fsum(b-a for a, b in merged)
+    return dict(period_ps=period, detected_windows_ps=merged, detected_ps=width,
+                below_or_equal_ps=max(0., available-width), no_sample_ps=period-available)
+
+
 def capture(rows, column, scope, limit=None, writer=None, port=None):
     if not isinstance(scope, dict) or set(scope) != {"bandwidth_ghz", "sample_gsps", "phases_ps"}:
         raise ValueError("Expected bandwidth_ghz, sample_gsps and phases_ps")
@@ -34,18 +86,25 @@ def capture(rows, column, scope, limit=None, writer=None, port=None):
     times = [r[0] for r in rows]
     values = [r[column] for r in rows]
     response = [values[0]]
+    intervals = []
     peak, at = response[0], times[0]
     for i in range(len(rows)-1):
         a, b = values[i], values[i+1]
         dt = times[i+1]-times[i]
         slope = (b-a)/dt
         y = response[-1]
+        knots = [(0., y)]
         # A stationary point occurs where the filtered output meets the input.
         if slope and (y-a)*slope > 0:
             turn = tau*math.log1p((y-a)/(slope*tau))
-            if 0 < turn < dt and abs(a+slope*turn) > abs(peak):
-                peak, at = a+slope*turn, times[i]+turn
+            if 0 < turn < dt:
+                knots.append((turn, a+slope*turn))
+                if abs(a+slope*turn) > abs(peak):
+                    peak, at = a+slope*turn, times[i]+turn
         result = advance(y, a, slope, dt, tau)
+        if limit is not None:
+            knots.append((dt, result))
+            intervals.extend(over_intervals(times[i], a, y, slope, tau, knots, limit))
         response.append(result)
         if abs(result) > abs(peak):
             peak, at = result, times[i+1]
@@ -72,6 +131,7 @@ def capture(rows, column, scope, limit=None, writer=None, port=None):
                    min_abs_peak_mv=min(abs(r["peak_mv"]) for r in scans),
                    max_abs_peak_mv=max(abs(r["peak_mv"]) for r in scans))
     if limit is not None:
+        summary["phase_coverage"] = coverage(intervals, period, stop)
         summary["filtered_over"] = abs(peak) > limit
         summary["over_phases_ps"] = [s["phase_ps"] for s in scans if abs(s["peak_mv"]) > limit]
     return summary

@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from xml.etree import ElementTree
 
-from scripts.coupled_scope import capture
+from scripts.coupled_scope import capture, coverage
 from scripts.coupled_sweep import intersect, valid_centers, window_minimum
 from scripts.coupled_wave import envelope, excursions
 
@@ -496,6 +496,37 @@ class CoupledTests(unittest.TestCase):
         self.assertAlmostEqual(result["phases"][1]["peak_mv"], math.exp(-1))
         self.assertEqual([r["count"] for r in result["phases"]], [2, 1])
 
+    def test_coverage_wrap_union_and_short_records(self):
+        spans = coverage([(9, 12), (11, 14), (21, 23)], 10, 24)
+        self.assertEqual(spans["detected_windows_ps"], [[0, 4], [9, 10]])
+        self.assertEqual(spans["detected_ps"], 5)
+        self.assertEqual(coverage([(3, 15)], 10, 16)["detected_ps"], 10)
+        spec = dict(bandwidth_ghz=1, sample_gsps=100, phases_ps=[0])
+        for level in (0, 1, 2, -2):
+            info = capture([(-5, level), (4, level)], 1, spec, 1)["phase_coverage"]
+            self.assertEqual(info["no_sample_ps"], 6)
+            self.assertEqual(info["detected_ps"], 4 if abs(level) > 1 else 0)
+            self.assertEqual(info["below_or_equal_ps"], 0 if abs(level) > 1 else 4)
+
+    def test_phase_coverage_matches_dense_sampling(self):
+        # The peak is inside a ramp, below threshold at both knots.
+        spec = dict(bandwidth_ghz=1000/(2*math.pi), sample_gsps=500,
+                    phases_ps=[i/5000 for i in range(10000)])
+        for sign in (-1, 1):
+            result = capture([(0, 0), (1, sign), (2, 0)], 1, spec, .48)
+            info = result["phase_coverage"]
+            self.assertGreater(info["detected_ps"], 0)
+            self.assertAlmostEqual(info["detected_ps"], len(result["over_phases_ps"])/5000,
+                                   delta=.00021)
+
+    def test_both_polarities_within_one_step(self):
+        spec = dict(bandwidth_ghz=1000/(2*math.pi), sample_gsps=100, phases_ps=[0])
+        info = capture([(0, 2), (10, -2)], 1, spec, 1)["phase_coverage"]
+        windows = info["detected_windows_ps"]
+        self.assertEqual(len(windows), 2)
+        for x, expected in ((windows[0][1], 1), (windows[1][0], -1)):
+            self.assertAlmostEqual(2-.4*(x-1+math.exp(-x)), expected)
+
     def test_invalid_scope(self):
         for patch in (dict(bandwidth_ghz=True), dict(sample_gsps=0), dict(phases_ps=[]),
                       dict(phases_ps=[0, 0]), dict(phases_ps=[100]), dict(phases_ps=[-1]),
@@ -514,6 +545,12 @@ class CoupledTests(unittest.TestCase):
         case = report["probe_comparison"]["cases"][2]["fext"]
         scope = case["scope"]
         self.assertLess(case["bare_margin_mv"], 0)
+        info = scope["phase_coverage"]
+        self.assertAlmostEqual(info["below_or_equal_ps"], 56.88, delta=1)
+        with (self.path/"sim/probe-comparison.csv").open() as f:
+            exported = next(r for r in csv.DictReader(f)
+                            if r["id"] == "case-003" and r["check"] == "fext")
+        self.assertEqual(float(exported["detected_ps"]), info["detected_ps"])
         self.assertTrue(scope["filtered_over"])
         self.assertEqual(scope["over_phases_ps"], [0, 80, 120, 160])
         self.assertAlmostEqual(scope["filtered_peak_mv"], -32.5, delta=.3)
@@ -529,7 +566,17 @@ class CoupledTests(unittest.TestCase):
         probe = {"victim_far": dict(pf=1, ohm=1e6, ground_nh=5),
                  "receiver": dict(pf=0, ohm=100, ground_ohm=50),
                  "victim_near": dict(pf=1, ohm=1e6)}
-        self.run_case(probe=probe, out=True)
+        for port in ("receiver", "victim_far"):
+            probe[port]["scope"] = dict(bandwidth_ghz=5, sample_gsps=20, phases_ps=[0])
+        report = self.run_case(probe=probe, out=True)
+        readings = report["probe_comparison"]["cases"][0]["probe_readings"]
+        with (self.path/"sim/probed/scope.csv").open() as stream:
+            samples = list(csv.DictReader(stream))
+        self.assertEqual({r["port"] for r in samples}, {"receiver", "victim_far"})
+        for port in ("receiver", "victim_far"):
+            peak = max((float(r["scope_mv"]) for r in samples if r["port"] == port), key=abs)
+            self.assertEqual(peak, readings[port]["scope"]["phases"][0]["peak_mv"])
+            self.assertEqual("phase_coverage" in readings[port]["scope"], port != "receiver")
         with (self.path/"sim/probed/wave.csv").open() as stream:
             rows = list(csv.DictReader(stream))
         self.assertGreater(max(abs(float(r["victim_far_ground_mv"])) for r in rows), 1)

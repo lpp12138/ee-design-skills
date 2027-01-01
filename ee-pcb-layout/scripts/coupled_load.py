@@ -104,18 +104,23 @@ def compare(bare, loaded, probes):
                 cases=rows)
 
 def write_comparison(path, comparison):
+    fields = ("period_ps", "detected_ps", "below_or_equal_ps", "no_sample_ps")
     with path.open("w", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(["id", "check", "bare_passed", "probed_passed", "bare_margin_mv",
                          "probed_margin_mv", "delta_mv", "bare_peak_mv", "probed_peak_mv", "changed",
-                         "ground_peak_mv", "tip_peak_mv", "tip_margin_mv", "disagrees_with_pad"])
+                         "ground_peak_mv", "tip_peak_mv", "tip_margin_mv", "disagrees_with_pad",
+                         "filtered_peak_mv", *fields])
         for case in comparison["cases"]:
             for check in ("next", "fext", "signal"):
                 if check in case:
                     item = case[check]
+                    scope = item.get("scope", {})
+                    spans = scope.get("phase_coverage", {})
                     writer.writerow([case["id"], check, item["bare_margin_mv"] >= 0,
                                      item["probed_margin_mv"] >= 0, item["bare_margin_mv"],
                                      item["probed_margin_mv"], item["delta_mv"], item.get("bare_peak_mv"),
                                      item.get("probed_peak_mv"), item["changed"],
                                      item.get("ground_peak_mv"), item.get("tip_peak_mv"),
-                                     item.get("tip_margin_mv"), item.get("disagrees_with_pad")])
+                                     item.get("tip_margin_mv"), item.get("disagrees_with_pad"),
+                                     scope.get("filtered_peak_mv"), *(spans.get(k) for k in fields)])
