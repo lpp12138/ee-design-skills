@@ -1,0 +1,7 @@
+{
+  "victim_far": {
+    "pf": 0.5, "ohm": 1000000,
+    "scope": {"bandwidth_ghz": 4, "sample_gsps": 5, "max_acquisitions": 4, "offset_error_ps": 20,
+              "offset_step_ps": 55, "exhaustive": true, "phases_ps": [0, 40, 80, 120, 160]}
+  }
+}

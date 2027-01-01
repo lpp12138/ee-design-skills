@@ -1,6 +1,7 @@
 """Single-pole scope response to a piecewise-linear tip waveform, sampled relative to the edge."""
 from bisect import bisect_right
 from fractions import Fraction
+from itertools import combinations
 import csv
 import math
 
@@ -68,14 +69,21 @@ def coverage(intervals, period, stop):
                 below_or_equal_ps=max(0., available-width), no_sample_ps=period-available)
 
 
-def grid_offsets(period, count, resolution):
-    """Snap evenly spaced targets to distinct hardware ticks in one period."""
+def grid_size(period, resolution):
     tick = Fraction(str(resolution))
     span = Fraction(str(period))/tick
     slots = math.ceil(span)
     # Do not count a rounded copy of the next period as another trigger tick.
-    if 1 < slots <= 64 and math.isclose(float((slots-1)*tick), period, rel_tol=1e-15):
+    if 1 < slots <= 1024 and math.isclose(float((slots-1)*tick), period, rel_tol=1e-15):
         slots -= 1
+    return slots
+
+
+def grid_offsets(period, count, resolution):
+    """Snap evenly spaced targets to distinct hardware ticks in one period."""
+    tick = Fraction(str(resolution))
+    span = Fraction(str(period))/tick
+    slots = grid_size(period, resolution)
     if count > slots:
         return []
     offsets = []
@@ -87,13 +95,31 @@ def grid_offsets(period, count, resolution):
     return offsets
 
 
+def offset_sets(period, resolution, budget, exhaustive):
+    slots = grid_size(period, resolution)
+    counts = range(1, min(budget, slots)+1)
+    if not exhaustive or budget == 1:
+        for count in counts:
+            yield grid_offsets(period, count, resolution)
+        return
+    # Translation of all offsets preserves every phase width. Subtracting
+    # the minimum tick also preserves grid alignment on partial periods.
+    if sum(math.comb(slots-1, n-1) for n in counts) > 512:
+        raise ValueError("Exhaustive search exceeds 512 offset sets. Reduce max_acquisitions or use a coarser step")
+    tick = Fraction(str(resolution))
+    ticks = [float(i*tick) for i in range(1, slots)]
+    for count in counts:
+        for rest in combinations(ticks, count-1):
+            yield [0., *rest]
+
+
 def shifted_width(windows, offsets, period):
     """Union of initial phases seen by any of the requested acquisitions."""
     shifted = ((a-x, b-x) for x in offsets for a, b in windows)
     return min(period, coverage(shifted, period, period)["detected_ps"])
 
 
-def repeat_scan(info, budget, error=0., pulses=None, resolution=None):
+def repeat_scan(info, budget, error=0., pulses=None, resolution=None, exhaustive=False):
     """Fold exact uniform offsets or project each hardware offset individually."""
     period = info["period_ps"]
     available = period-info["no_sample_ps"]
@@ -106,12 +132,10 @@ def repeat_scan(info, budget, error=0., pulses=None, resolution=None):
     if resolution is not None:
         safe = coverage(safe, period, period)["detected_windows_ps"]
     trials = []
-    for count in range(1, budget+1):
-        step = period/count
-        if resolution is not None:
-            offsets = grid_offsets(period, count, resolution)
-            if not offsets:
-                break
+    if resolution is not None:
+        for offsets in offset_sets(period, resolution, budget, exhaustive):
+            count = len(offsets)
+            step = period/count
             width = shifted_width(info["detected_windows_ps"], offsets, period)
             sampled = shifted_width([(0., available)], offsets, period)
             guarded = shifted_width(safe, offsets, period) if error else width
@@ -121,7 +145,9 @@ def repeat_scan(info, budget, error=0., pulses=None, resolution=None):
                                                       for i, x in enumerate(offsets)) else None,
                                detected_ps=width, no_sample_ps=period-sampled,
                                below_or_equal_ps=max(0., sampled-width), uncovered_ps=period-width))
-            continue
+        return trials
+    for count in range(1, budget+1):
+        step = period/count
         folded = coverage(info["detected_windows_ps"], step, step)
         width = folded["detected_ps"]
         # Integrate over all N identical cells, keeping short records separate.
@@ -161,24 +187,28 @@ def capture_plan(cases):
             key, scan = max(active, key=lambda pair: pair[1][i]["uncovered_ps"])
             protected_key, guarded = max(active, key=lambda pair: pair[1][i]["unprotected_ps"])
             trial = scan[i]
-            options.append(dict(count=i+1, offsets_ps=trial["offsets_ps"], worst_case=key, spacing_ps=trial["spacing_ps"],
+            options.append(dict(count=trial["count"], offsets_ps=trial["offsets_ps"], worst_case=key, spacing_ps=trial["spacing_ps"],
                                 viable_worst_ps=max((s[i]["unprotected_ps"] for _, s in viable), default=None),
                                 worst_unprotected_ps=guarded[i]["unprotected_ps"],
                                 worst_unprotected_case=protected_key,
                                 worst_uncovered_ps=trial["uncovered_ps"]))
+        plan["candidate_count"] = len(options)
         plan["options"] = options
         if not viable:
             continue
-        best = min(options, key=lambda r: (r["viable_worst_ps"], r["count"]))
+        best = min(options, key=lambda r: (r["viable_worst_ps"], r["count"], r["offsets_ps"]))
         plan["recommended"] = dict(best)
     return plans
 
 
 def capture(rows, column, scope, limit=None, writer=None, port=None):
-    optional = {"max_acquisitions", "offset_error_ps", "offset_step_ps"}
+    optional = {"exhaustive", "max_acquisitions", "offset_error_ps", "offset_step_ps"}
     required = {"bandwidth_ghz", "sample_gsps", "phases_ps"}
     if not isinstance(scope, dict) or set(scope)-optional != required:
         raise ValueError("Expected bandwidth_ghz, sample_gsps and phases_ps")
+    exhaustive = scope.get("exhaustive", False)
+    if type(exhaustive) is not bool or (exhaustive and "offset_step_ps" not in scope):
+        raise ValueError("exhaustive must be boolean and requires offset_step_ps when enabled")
     resolution = scope.get("offset_step_ps")
     if "offset_step_ps" in scope and (type(resolution) not in (int, float) or
             not 0 < resolution < math.inf or "max_acquisitions" not in scope):
@@ -260,7 +290,7 @@ def capture(rows, column, scope, limit=None, writer=None, port=None):
     if limit is not None:
         summary["phase_coverage"] = coverage(intervals, period, stop)
         if "max_acquisitions" in scope:
-            summary["repeat_scan"] = repeat_scan(summary["phase_coverage"], budget, error, intervals, resolution)
+            summary["repeat_scan"] = repeat_scan(summary["phase_coverage"], budget, error, intervals, resolution, exhaustive)
         summary["filtered_over"] = abs(peak) > limit
         summary["over_phases_ps"] = [s["phase_ps"] for s in scans if abs(s["peak_mv"]) > limit]
     return summary

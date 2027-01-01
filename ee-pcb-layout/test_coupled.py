@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from xml.etree import ElementTree
 
-from scripts.coupled_scope import capture, capture_plan, coverage, grid_offsets, repeat_scan
+from scripts.coupled_scope import capture, capture_plan, coverage, grid_offsets, offset_sets, repeat_scan
 from scripts.coupled_sweep import intersect, valid_centers, window_minimum
 from scripts.coupled_wave import envelope, excursions
 
@@ -673,6 +673,56 @@ class CoupledTests(unittest.TestCase):
         for row in selected:
             self.assertEqual(list(map(float, row["offsets_ps"].split())), [0, 50, 100, 150])
             self.assertEqual(float(row["unprotected_ps"]), 0)
+
+    def test_exhaustive_grid_normalization_and_limit(self):
+        from itertools import combinations
+        ticks = range(0, 17, 3)
+        expected = {tuple(t-min(combo) for t in combo)
+                    for n in range(1, 5) for combo in combinations(ticks, n)}
+        options = list(offset_sets(17, 3, 4, True))
+        self.assertEqual(len(options), len(expected))
+        self.assertEqual(set(map(tuple, options)), expected)
+        self.assertEqual(len(list(offset_sets(10, 1, 10, True))), 512)
+        with self.assertRaisesRegex(ValueError, "512"):
+            list(offset_sets(11, 1, 11, True))
+        self.assertEqual(list(offset_sets(1000, .01, 1, True)), [[0]])
+
+    def test_invalid_exhaustive(self):
+        spec = dict(bandwidth_ghz=4, sample_gsps=10, phases_ps=[0], max_acquisitions=4)
+        for patch in (dict(exhaustive=True), dict(exhaustive=1, offset_step_ps=10),
+                      dict(exhaustive="false"), dict(exhaustive=True, offset_step_ps=1)):
+            with self.assertRaises(ValueError):
+                capture([(0, 2), (100, 2)], 1, dict(spec, **patch), 1)
+
+    def test_exhaustive_plan_uses_common_offsets(self):
+        def case(name, windows):
+            trials = repeat_scan(coverage(windows, 12, 12), 2, resolution=2, exhaustive=True)
+            return dict(id=name, probe_readings={"victim_far": dict(scope=dict(repeat_scan=trials))})
+        a = case("a", [(0, 3), (6, 9)])
+        b = case("b", [(0, 6)])
+        plan = capture_plan([a,b])["victim_far"]
+        self.assertEqual(plan["recommended"]["offsets_ps"], [0, 4])
+        self.assertEqual(plan["recommended"]["viable_worst_ps"], 2)
+
+    def test_exhaustive_grid_export(self):
+        board = (ROOT/"assets/coupled-route.kicad_pcb").read_text()
+        self.cfg = json.loads((ROOT/"assets/coupled-load.json").read_text())
+        spec = json.loads((ROOT/"assets/coupled-route.json").read_text())
+        probe = json.loads((ROOT/"assets/coupled-search.json").read_text())
+        report = self.run_case(board=board, sweep=spec, probe=probe, out=True)
+        plan = report["probe_comparison"]["capture_plan"]["victim_far"]
+        self.assertEqual(plan["candidate_count"], 8)
+        self.assertEqual(plan["recommended"]["offsets_ps"], [0, 55, 110])
+        self.assertEqual(plan["recommended"]["worst_unprotected_ps"], 0)
+        alternate = next(r for r in plan["options"] if r["offsets_ps"] == [0, 55, 165])
+        self.assertAlmostEqual(alternate["worst_unprotected_ps"], 11.29, delta=1)
+        with (self.path/"sim/capture-plan.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 32)
+        selected = [r for r in rows if r["recommended"] == "True"]
+        self.assertEqual(len(selected), 4)
+        for row in selected:
+            self.assertEqual(list(map(float, row["offsets_ps"].split())), [0, 55, 110])
 
     def test_invalid_scope(self):
         for patch in (dict(bandwidth_ghz=True), dict(sample_gsps=0), dict(phases_ps=[]),

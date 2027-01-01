@@ -120,7 +120,7 @@ def write_comparison(path, comparison):
                                          trial["no_sample_ps"], trial["uncovered_ps"],
                                          trial["offset_error_ps"], trial["unprotected_ps"],
                                          trial.get("offset_step_ps"), " ".join(map(str, trial["offsets_ps"])),
-                                         bool(selected and trial["count"] == selected["count"]
+                                         bool(selected and trial["offsets_ps"] == selected["offsets_ps"]
                                               and case["id"] in plan["evaluated_cases"]
                                               and case["id"] not in plan["no_protected_window"])])
     fields = ("period_ps", "detected_ps", "below_or_equal_ps", "no_sample_ps")
