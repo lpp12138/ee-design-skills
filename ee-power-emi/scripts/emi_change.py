@@ -6,7 +6,7 @@ import math
 from fractions import Fraction
 from pathlib import Path
 
-from prescan import analyze, number
+from prescan import analyze, number, receiver_check
 from prescan_uncertainty import CorrelationTable, combine, correlations, validate_psd
 
 
@@ -48,48 +48,57 @@ def cross_pairs(entries, rows, parse_number):
     # C need not be symmetric or PSD on its own. Validate the full block matrix below.
     if not isinstance(rows, list) or not rows:
         raise ValueError("Expected a nonempty list of cross-acquisition correlations")
-    names = {c[0] for c in entries}
+    left, right = entries
     pairs = {}
     for pair in rows:
         if not isinstance(pair, list) or len(pair) != 3:
             raise ValueError("Expected [before_id, after_id, rho]")
         a, b, rho = pair
-        if (a not in names or b not in names or (a, b) in pairs
+        if (a not in left or b not in right or (a, b) in pairs
                 or type(rho) not in (int, float) or abs(parse_number(rho)) > 1):
             raise ValueError(f"Invalid cross-acquisition correlation {pair}")
         pairs[a, b] = Fraction(str(rho))
     return pairs
 
 
-def joint_sigma(spec, cross):
-    """Check every boundary of the piecewise-linear joint matrix, including unsampled knots."""
+def within_model(spec):
     entries = [(c["id"], None, c.get("group"), None) for c in spec["components"]]
-    within_table = cross_table = None
     if "correlation_table" in spec:
-        within_table = CorrelationTable(spec["correlation_table"], entries, number)
-    elif "correlations" in spec:
-        fixed = correlations(entries, spec["correlations"], number)
-    else:
-        fixed = {(a, b): Fraction(1) for i, (a, _, group, _) in enumerate(entries)
-                 for b, _, other, _ in entries[:i] if group and group == other}
+        return CorrelationTable(spec["correlation_table"], entries, number), None
+    if "correlations" in spec:
+        return None, correlations(entries, spec["correlations"], number)
+    return None, {(a, b): Fraction(1) for i, (a, _, group, _) in enumerate(entries)
+                  for b, _, other, _ in entries[:i] if group and group == other}
+
+
+def joint_sigma(spec, revised, cross):
+    """Check every boundary of the piecewise-linear joint matrix, including unsampled knots."""
+    models = [within_model(s) for s in (spec, revised)]
+    names = [{c["id"] for c in s["components"]} for s in (spec, revised)]
+    cross_table = None
     if isinstance(cross, dict):
-        cross_table = CorrelationTable(cross, entries, number, cross_pairs)
+        cross_table = CorrelationTable(cross, names, number, cross_pairs)
     else:
-        constant = cross_pairs(entries, cross, number)
+        constant = cross_pairs(names, cross, number)
 
     def joint(hz):
-        within = within_table.at(hz)[0] if within_table else fixed
         across, evidence = cross_table.at(hz) if cross_table else (constant, None)
-        if within is None or across is None:
+        if across is None:
             return None, evidence
-        pairs = {(side+a, side+b): rho for side in ("before:", "after:")
-                 for (a, b), rho in within.items()}
+        pairs = {}
+        for side, (table, fixed) in zip(("before:", "after:"), models):
+            within = table.at(hz)[0] if table else fixed
+            if within is None:
+                return None, evidence
+            pairs.update({(side+a, side+b): rho for (a, b), rho in within.items()})
         pairs.update({("before:"+a, "after:"+b): rho for (a, b), rho in across.items()})
         if evidence is not None:
             evidence["pairs"] = [[a, b, float(rho)] for (a, b), rho in across.items()]
         return pairs, evidence
 
-    knots = {hz for table in (within_table, cross_table) if table for hz in table.hz}
+    knots = {hz for table, _ in models if table for hz in table.hz}
+    if cross_table:
+        knots.update(cross_table.hz)
     for hz in sorted(knots) or [None]:
         pairs, _ = joint(hz)
         if pairs is not None:
@@ -131,19 +140,33 @@ def compare(a):
     if a.before.samefile(a.after):
         raise ValueError("Need separate before and after acquisitions")
     cfg = json.loads(a.profile.read_text(encoding="utf-8-sig"))
-    if "uncertainty" not in cfg or "attenuation_check" in cfg:
-        raise ValueError("Use a common uncertainty profile without an attenuation repeat")
+    other = json.loads(a.after_profile.read_text(encoding="utf-8-sig")) if a.after_profile else cfg
+    for profile in (cfg, other):
+        if "uncertainty" not in profile or "attenuation_check" in profile:
+            raise ValueError("Use uncertainty profiles without an attenuation repeat")
+    for field in ("setup", "unit", "limits"):
+        if cfg[field] != other[field]:
+            raise ValueError(f"Profiles disagree on {field}")
+    if receiver_check(cfg)[1] != receiver_check(other)[1]:
+        raise ValueError("Use matching receiver requirements")
+    spec, updated = cfg["uncertainty"], other["uncertainty"]
+    if number(spec["k"]) != number(updated["k"]):
+        raise ValueError("Use the same coverage factor for both acquisitions")
     shared = set(a.shared or [])
     if len(shared) != len(a.shared or []) or a.reserve_db < 0:
         raise ValueError("Expected unique component IDs and nonnegative reserve")
     before, u0, missing0, base = indexed(a.before, cfg, a.reserve_db)
-    after, u1, missing1, revised = indexed(a.after, cfg, a.reserve_db)
-    spec = cfg["uncertainty"]
+    after, u1, missing1, revised = indexed(a.after, other, a.reserve_db)
     cross = cross_table = None
     if a.cross_correlations:
         cross = json.loads(a.cross_correlations.read_text(encoding="utf-8-sig"))
-        difference, cross_table = joint_sigma(spec, cross)
+        difference, cross_table = joint_sigma(spec, updated, cross)
+    elif a.independent:
+        def difference(x, y):
+            return math.hypot(x["combined_db"], y["combined_db"]), None
     else:
+        if spec != updated:
+            raise ValueError("Use explicit cross correlations for different uncertainty budgets")
         sigma = independent_sigma(spec, shared)
 
         def difference(x, y):
@@ -158,7 +181,7 @@ def compare(a):
         if x.get("observed") != y.get("observed"):
             issues.append(dict(hz=f, reason="settings", before=x["observed"], after=y["observed"]))
             continue
-        delta = number(x["raw"]-y["raw"])
+        delta = number(math.fsum((x["raw"], -y["raw"], x["correction_db"], -y["correction_db"])))
         standard, evidence = difference(u0[f], u1[f])
         if standard is None:
             issues.append(dict(hz=f, reason="cross_table", before=None, after=None,
@@ -167,7 +190,9 @@ def compare(a):
         expanded = number(number(spec["k"])*standard)
         low, high = number(delta-expanded), number(delta+expanded)
         status = "within" if low >= a.min_reduction_db else "over" if high < a.min_reduction_db else "uncertain"
-        rows.append(dict(hz=f, before_level=x["level"], after_level=y["level"],
+        rows.append(dict(hz=f, before_raw=x["raw"], after_raw=y["raw"],
+                         before_correction_db=x["correction_db"], after_correction_db=y["correction_db"],
+                         before_level=x["level"], after_level=y["level"],
                          before_reserve=u0[f]["status"], after_reserve=u1[f]["status"],
                          reduction_db=delta, expanded_db=expanded, lower_db=low, upper_db=high,
                          status=status, dwell_ms=x.get("observed", {}).get("dwell_ms")))
@@ -182,7 +207,8 @@ def compare(a):
     failed = [r["hz"] for r in rows if r["status"] == "over"]
     uncertain = [r["hz"] for r in rows if r["status"] == "uncertain"]
     pending = bool(issues or uncertain)
-    return dict(before=base, after=revised, profile=cfg, cross_correlations=cross, shared=sorted(shared), unit=cfg["unit"],
+    return dict(before=base, after=revised, profile=cfg, after_profile=other if a.after_profile else None,
+                cross_correlations=cross, shared=sorted(shared), unit=cfg["unit"],
                 reserve_db=a.reserve_db, min_reduction_db=a.min_reduction_db, compared=len(rows),
                 rows=rows, issues=issues, failed_hz=failed, uncertain_hz=uncertain,
                 frequency_hz=[r["hz"] for r in rows], receiver_dwell_ms=[r["dwell_ms"] for r in rows],
@@ -195,6 +221,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ("before", "after", "profile"):
         parser.add_argument(key, type=Path)
+    parser.add_argument("--after-profile", type=Path, help="Separate calibration and budget for the revised sweep")
     parser.add_argument("--min-reduction-db", type=number, required=True)
     parser.add_argument("--reserve-db", type=number, default=0)
     model = parser.add_mutually_exclusive_group(required=True)

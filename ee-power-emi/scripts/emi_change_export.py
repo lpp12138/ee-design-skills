@@ -7,7 +7,8 @@ import tempfile
 
 
 def table(path, report):
-    columns = ["hz", "unit", "min_reduction_db", "reserve_db", "before_level", "after_level",
+    columns = ["hz", "unit", "min_reduction_db", "reserve_db", "before_raw", "after_raw",
+               "before_correction_db", "after_correction_db", "before_level", "after_level",
                "reduction_db", "expanded_db", "lower_db", "upper_db", "status",
                "before_reserve", "after_reserve", "dwell_ms", "shared", "cross_correlations", "cross_bounds_hz", "cross_weight", "issue"]
     meta = {key: report[key] for key in ("unit", "min_reduction_db", "reserve_db")}
@@ -90,6 +91,8 @@ def plot(path, report):
 def export(args, report):
     outputs = [(p, ext, fn) for p, ext, fn in ((args.svg, ".svg", plot), (args.csv, ".csv", table)) if p]
     inputs = [args.before, args.after, args.profile]
+    if args.after_profile:
+        inputs.append(args.after_profile)
     if args.cross_correlations:
         inputs.append(args.cross_correlations)
     for path, ext, _ in outputs:

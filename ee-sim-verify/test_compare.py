@@ -57,6 +57,25 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(result["change"], "changed")
         self.assertIn("cross_correlations", result["changes"])
 
+    def test_emi_recalibration_in_place(self):
+        plan = json.loads((ROOT/"assets/emi-change-project.json").read_text())
+        args = plan["checks"][0]["args"]
+        args[args.index("--shared"):] = ["--independent", "--after-profile", "recal.json"]
+        args[:3] = [str((ROOT/"assets"/v).resolve()) for v in args[:3]]
+        (self.base/"recal-plan.json").write_text(json.dumps(plan))
+        profile = json.loads(Path(args[2]).read_text())
+        reports = []
+        for gain in (18, 17):
+            profile["corrections"]["preamp_gain"] = gain
+            (self.base/"recal.json").write_text(json.dumps(profile))
+            proc = subprocess.run([sys.executable, ROOT/"scripts/project.py", "recal-plan.json",
+                                   "--out", "recal-out"], cwd=self.base, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            reports.append(json.loads((self.base/"recal-out.json").read_text()))
+        result = self.run_diff(*reports, 1)["results"][0]
+        self.assertEqual(result["change"], "changed")
+        self.assertIn("after_profile", result["changes"])
+
     def test_trigger_uses_current_table(self):
         proc = subprocess.run([sys.executable, ROOT/"scripts/project.py", ROOT/"assets/project.json",
                                "--only", "CSA-05", "--jobs", "2", "--out", "timing"],

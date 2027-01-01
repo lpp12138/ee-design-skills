@@ -50,7 +50,8 @@ def definition(row):
     dwell = row.get("data",{}).get("receiver_dwell_ms") if profile is not None else None
     spi = row.get("data",{}) if spec.get("tool") == "spi" else {}
     cross = row.get("data", {}).get("cross_correlations") if spec.get("tool") == "emi_change" else None
-    return dict(cross_correlations=cross, spi_criteria=spi.get("criteria"), receiver_dwell_ms=dwell, tia_criteria=tia.get("criteria"), hotplug=hotplug.get("criteria"), i2c_expectation=bus.get("expectation", {}).get("criteria"), i2c_mode=bus.get("mode"),
+    after_profile = row.get("data", {}).get("after_profile") if spec.get("tool") == "emi_change" else None
+    return dict(after_profile=after_profile, cross_correlations=cross, spi_criteria=spi.get("criteria"), receiver_dwell_ms=dwell, tia_criteria=tia.get("criteria"), hotplug=hotplug.get("criteria"), i2c_expectation=bus.get("expectation", {}).get("criteria"), i2c_mode=bus.get("mode"),
                 period_tolerance_s=timing.get("period_tolerance_s"),
                 acquisition_plan=audit.get("criteria"), setpoint_tolerance_v=audit.get("setpoint_tolerance_v"),
                 staircase_plan=plan.get("criteria"), staircase_statistics=staircase.get("statistics"),

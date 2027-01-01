@@ -270,3 +270,53 @@ class ChangeTests(unittest.TestCase):
             table = dict(max_gap_hz=90e6, knots=[
                 dict(hz=30e6, pairs=[["antenna", "cable", .1]]), dict(hz=120e6, pairs=bad)])
             self.cross(table, code=2)
+
+    def test_separate_calibration_and_budget(self):
+        args = ["--after-profile", ASSETS/"prescan-recalibrated.json"]
+        report = self.compare(args+["--independent", "--csv", "recal.csv"])
+        point = report["rows"][2]
+        self.assertEqual((point["before_level"], point["after_level"]), (47, 42))
+        self.assertEqual(point["reduction_db"], 5)
+        self.assertAlmostEqual(point["expanded_db"], 2*math.sqrt(.94+1.10))
+        with (self.tmp/"recal.csv").open() as stream:
+            record = list(csv.DictReader(stream))[2]
+        self.assertEqual(float(record["after_raw"])+float(record["after_correction_db"]), 42)
+        self.assertEqual(report["rows"][0]["reduction_db"], -1)
+        self.compare(args+SHARED, code=2)
+        file = self.tmp/"cross.json"
+        file.write_text(json.dumps([["amplifier", "amp_b", 1]]))
+        full = self.compare(args+["--cross-correlations", file])
+        self.assertAlmostEqual(full["rows"][2]["expanded_db"], 2*math.sqrt(.94+1.10-2*.3*.5))
+        file.write_text(json.dumps([["amp_b", "amplifier", 1]]))
+        self.compare(args+["--cross-correlations", file], code=2)
+
+    def test_profile_compatibility_and_output_protection(self):
+        file = self.tmp/"new.csv"
+        args = ["--after-profile", file, "--independent"]
+        for change in (dict(setup="other"), dict(limits=[]), dict(unit="dBuV"),
+                       dict(uncertainty=dict(self.cfg["uncertainty"], k=3)),
+                       dict(receiver=json.loads((ASSETS/"receiver.json").read_text())["receiver"])):
+            file.write_text(json.dumps(dict(self.cfg, **change)))
+            self.compare(args, code=2)
+        file.write_text(json.dumps(self.cfg))
+        self.compare(args+["--csv", file], code=2)
+        self.assertEqual(json.loads(file.read_text()), self.cfg)
+
+    def test_asymmetric_joint_grids(self):
+        other = json.loads((ASSETS/"prescan-correlation-table.json").read_text())
+        file = self.tmp/"other.json"
+        file.write_text(json.dumps(other))
+        args = ["--after-profile", file, "--cross-correlations", "pairs.json"]
+        pairs = self.tmp/"pairs.json"
+        pairs.write_text(json.dumps([["cable", "cable", .5]]))
+        # With correlation .8 on only the revised side the bound is sqrt(1-.8²) = .6.
+        report = self.compare(args, code=3)
+        self.assertAlmostEqual(report["rows"][2]["expanded_db"], 2*math.sqrt(.94+.94-.176-.04))
+        pairs.write_text(json.dumps([["cable", "cable", .61]]))
+        self.compare(args, code=2)
+        other["uncertainty"]["correlation_table"]["max_gap_hz"] = 0
+        file.write_text(json.dumps(other))
+        result = self.compare(["--after-profile", file, "--independent"], code=3)
+        self.assertEqual(result["frequency_hz"], [30e6, 75e6, 120e6])
+        self.assertIsNone(result["issues"][0]["before"])
+        self.assertIn("missing_budget", result["issues"][0]["after"])
