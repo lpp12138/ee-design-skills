@@ -46,13 +46,42 @@ def db(value):
     return 20*math.log10(max(abs(value), 1e-15))
 
 
+def frequencies(a):
+    for i in range(a.points):
+        yield (a.stop_hz if i == a.points-1 else
+               a.start_hz + (a.stop_hz-a.start_hz)*(i/(a.points-1)))
+
+
+def phase(theta, k):
+    """Continuous argument of cos(theta) + j*k*sin(theta), including whole turns."""
+    turns, angle = divmod(theta, math.tau)
+    return turns*math.tau + math.atan2(k*math.sin(angle), math.cos(angle)) % math.tau
+
+
+def interior_peak(a, legs):
+    # T = (1 + exp(-2j*phase))/2. Endpoint differences already occur in
+    # the corner sweeps. Only an odd half-pi phase difference can beat them.
+    k = 25/a.stub_ohm
+    for f in frequencies(a):
+        if not f:
+            continue
+        scale = 2*math.pi*f*math.sqrt(a.er)*1e-9/C
+        (p0, p1), (m0, m1) = [(phase(lo*scale, k), phase(hi*scale, k)) for _, lo, hi in legs]
+        n = math.ceil((p0-m1)/math.pi - .5)
+        target = (n+.5)*math.pi
+        if target > p1-m0:
+            continue
+        plus = (max(p0, m0+target) + min(p1, m1+target))/2
+        pair = [min(hi, max(lo, phase(phi, 1/k)/scale))
+                for phi, (_, lo, hi) in zip((plus, plus-target), legs)]
+        return pair
+    return None
+
+
 def sweep(a, pair, stream=None):
     delay = [length*math.sqrt(a.er)*1e-9/C for length in pair]
     worst, minimum, peak = -math.inf, math.inf, None
-    for i in range(a.points):
-        f = a.start_hz + (a.stop_hz-a.start_hz)*(i/(a.points-1))
-        if i == a.points-1:
-            f = a.stop_hz
+    for f in frequencies(a):
         (p, rp), (m, rm) = [leg(2*math.pi*f*t, 50/a.stub_ohm) for t in delay]
         cd, dd = db((p-m)/2), db((p+m)/2)
         if cd > worst:
@@ -81,21 +110,34 @@ def analyze(a):
     results = {key: sweep(a, pair) for key, pair in cases.items()}
     worst = max(results, key=lambda k: results[k]["max_scd_db"])
     value = results[worst]["max_scd_db"]
+    corner_max = value
+    pair = interior_peak(a, legs)
+    if pair is not None:
+        interior = sweep(a, pair)
+        if abs(interior["max_scd_db"] - db(.5)) > 1e-8:
+            raise ValueError("Cannot resolve interior peak at this precision")
+        if value < interior["max_scd_db"]:
+            worst = "interior"
+            cases[worst] = pair
+            results[worst] = interior
+        value = db(.5)
     source = report["sampled_status"]
     if source not in ("within", "over", "unconfirmed"):
         raise ValueError("Invalid source report status")
     incomplete = source == "unconfirmed" or bool(report.get("incomplete"))
     outside = value > a.max_scd_db or source == "over"
+    export = worst if a.export_case == "worst" else a.export_case
     if a.touchstone:
         if a.touchstone.suffix.lower() != ".s4p":
             raise ValueError("Expected .s4p output")
         with a.touchstone.open("x", encoding="ascii") as stream:
-            stream.write(f"! Ideal independent shunt stubs, {a.export_case}, near+ near- far+ far-\n# Hz S RI R 50\n")
-            sweep(a, cases[a.export_case], stream)
+            stream.write(f"! Ideal independent shunt stubs, {export}, near+ near- far+ far-\n# Hz S RI R 50\n")
+            sweep(a, cases[export], stream)
     return dict(sample=a.sample, nets=a.nets, source_status=source, cases=results,
                 er=a.er, stub_ohm=a.stub_ohm, points=a.points, start_hz=a.start_hz, stop_hz=a.stop_hz,
                 max_scd_db=value, worst_case=worst, limit_db=a.max_scd_db,
-                export_case=a.export_case if a.touchstone else None, incomplete=incomplete,
+                five_case_max_scd_db=corner_max, worst_hz=results[worst]["worst_hz"],
+                export_case=export if a.touchstone else None, incomplete=incomplete,
                 sampled_status="over" if outside else "unconfirmed" if incomplete else "within")
 
 
@@ -108,7 +150,7 @@ if __name__ == "__main__":
         parser.add_argument("--"+arg, type=float, required=True)
     parser.add_argument("--points", type=int, required=True)
     parser.add_argument("--touchstone", type=Path)
-    parser.add_argument("--export-case", choices=("center", "low_low", "low_high", "high_low", "high_high"),
+    parser.add_argument("--export-case", choices=("worst", "center", "low_low", "low_high", "high_low", "high_high"),
                         default="center")
     args = parser.parse_args()
     try:

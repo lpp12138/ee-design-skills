@@ -82,3 +82,31 @@ class PairModelTests(unittest.TestCase):
             self.model(*args, code=2)
         self.report["sections"]["pairs"] *= 2
         self.model(code=2)
+
+    def test_interior_peak_missed_by_all_five_fixed_cases(self):
+        for row in self.report["sections"]["rows"]:
+            row.update(residual_mm=.50, uncertainty_mm=.45)
+        data = self.model("--start-hz", "1e11", "--stop-hz", "1.01e11", "--points", "2",
+                          "--max-scd-db", "-10", "--export-case", "worst", "--touchstone", self.out, code=1)
+        self.assertLess(data["five_case_max_scd_db"], -10)
+        self.assertAlmostEqual(data["max_scd_db"], -6.02059991328)
+        self.assertEqual(data["export_case"], "interior")
+        self.assertTrue(all(.05 < x < .95 for x in data["cases"]["interior"]["lengths_mm"]))
+        vals = list(map(float, " ".join(self.out.read_text().splitlines()[2:6]).split()))
+        s = [complex(r, j) for r, j in zip(vals[1::2], vals[2::2])]
+        self.assertAlmostEqual(abs(s[8]-s[13])/2, .5, places=12)
+
+    def test_unwrapped_phase_many_turns_and_reversed_legs(self):
+        for row in self.report["sections"]["rows"]:
+            row.update(residual_mm=12, uncertainty_mm=2)
+        for z in ("18", "120"):
+            data = self.model("--start-hz", "0", "--stop-hz", "5e11", "--points", "3",
+                              "--nets", "DM", "DP", "--stub-ohm", z, code=1)
+            self.assertAlmostEqual(data["max_scd_db"], -6.02059991328)
+            self.assertEqual(data["worst_case"], "interior")
+            self.assertTrue(all(10 <= x <= 14 for x in data["cases"]["interior"]["lengths_mm"]))
+
+    def test_worst_export_can_select_boundary(self):
+        data = self.model("--export-case", "worst", "--touchstone", self.out)
+        self.assertEqual(data["export_case"], "low_high")
+        self.assertEqual(data["five_case_max_scd_db"], data["max_scd_db"])
