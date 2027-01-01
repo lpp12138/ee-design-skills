@@ -3,6 +3,7 @@ import argparse
 from bisect import bisect_left
 import csv
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from itertools import accumulate
 import json
 import math
@@ -16,7 +17,28 @@ def voltage(value):
     return v
 
 
-def levels(path, low, high, minimum):
+def vote_threshold(size, alpha):
+    """Smallest strict majority with upper Bin(size, 1/2) tail <= alpha."""
+    hits = size//2+1
+    if alpha is None:
+        return hits
+    # Count equiprobable bit strings. Walk from the center to avoid summing
+    # thousands of insignificant tail terms or rounding a boundary decision.
+    total = 1 << size
+    bound = total*alpha.numerator//alpha.denominator
+    if bound == 0:
+        return None
+    middle = math.comb(size, size//2)
+    tail = (total-(middle if size%2 == 0 else 0))//2
+    term = middle*(size-hits+1)//hits
+    while tail > bound:
+        tail -= term
+        term = term*(size-hits)//(hits+1)
+        hits += 1
+    return hits
+
+
+def levels(path, low, high, minimum, confidence=None, transitions=1, stats=None):
     sweeps = {"up": [], "down": []}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = csv.DictReader(stream)
@@ -35,20 +57,35 @@ def levels(path, low, high, minimum):
             steps[-1][1].append(code)
     if not any(sweeps.values()):
         raise ValueError("No ADC records")
+    tests = 2*transitions*sum(map(len, sweeps.values()))
+    alpha = (1-Fraction(confidence))/tests if confidence is not None else None
+    cutoffs = {}
+    if stats is not None and alpha is not None:
+        ratio = (alpha.denominator+alpha.numerator-1)//alpha.numerator
+        stats.update(confidence=float(confidence), comparisons=tests, per_tail_alpha=float(alpha),
+                     min_unanimous_samples=max(minimum, (ratio-1).bit_length()), required_votes=cutoffs,
+                     sweep_sizes={name: [len(codes) for _, codes in steps] for name, steps in sweeps.items()})
     result = {}
     for direction, steps in sweeps.items():
         usable, sparse, observed = [], [], set()
         for v, codes in steps:
             codes.sort()
             size = len(codes)
-            if size < minimum:
-                sparse.append(dict(input_v=float(v), samples=size))
-            else:
+            if size >= minimum:
                 observed.update(codes)
-                usable.append((v, codes[(size-1)//2], codes[size//2]))
+            if size not in cutoffs:
+                cutoffs[size] = vote_threshold(size, alpha)
+            votes = cutoffs[size]
+            if size < minimum or votes is None:
+                item = dict(input_v=float(v), samples=size)
+                if alpha is not None:
+                    item["reason"] = "below_minimum" if size < minimum else "insufficient_votes"
+                sparse.append(item)
+            else:
+                usable.append((v, codes[size-votes], codes[votes-1], codes, votes))
         if direction == "down":
             usable.reverse()
-        # First strict majority >= k and last strict majority < k, even on reversals.
+        # Locate the first supported >= k and last supported < k, even on reversals.
         upper = list(accumulate((s[1] for s in usable), max))
         lower = list(accumulate((s[2] for s in reversed(usable)), min))[::-1]
         result[direction] = usable, upper, lower, sparse, observed
@@ -62,7 +99,13 @@ def bracket(sweep, code, max_step):
         return dict(reason="not_bracketed"), None
     a, b = steps[i][0], steps[j][0]
     reason = "reversal" if i >= j else "coarse" if b-a > max_step else None
-    return dict(below_v=float(a), above_v=float(b), reason=reason), None if reason else (a, b)
+    support = {}
+    for name, step in (("below", steps[i]), ("above", steps[j])):
+        codes, votes = step[3:]
+        count = bisect_left(codes, code)
+        support[name] = dict(samples=len(codes), required=votes,
+                             votes=count if name == "below" else len(codes)-count)
+    return dict(below_v=float(a), above_v=float(b), reason=reason, support=support), None if reason else (a, b)
 
 
 def analyze(args):
@@ -75,7 +118,11 @@ def analyze(args):
     first, last = args.transitions or (low+1, high)
     if not low < first <= last <= high or last-first >= 65536:
         raise ValueError("Select at most 65536 internal transition codes with --transitions FIRST LAST")
-    sweeps = levels(args.file, low, high, args.min_samples)
+    confidence = None if args.confidence is None else voltage(args.confidence)
+    if confidence is not None and not 0 < float(confidence) < 1:
+        raise ValueError("Expected confidence strictly between 0 and 1")
+    stats = {}
+    sweeps = levels(args.file, low, high, args.min_samples, confidence, last-first+1, stats)
     results, failed, unknown = {}, [], []
     worst = None
     for code in range(first, last+1):
@@ -106,7 +153,8 @@ def analyze(args):
         seen = sweep[4]
         candidates[direction] = ([k for k in range(max(first-1, min(seen)+1), min(last+1, max(seen)))
                                   if k not in seen] if seen else [])
-    return dict(unseen_internal_codes=candidates, criteria=dict(bits=args.bits, signed=args.signed, transitions=[first,last],
+    return dict(statistics=stats or None, unseen_internal_codes=candidates,
+                criteria=dict(bits=args.bits, signed=args.signed, transitions=[first,last],
                               min_samples=args.min_samples, max_step_v=float(args.max_step_v),
                               input_error_v=float(args.input_error_v), max_hysteresis_v=float(args.max_hysteresis_v)),
                 sparse_steps={d:s[3] for d,s in sweeps.items()}, transitions=results,
@@ -121,6 +169,7 @@ def main():
     p.add_argument("--bits", type=int, required=True)
     p.add_argument("--signed", action="store_true")
     p.add_argument("--transitions", type=int, nargs=2, metavar=("FIRST", "LAST"))
+    p.add_argument("--confidence", help="Simultaneous decision confidence, e.g. 0.95")
     p.add_argument("--min-samples", type=int, required=True)
     for option in ("max-step-v", "max-hysteresis-v", "input-error-v"):
         p.add_argument("--"+option, required=True)

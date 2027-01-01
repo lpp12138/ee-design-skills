@@ -510,6 +510,10 @@ def markdown(report):
         if spec.get("tool") == "staircase" and "data" in row:
             data = row["data"]
             details += f'<br>超限 {len(data["failed"])} 处，待复测 {len(data["unconfirmed"])} 处'
+            if data.get("statistics"):
+                stat = data["statistics"]
+                details += (f'<br>整轮置信度 {stat["confidence"] * 100:g}%，'
+                            f'全票一致时至少 {stat["min_unanimous_samples"]} 次/阶')
         if spec.get("tool") == "coupon" and "data" in row:
             coupons = row["data"]["coupons"]
             overlap = [key for key, c in coupons.items() if c.get("reason") == "uncertainty_overlap"]

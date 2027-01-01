@@ -1,5 +1,7 @@
 import json
 from pathlib import Path
+from fractions import Fraction
+from math import comb
 import random
 import subprocess
 import sys
@@ -9,7 +11,7 @@ import unittest
 ROOT = Path(__file__).resolve().parent
 VERIFY = ROOT.parent/"ee-sim-verify"
 sys.path.insert(0, str(ROOT/"scripts"))
-from staircase import levels, bracket
+from staircase import levels, bracket, vote_threshold
 sys.path.pop(0)
 
 
@@ -87,6 +89,47 @@ class StaircaseTests(unittest.TestCase):
                 else:
                     self.assertEqual(report["below_v"], max(lower))
                     self.assertEqual(report["above_v"], min(upper))
+
+    def test_exact_cutoffs(self):
+        for n in range(1, 55):
+            for alpha in [Fraction(1,2), Fraction(1,40), Fraction(1,8160), Fraction(1,2**n)]:
+                threshold = next((i for i in range(n//2+1,n+1)
+                                  if sum(comb(n,j) for j in range(i,n+1))*alpha.denominator
+                                  <= (1<<n)*alpha.numerator), None)
+                self.assertEqual(vote_threshold(n, alpha), threshold)
+
+    def test_confidence_and_support(self):
+        opts = ["--transitions", "1", "1", "--confidence", "0.95"]
+        few = [(0,[0]*7),(1,[1]*7)]
+        r = self.scan(few, few, 3, opts)
+        self.assertEqual(r["statistics"]["comparisons"], 8)
+        self.assertEqual(r["statistics"]["min_unanimous_samples"], 8)
+        self.assertEqual(r["statistics"]["required_votes"], {"7":None})
+        self.assertEqual(r["sparse_steps"]["down"][0]["reason"], "insufficient_votes")
+        enough = [(0,[0]*8),(1,[1]*8)]
+        r = self.scan(enough, enough, 0, opts)
+        self.assertEqual(r["transitions"]["1"]["up"]["support"]["below"],
+                         {"samples":8,"required":8,"votes":8})
+        mixed = [(0,[0]*7+[1]),(1,[1]*8)]
+        self.assertEqual(self.scan(mixed, enough, 3, opts)["unconfirmed"], [1])
+        self.assertEqual(self.scan(mixed, enough, 0, opts[:-2])["sampled_status"], "within")
+        for bad in ("1","0","nan","-1"):
+            self.scan(few, few, 2, ["--confidence",bad])
+
+    def test_statistical_project(self):
+        plan = json.loads((VERIFY/"assets/staircase-project.json").read_text())
+        args = plan["checks"][0]["args"]
+        args[0] = str(ROOT/"assets/staircase.csv")
+        args.extend(["--confidence","0.95"])
+        (self.folder/"plan.json").write_text(json.dumps(plan))
+        p = subprocess.run([sys.executable, VERIFY/"scripts/project.py","plan.json","--out","result"],
+                           cwd=self.folder, text=True, capture_output=True)
+        self.assertEqual(p.returncode, 3, p.stderr)
+        r = json.loads((self.folder/"result.json").read_text())["results"][0]["data"]
+        self.assertEqual(r["statistics"]["comparisons"],408)
+        self.assertEqual(r["unconfirmed"],[1,2,3])
+        self.assertEqual(r["failed"],[])
+        self.assertIn("整轮置信度 95%，全票一致时至少 13 次/阶", (self.folder/"result.md").read_text())
 
     def test_project(self):
         proc = subprocess.run([sys.executable, VERIFY/"scripts/project.py",

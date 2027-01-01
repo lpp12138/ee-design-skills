@@ -85,3 +85,24 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/staircase-project.
 | 3 | 26 至 27 | 24 至 25 | 0.8 至 3.2 | 待复测 |
 
 合成样例的每阶 3 次读数只用于演示。返回 0 表示所选方向差全部满足，1 表示存在超限，2 表示输入错误，3 表示没有明确超限但仍有未确认项。超限和未确认项并存时，项目报告会保留两者。
+
+### 给整轮转换判定设置置信度
+
+默认的严格多数模式适合初筛。若每阶的重复转换可视为独立同分布，且各方向上达到或超过码 k 的概率随电压单调增加，可加 `--confidence 0.95`。预先确定电压阶、重复次数、候选转换码和置信度。不要根据观察结果反复加样直到通过。若先用直方图定位疑点，另采独立数据进行确认。强相关噪声、重复读取同一转换、热漂移或采样未建立时，名义置信度缺乏依据。
+
+对每个方向、每个电压阶和每个选定转换码，分别数出小于 k 和达到或超过 k 的次数。设重复次数为 n，某侧票数为 s。以该侧概率不超过 0.5 为原假设，用 [二项分布单侧检验](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.binomtest.html) 计算最不利边界下的尾概率。工具使用整数计数比较，不需要安装 SciPy。
+
+- 设整轮置信度为 C，比较次数 M = 2 × 选定转换码数 × 两方向电压阶总数。这里的 2 计入同一阶的两种判定方向。所有输入阶均计入 M，包括重复不足的阶。
+- 采用 [NIST 介绍的 Bonferroni 同时推断方法](https://www.itl.nist.gov/div898/handbook/toolaids/pff/E-Handbook.pdf#page=2123)，每个单侧检验使用 (1−C)/M。只有从 s 到 n 的二项系数之和除以 2ⁿ 不大于这个门槛时，才支持该侧。各转换码之间无需相互独立。该方法可能较保守。
+- 若全票一致仍不够，sparse_steps 标记 insufficient_votes。若有足够转换但两侧都达不到票数要求，该阶不提供该转换码的区间端点。通过检验的端点在 support 中保留实得票数、要求票数和样本数。statistics.required_votes 按 n 给出最少票数，null 表示全票也不足。min_unanimous_samples 同时考虑 --min-samples，只表示有机会给出判断所需的最低次数。
+- 置信度约束的是整轮方向判定出现错误的风险。输入仪表误差仍通过 --input-error-v 单独给出。若无法确认概率单调性，需检查原始阶梯和回跳记录，不能据此声称器件单调。
+
+从仓库根目录运行下面的命令。它沿用上例的三次重复，预期返回 3。
+
+```sh
+python3 ee-analog-precision/scripts/staircase.py ee-analog-precision/assets/staircase.csv \
+  --bits 2 --min-samples 3 --max-step-v 0.001 --input-error-v 0.0001 \
+  --max-hysteresis-v 0.002 --confidence 0.95
+```
+
+本例 M = 2 × 3 × 68 = 408，单侧门槛约为 0.000122549。全票时 12 次的尾概率约 0.000244，13 次约 0.000122，因此至少需要 13 次。已有三次读数给出的异常仍值得追查，三处转换均待独立复测。复制 CSV 记录不会增加独立样本量。项目计划中将 `"--confidence", "0.95"` 追加到 staircase 的 args。对比项目报告时，统计门槛或各阶重复次数的变化会触发判据变化提示。

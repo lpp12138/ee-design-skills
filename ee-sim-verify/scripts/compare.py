@@ -40,7 +40,9 @@ def definition(row):
     spectrum = row.get("data", {}) if spec.get("tool") == "spectrum" else {}
     iq = row.get("data", {}) if spec.get("tool") == "iq" else {}
     fmt = iq.get("sigmf", {})
-    return dict(iq_criteria=iq.get("criteria"), iq_samples=iq.get("samples"),
+    staircase = row.get("data", {}) if spec.get("tool") == "staircase" else {}
+    return dict(staircase_statistics=staircase.get("statistics"),
+                iq_criteria=iq.get("criteria"), iq_samples=iq.get("samples"),
                 iq_format=[fmt.get(k) for k in ("datatype", "channels", "capture", "channel", "segment_start")],
                 spectrum_criteria=spectrum.get("criteria"), spectrum_mode=spectrum.get("input_mode"),
                 spectrum_bins=spectrum.get("bins_hz"), prescan_profile=profile, coupon_criteria=criteria, standard_models=data.get("models", {}), calibration_criteria=data.get("criteria"),

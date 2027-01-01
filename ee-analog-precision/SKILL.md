@@ -28,6 +28,6 @@ description: 设计或诊断精密模拟前端、ADC 双向阶梯扫描与迟滞
 
 对于单极点 SAR 采样链路，按 [预算脚本用例](references/bench.md#用脚本分配确定性误差预算) 运行 `python3 scripts/adc.py`，报告最短采集时间、确定性裕量和独立 RMS 噪声。
 
-测静态线性度时，按 [码密度与端点拟合](references/histogram.md) 用 scripts/histogram.py 处理斜坡或正弦数据。明确直线定义、覆盖范围和最低样本要求。内部零命中码需要复测确认。保留原始码序，按 [双向阶梯扫描](references/histogram.md#双向阶梯扫描) 运行 scripts/staircase.py，分别检查反向变化、步长不足与转换电压方向差。
+测静态线性度时，按 [码密度与端点拟合](references/histogram.md) 用 scripts/histogram.py 处理斜坡或正弦数据。明确直线定义、覆盖范围和最低样本要求。内部零命中码需要复测确认。保留原始码序，按 [双向阶梯扫描](references/histogram.md#双向阶梯扫描) 运行 scripts/staircase.py，分别检查反向变化、步长不足与转换电压方向差。确认各阶重复转换独立且稳定后，可用 --confidence 指定整轮置信度，报告最低重复次数与待复测区间。
 
 需要测 ADC 动态指标时，按 [单音动态测试](references/fft.md) 用 scripts/fft.py 规划相干频率并分析连续原始码。注明输入幅度、频率、采样率、带宽和排除的谐波阶次。保留未归一化结果。
