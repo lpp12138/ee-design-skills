@@ -75,6 +75,58 @@ class SpiTests(unittest.TestCase):
         self.assertEqual(result["issues"][0]["frame"],1)
         self.assertEqual(result["failed"],2)
 
+    def test_select_edge_reference(self):
+        for mode in range(4):
+            lines = self.capture(mode)
+            key = "cs_setup" if mode%2 else "cs_hold"
+            result = self.check(lines,1,mode=mode,min_ns={key:15})
+            self.assertEqual(result["failed"],0)
+            self.assertEqual(result["timing_failed"],1)
+            self.assertEqual(result["timing"][key]["worst"]["margin_ns"],-5)
+            result = self.check(lines,mode=mode,min_ns={key:15},**{key+"_edge":"sample"})
+            self.assertEqual(result["timing"][key]["worst"]["margin_ns"],5)
+
+    def test_inactive_requires_adjacent_frames(self):
+        lines = self.capture()
+        result = self.check(lines,3,min_ns={"cs_inactive":12})
+        self.assertEqual(result["issues"],[dict(reason="no_interval",metric="cs_inactive")])
+        shifted = [str(int(row.split(",")[0])+102)+","+row.split(",",1)[1] for row in lines[1:]]
+        frames = lines+shifted
+        result = self.check(frames,min_ns={"cs_inactive":12,"period":20})
+        self.assertEqual(result["timing"]["period"]["checked"],6)
+        result = self.check(frames,1,min_ns={"cs_inactive":13})
+        self.assertEqual(result["timing"]["cs_inactive"]["worst"],
+                         dict(frame=1,start_ns=95,end_ns=107,duration_ns=12,margin_ns=-1))
+
+    def test_narrow_pulse_and_short_period(self):
+        for mode in range(4):
+            lines = self.capture(mode,data=[])
+            lines[18] = f"34,0,{0 if mode>=2 else 2},0,2"
+            result = self.check(lines,1,mode=mode)
+            timing = result["timing"]
+            key = "clock_high" if mode>=2 else "clock_low"
+            self.assertEqual(timing[key]["worst"]["duration_ns"],8)
+            self.assertEqual(timing[key]["failed"],1)
+            self.assertEqual(timing["period"]["failed"],1-mode%2)
+            self.assertEqual(result["failed"],0)
+
+    def test_one_bit_missing_period_keeps_violation(self):
+        lines = self.capture(data=[])
+        for i in range(19,len(lines)):
+            lines[i] = f"{2*(i-1)},{2 if i>=49 else 0},0,0,2"
+        result = self.check(lines,1,bits_per_frame=1,min_ns={"period":10,"cs_setup":11})
+        self.assertTrue(result["incomplete"])
+        self.assertIsNone(result["timing"]["period"]["worst"])
+        self.assertEqual(result["timing_failed"],1)
+
+    def test_legacy_and_invalid_limits(self):
+        result = self.check(self.capture(),min_ns={})
+        self.assertEqual(result["timing"],{})
+        for args in (dict(min_ns=[]),dict(min_ns={"clock":1}),dict(min_ns={"period":-1}),
+                     dict(min_ns={"cs_hold":True}),dict(cs_setup_edge="first"),dict(cs_v=True),
+                     dict(min_ns={},cs_hold_edge="sample"),dict(hold_ns="2")):
+            self.check(self.capture(),2,**args)
+
     def test_bad_settings(self):
         for args in (dict(mode=4),dict(lanes=["CS"]),dict(max_gap_ns=0),dict(bits_per_frame=True)):
             self.check(self.capture(),2,**args)
@@ -88,3 +140,5 @@ class SpiTests(unittest.TestCase):
             text = Path(tmp,"report.md").read_text()
             self.assertIn("MOSI 第 1 帧第 1 位",text)
             self.assertIn("建立裕量 -1.5 ns",text)
+            self.assertIn("片选建立超限 0/1，最差裕量 2 ns",text)
+            self.assertIn("采样周期超限 0/3，最差裕量 0 ns",text)

@@ -22,11 +22,49 @@ def edges(times, volts, level, label):
     return result, None
 
 
+TIMING_KEYS = {"cs_setup", "cs_hold", "cs_inactive", "clock_high", "clock_low", "period"}
+
+
+def number(value):
+    if type(value) not in (int, float):
+        raise ValueError("Expected a numeric SPI setting")
+    return finite(value)
+
+
+def timing_limits(cfg):
+    limits = cfg.get("min_ns", {})
+    if not isinstance(limits, dict) or set(limits) - TIMING_KEYS:
+        raise ValueError("Unknown SPI min_ns check or invalid object")
+    if any(number(v) < 0 for v in limits.values()):
+        raise ValueError("Negative SPI minimum interval")
+    for name in ("cs_setup", "cs_hold"):
+        key = name + "_edge"
+        if key in cfg and (name not in limits or cfg[key] not in ("toggle", "sample")):
+            raise ValueError(f"Specify {name} and choose toggle or sample for {key}")
+    return limits
+
+
+def measure(report, frame, key, a, b):
+    timing = report["timing"]
+    if key not in timing:
+        return
+    row = timing[key]
+    duration = finite(b - a)
+    margin = duration - row["min_ns"]
+    row["checked"] += 1
+    if margin < -1e-9:
+        row["failed"] += 1
+        report["timing_failed"] += 1
+    if row["worst"] is None or margin < row["worst"]["margin_ns"]:
+        row["worst"] = dict(frame=frame, start_ns=a, end_ns=b, duration_ns=duration, margin_ns=margin)
+
+
 def analyze(cfg, folder):
+    limits = timing_limits(cfg)
     mode, width = cfg["mode"], cfg["bits_per_frame"]
     if type(mode) is not int or mode not in range(4) or type(width) is not int or width < 1:
         raise ValueError("Specify mode 0..3 and positive integer bits_per_frame")
-    gap,clk,cs,vil,vih,su,hold = (finite(cfg[k]) for k in
+    gap,clk,cs,vil,vih,su,hold = (number(cfg[k]) for k in
         ("max_gap_ns","clock_v","cs_v","vil_v","vih_v","setup_ns","hold_ns"))
     if gap<=0 or vil>=vih or min(su,hold)<0:
         raise ValueError("Check sample gap, logic thresholds and timing limits")
@@ -49,7 +87,8 @@ def analyze(cfg, folder):
     if len(times)<2 or any(a>=b for a,b in zip(times,times[1:])):
         raise ValueError("Expected increasing time_ns samples")
     criteria = {k:v for k,v in cfg.items() if k!="waveform"}
-    report = dict(criteria=criteria,file=cfg["waveform"],frames=[],issues=[],checked=0,failed=0,
+    timing = {k:dict(min_ns=v, checked=0, failed=0, worst=None) for k,v in limits.items()}
+    report = dict(timing=timing, timing_failed=0, criteria=criteria,file=cfg["waveform"],frames=[],issues=[],checked=0,failed=0,
                   worst_setup=None,worst_hold=None,incomplete=True,sampled_status="unconfirmed")
     issues = report["issues"]
     for a,b in zip(times,times[1:]):
@@ -73,6 +112,8 @@ def analyze(cfg, folder):
         start,end = gates[idx][0],gates[idx+1][0]
         frame = dict(index=idx//2,start_ns=start,end_ns=end,checks=[],bits={k:"" for k in lanes})
         report["frames"].append(frame)
+        if idx:
+            measure(report, idx//2, "cs_inactive", gates[idx-1][0], start)
         i = bisect_right(clocks,(start,True))
         j = bisect_right(clocks,(end,True))
         events = clocks[i:j]
@@ -84,7 +125,16 @@ def analyze(cfg, folder):
         if state!=idle or len(events)!=2*width:
             issues.append(dict(frame=idx//2,reason="idle_polarity" if state!=idle else "clock_count"))
             continue
-        for bit_index,(t,direction) in enumerate(events[mode%2::2]):
+        samples = events[mode%2::2]
+        first = samples if cfg.get("cs_setup_edge") == "sample" else events
+        last = samples if cfg.get("cs_hold_edge") == "sample" else events
+        measure(report, idx//2, "cs_setup", start, first[0][0])
+        measure(report, idx//2, "cs_hold", last[-1][0], end)
+        for (a,high),(b,_) in zip(events, events[1:]):
+            measure(report, idx//2, "clock_high" if high else "clock_low", a, b)
+        for (a,_),(b,_) in zip(samples, samples[1:]):
+            measure(report, idx//2, "period", a, b)
+        for bit_index,(t,direction) in enumerate(samples):
             if direction!=rising:
                 raise ValueError("Unexpected clock polarity")
             for k in lanes:
@@ -109,7 +159,10 @@ def analyze(cfg, folder):
                     old = report["worst_"+key]
                     if check[metric] is not None and (old is None or check[metric]<old[metric]):
                         report["worst_"+key] = check
-    report.update(incomplete=bool(issues),sampled_status="over" if report["failed"] else
+    for key,row in timing.items():
+        if not row["checked"]:
+            issues.append(dict(reason="no_interval", metric=key))
+    report.update(incomplete=bool(issues),sampled_status="over" if report["failed"] or report["timing_failed"] else
                   "unconfirmed" if issues else "within")
     return report
 

@@ -3,7 +3,7 @@
   "checks":[{
     "id":"SPI-01","name":"从设备引脚 MOSI","tool":"spi",
     "args":["../../ee-pcb-layout/assets/spi.json"],
-    "source":"示例建立 3 ns，保持 2 ns",
+    "source":"合成示例，数据建立 3 ns、保持 2 ns，片选建立和保持各 8 ns，时钟高低各 9 ns，周期 20 ns",
     "evidence":"模式 0，低有效片选，4 位短帧",
     "metrics":[
       {"path":"worst_setup.setup_margin_ns","unit":"ns","min":0,"label":"建立裕量"},

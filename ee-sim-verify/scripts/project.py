@@ -615,6 +615,17 @@ def markdown(report):
             spi = row["data"]
             details += (f'<br>SPI 模式 {spi["criteria"]["mode"]}，检查 {spi["checked"]} 个数据位，'
                         f'超限 {spi["failed"]} 位，记录问题 {len(spi["issues"])} 处')
+            for key,label in (("cs_setup","片选建立"),("cs_hold","片选保持"),("cs_inactive","片选空闲"),
+                              ("clock_high","时钟高电平"),("clock_low","时钟低电平"),("period","采样周期")):
+                timing = spi.get("timing",{}).get(key)
+                if timing:
+                    hit = timing["worst"]
+                    if hit:
+                        details += (f'<br>{label}超限 {timing["failed"]}/{timing["checked"]}，'
+                                    f'最差裕量 {hit["margin_ns"]:.7g} ns，第 {hit["frame"]+1} 帧'
+                                    f'（{hit["start_ns"]:.7g} 至 {hit["end_ns"]:.7g} ns）')
+                    else:
+                        details += f'<br>{label}无完整测量区间'
             for key,label in (("worst_setup","建立"),("worst_hold","保持")):
                 hit = spi[key]
                 if hit:

@@ -9,5 +9,6 @@
   "vih_v": 1.5,
   "setup_ns": 3,
   "hold_ns": 2,
+  "min_ns": {"cs_setup": 8, "cs_hold": 8, "clock_high": 9, "clock_low": 9, "period": 20},
   "max_gap_ns": 2
 }
