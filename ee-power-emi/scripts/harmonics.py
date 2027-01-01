@@ -3,6 +3,7 @@ import argparse
 import csv
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
+from itertools import combinations
 import json
 import math
 from pathlib import Path
@@ -115,10 +116,44 @@ def joint_fit(keys, tracks, peaks, sources, budget=50000):
     return result
 
 
-def screen(path, max_order, joint=None):
+def mixed_lines(series, sources, limit):
+    """Test |m*f1 + n*f2| with fixed coefficients and per-state sign branches."""
+    matches = []
+    for first, second in combinations(sources, 2):
+        for order in range(2, limit+1):
+            for m in range(1, order):
+                for n in (order-m, m-order):
+                    evidence = {}
+                    for state, (lo, hi) in series.items():
+                        a, b = sources[first][state]
+                        c, d = sources[second][state]
+                        left = m*a + min(n*c, n*d)
+                        right = m*b + max(n*c, n*d)
+                        lower = max(0, left, -right)
+                        upper = max(abs(left), abs(right))
+                        if upper < lo or lower > hi:
+                            break
+                        branches = []
+                        for sign, l, h in ((1, left, right), (-1, -right, -left)):
+                            overlap = interval(max(lo, l), min(hi, h))
+                            if overlap is not None:
+                                branches.append(dict(sign=sign, overlap_hz=overlap))
+                        evidence[state] = dict(predicted_hz=interval(lower, upper),
+                                               signed_hz=interval(left, right), branches=branches,
+                                               residual_hz=float((lo+hi-abs(left+right))/2))
+                    else:
+                        matches.append(dict(coefficients={first: m, second: n},
+                                            order=order, evidence=evidence))
+    return matches
+
+
+def screen(path, max_order, joint=None, mix_order=None):
     if not 1 <= max_order <= 10000:
         raise ValueError("max-order must be 1 to 10000")
     states, sources, peaks = read(path)
+    if mix_order is not None:
+        if type(mix_order) is not int or not 2 <= mix_order <= 32 or len(sources) < 2:
+            raise ValueError("mix-order needs at least two sources and an integer order from 2 to 32")
     tracks = []
     for key, series in peaks.items():
         missing = sorted(set(states)-series.keys())
@@ -142,22 +177,31 @@ def screen(path, max_order, joint=None):
                                            required_source_hz=interval(max(a, lo/n), min(b, hi/n)),
                                            residual_hz=float((lo+hi-n*(a+b))/2))
                 matches.append(dict(source=name, order=n, evidence=evidence))
+        mixed = mixed_lines(series, sources, mix_order) if mix_order else []
         if missing:
             status = "incomplete"
-        elif len(matches)+int(fixed is not None) > 1:
+        elif len(matches)+len(mixed)+int(fixed is not None) > 1:
             status = "ambiguous"
         elif fixed is not None:
             status = "fixed_possible"
         elif matches:
             status = "harmonic_candidate"
+        elif mixed:
+            status = "mix_candidate"
         else:
             status = "unexplained"
         tracks.append(dict(id=key, status=status, missing_states=missing, fixed_hz=fixed,
                            measured_hz={s: interval(*bounds) for s, bounds in series.items()},
                            candidates=matches, excluded_order_bounds=rejected))
+        if mix_order is not None:
+            tracks[-1]["mix_candidates"] = mixed
     report = dict(states=states, max_order=max_order, tracks=tracks)
+    if mix_order is not None:
+        report["mix_order"] = mix_order
     if joint is not None:
         report["joint"] = joint_fit(joint, tracks, peaks, sources)
+        if mix_order is not None:
+            report["joint"]["model"] = "harmonics_only"
     return report
 
 
@@ -165,10 +209,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("observations", type=Path)
     parser.add_argument("--max-order", type=int, required=True)
+    parser.add_argument("--mix-order", type=int, help="Also screen two-source sums and differences up to this total order")
     parser.add_argument("--joint", nargs="+", metavar="PEAK", help="Fit distinct harmonic tracks together")
     args = parser.parse_args()
     try:
-        report = screen(args.observations, args.max_order, args.joint)
+        report = screen(args.observations, args.max_order, args.joint, args.mix_order)
         print(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2))
     except (ValueError, InvalidOperation, OSError, csv.Error) as exc:
         parser.error(str(exc))

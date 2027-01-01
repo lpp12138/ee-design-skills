@@ -1,0 +1,16 @@
+kind,id,state,hz,error_hz
+source,buck,A,500000,200
+source,buck,B,520000,200
+source,buck,C,520000,200
+source,clock,A,1020000,100
+source,clock,B,1020000,100
+source,clock,C,1010000,100
+peak,Sum,A,1520000,500
+peak,Sum,B,1540000,500
+peak,Sum,C,1530000,500
+peak,Beat,A,520000,500
+peak,Beat,B,500000,500
+peak,Beat,C,490000,500
+peak,IM3,A,20000,500
+peak,IM3,B,20000,500
+peak,IM3,C,30000,500

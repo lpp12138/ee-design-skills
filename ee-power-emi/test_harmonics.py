@@ -130,3 +130,54 @@ class HarmonicsTests(unittest.TestCase):
         for keys in (["x"], ["x", "x"], ["x", "unknown"]):
             with self.assertRaises(ValueError):
                 screen(self.path, 10, keys)
+
+    def test_mix_example(self):
+        path = ROOT/"assets/harmonics-mix.csv"
+        report = screen(path, 10, mix_order=3)
+        self.assertEqual([t["status"] for t in report["tracks"]], ["mix_candidate"]*3)
+        lines = [t["mix_candidates"][0] for t in report["tracks"]]
+        self.assertEqual([m["coefficients"] for m in lines],
+                         [{"buck": 1, "clock": 1}, {"buck": 1, "clock": -1}, {"buck": 2, "clock": -1}])
+        im3 = lines[-1]["evidence"]
+        self.assertEqual(im3["A"]["signed_hz"], [-20500, -19500])
+        self.assertEqual(im3["B"]["signed_hz"], [19500, 20500])
+        self.assertEqual(im3["A"]["branches"][0]["sign"], -1)
+        self.assertEqual(im3["B"]["branches"][0]["sign"], 1)
+        self.assertEqual(screen(path, 10, mix_order=2)["tracks"][2]["status"], "unexplained")
+        self.assertNotIn("mix_candidates", screen(path, 10)["tracks"][2])
+
+    def test_difference_straddles_zero(self):
+        self.path.write_text(HEADER+CLOCKS+"source,g,A,100,2\nsource,g,B,120,1\n"
+                             "peak,x,A,2,1\npeak,x,B,12,0\n")
+        line = screen(self.path, 4, mix_order=2)["tracks"][0]["mix_candidates"][0]
+        a, b = line["evidence"].values()
+        self.assertEqual(a["predicted_hz"], [0, 3])
+        self.assertEqual([x["sign"] for x in a["branches"]], [1, -1])
+        self.assertEqual(b["branches"], [dict(sign=-1, overlap_hz=[12, 12])])
+        self.assertEqual(b["residual_hz"], 2)
+
+    def test_mix_ambiguity_and_missing(self):
+        self.path.write_text(HEADER+CLOCKS+"source,g,A,200,0\nsource,g,B,220,0\n"
+                             "peak,x,A,300,0\npeak,x,B,330,0\npeak,y,A,100,0\n")
+        x, y = screen(self.path, 4, mix_order=2)["tracks"]
+        self.assertEqual(x["status"], "ambiguous")
+        self.assertEqual(x["candidates"][0]["order"], 3)
+        self.assertEqual(len(x["mix_candidates"]), 1)
+        self.assertEqual(y["status"], "incomplete")
+        self.assertEqual(y["missing_states"], ["B"])
+
+    def test_mix_cannot_swap_coefficients_between_states(self):
+        self.path.write_text(HEADER+CLOCKS+"source,g,A,150,0\nsource,g,B,160,0\n"
+                             "peak,x,A,350,0\npeak,x,B,430,0\n")
+        self.assertFalse(screen(self.path, 5, mix_order=3)["tracks"][0]["mix_candidates"])
+
+    def test_mix_limits_and_joint_model(self):
+        path = ROOT/"assets/harmonics-mix.csv"
+        for order in (1, 33, 2.5, True):
+            with self.assertRaises(ValueError):
+                screen(path, 5, mix_order=order)
+        with self.assertRaises(ValueError):
+            screen(ROOT/"assets/harmonics-joint.csv", 5, mix_order=2)
+        fit = screen(path, 10, ["Sum", "Beat"], 3)["joint"]
+        self.assertEqual(fit["model"], "harmonics_only")
+        self.assertEqual(fit["status"], "inconsistent")
