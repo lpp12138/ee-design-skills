@@ -84,18 +84,43 @@ def pulse_result(spec, scale, d, dc_ohm):
             raise ValueError("Each pulse window requires two endpoints")
     if spec["capture_ns"][1] > width:
         raise ValueError("Capture must lie inside the pulse")
-    x, v = -1., 0.
+    count = spec.get("startup_cycles")
+    if "startup_cycles" in spec and ("period_ns" not in spec or type(count) is not int
+                                     or not 1 <= count <= 10000):
+        raise ValueError("startup_cycles requires period_ns and an integer from 1 to 10000")
+
+    def measure(x, v):
+        capture = worst(x, v, a, spec["capture_ns"], unit, span)
+        x, v = evolve(x, v, a, width/unit)
+        recovery = worst(1+x, v, a, spec["recovery_ns"], unit, span)
+        return dict(capture=capture, recovery=recovery), (1+x, v)
+
+    first, end = measure(-1., 0.)
+    peaks = first
     extra = {}
     if "period_ns" in spec:
         period = checked(spec["period_ns"], True)
         if period <= width or spec["recovery_ns"][1] > period-width:
             raise ValueError("Period must exceed pulse width and include the recovery window")
-        x, v = periodic_start(a, width/unit, (period-width)/unit)
-        extra["pre_edge_mv"] = -(1+x)*span
-        first = pulse_result({k: val for k,val in spec.items() if k != "period_ns"}, scale,d,dc_ohm)
-        extra["first"] = {key:first[key] for key in ("capture","recovery")}
-    capture = worst(x, v, a, spec["capture_ns"], unit, span)
-    x, v = evolve(x, v, a, width/unit)
-    recovery = worst(1+x, v, a, spec["recovery_ns"], unit, span)
-    return dict(**extra, target_mv=-span, capture=capture, recovery=recovery,
-                capture_pct=capture["abs_pct"], recovery_pct=recovery["abs_pct"])
+        off = (period-width)/unit
+        sx, sv = periodic_start(a, width/unit, off)
+        extra.update(pre_edge_mv=-(1+sx)*span, first=first)
+        peaks, _ = measure(sx, sv)
+        if count:
+            extra["steady"] = peaks
+            peaks = {key: dict(value,cycle=None) for key,value in peaks.items()}
+            row = first
+            for cycle in range(1,count+1):
+                for key, value in row.items():
+                    if value["abs_pct"] > peaks[key]["abs_pct"]:
+                        peaks[key] = dict(value,cycle=cycle)
+                x, v = evolve(*end,a,off)
+                if cycle < count:
+                    row, end = measure(x-1,v)
+            # Difference from the periodic trajectory follows the homogeneous
+            # equation even across edges. Its squared norm has derivative -4a v².
+            delta = 100*math.hypot(x-1-sx,v-sv)
+            extra["tail_upper_pct"] = {key: value["abs_pct"]+delta
+                                       for key,value in extra["steady"].items()}
+    return dict(**extra, target_mv=-span, **peaks,
+                capture_pct=peaks["capture"]["abs_pct"], recovery_pct=peaks["recovery"]["abs_pct"])

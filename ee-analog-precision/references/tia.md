@@ -136,3 +136,20 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/tia-periodic.json 
 ```
 
 示例采用 800 ns 脉宽和 1600 ns 周期。两条命令均应返回 1。low_bias、总反馈电容 2.24 pF 时，首拍采样误差为 8.42%，周期稳态为 9.18%，超出 9.15% 的演示限值。[独立瞬态网表](../assets/tia-periodic.cir) 在第 20 拍核对峰值和上升沿前电压。这个周期数只用于该网表，实际电路需检查相邻周期是否已收敛。
+
+## 首拍和稳态之间的超限
+
+在周期输入的 `pulse` 内加入 `startup_cycles`（1 至 10000 的整数）。脚本从静止状态开始逐拍传递输出和速度，分别比较前 N 拍及周期稳态的采样和恢复误差。`capture.cycle` 和 `recovery.cycle` 从 1 计数，null 表示稳态为最差或与最差值相同。每个窗口的时间仍相对本拍对应的电流边沿。
+
+[启动示例](../assets/tia-startup.json) 和 [独立网表](../assets/tia-startup.cir) 使用 850 ns 脉宽、1350 ns 周期。运行下列命令均应返回 1。
+
+```sh
+python3 ee-analog-precision/scripts/tia.py ee-analog-precision/assets/tia-startup.json
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/tia-startup.json --out startup-check
+```
+
+在 low_bias、总反馈电容 2.24 pF 下，上升沿后 830 至 850 ns 的最大采样误差从首拍 8.122% 上升到第二拍 8.175%，稳态为 8.156%。故意把演示限值放在两者之间的 8.165%，可以复现只看首拍和稳态造成的漏判。实际设计应使用系统分配的误差预算。
+
+**后续拍的判定范围**　`sampled_status` 与推荐电容只考虑指定的前 N 拍及稳态。还需查看对应方案的 `tail_confirmed`。为真时，后续误差上界也满足限值。为假时，增加 N 重新检查，单凭上界超出预算不能断言实际超限。
+
+上界来自同一工况下启动轨迹与周期轨迹的差。令 x 为归一化输出差，v 为对归一化时间的导数，a 为阻尼比。两条轨迹受到相同激励，故差值满足齐次方程，(x² + v²) 的导数为 −4av²。第 N+1 拍开始时的 100√(x² + v²) 加上各自稳态窗口的最大绝对误差百分比，即得 `tail_upper_pct`。各工况分别计算后再取最大值。此界仅适用于当前线性模型及不变的脉冲序列，未计入元件漂移、随机噪声及浮点舍入误差。

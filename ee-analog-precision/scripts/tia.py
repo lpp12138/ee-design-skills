@@ -144,7 +144,14 @@ def analyze(cfg):
                 worst[metric]["sensor"] = cases[index]["sensor"]["name"]
             if margin<0:
                 failed.append(metric)
-        results.append(dict(cap_pf=cap,cases=cases,worst=worst,failed=failed))
+        result = dict(cap_pf=cap,cases=cases,worst=worst,failed=failed)
+        if "tail_upper_pct" in cases[0]:
+            bounds = {key:max(c["tail_upper_pct"][key] for c in cases)
+                      for key in ("capture","recovery")}
+            result["tail_upper_pct"] = bounds
+            result["tail_confirmed"] = all(value <= cfg["pulse"]["max_"+key+"_pct"]
+                                           for key,value in bounds.items())
+        results.append(result)
     current = next(r for r in results if r["cap_pf"]==installed)
     best = max((r for r in results if not r["failed"]),
                key=lambda r:r["worst"]["bandwidth_hz"]["value"],default=None)

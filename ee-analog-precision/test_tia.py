@@ -250,3 +250,60 @@ class TIATests(unittest.TestCase):
             text = Path(tmp,"check.md").read_text()
             self.assertIn("周期稳态判定，周期 1600 ns",text)
             self.assertIn("同工况首拍 8.4179%",text)
+
+    def test_startup_second_cycle_ngspice(self):
+        self.cfg = json.loads((ROOT/"assets/tia-startup.json").read_text())
+        result = self.run_case()
+        installed = result["installed"]
+        self.assertEqual(installed["failed"],["capture_pct"])
+        self.assertTrue(installed["tail_confirmed"])
+        self.assertEqual(result["recommended"]["cap_pf"],2.4)
+        case = installed["cases"][0]
+        self.assertLess(case["first"]["capture"]["abs_pct"],8.165)
+        self.assertLess(case["steady"]["capture"]["abs_pct"],8.165)
+        self.assertEqual(case["capture"]["cycle"],2)
+        peaks = [0.]*8
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["ngspice","-n","-b",ROOT/"assets/tia-startup.cir"],
+                           cwd=tmp,capture_output=True,check=True)
+            with Path(tmp,"startup.dat").open() as data:
+                for line in data:
+                    t,v = map(float,line.split())
+                    n, offset = divmod(t*1e9-100,1350)
+                    if 0<=n<8 and 830<=offset<=850:
+                        peaks[int(n)] = max(peaks[int(n)],100*abs(v*1000/case["target_mv"]-1))
+        self.assertTrue(all(peaks))
+        self.assertEqual(peaks.index(max(peaks)),1)
+        self.assertAlmostEqual(max(peaks),case["capture_pct"],delta=.001)
+        del self.cfg["pulse"]["startup_cycles"]
+        self.run_case(0)
+
+    def test_startup_tail_covers_later_cycles(self):
+        self.cfg = json.loads((ROOT/"assets/tia-startup.json").read_text())
+        self.cfg["pulse"]["startup_cycles"] = 1
+        short = self.run_case(0)["installed"]
+        self.assertFalse(short["tail_confirmed"])
+        self.cfg["pulse"]["startup_cycles"] = 40
+        long = self.run_case()["installed"]
+        for early, late in zip(short["cases"],long["cases"]):
+            for key in ("capture","recovery"):
+                self.assertLessEqual(late[key+"_pct"],max(early[key+"_pct"],early["tail_upper_pct"][key])+1e-10)
+
+    def test_bad_startup_count(self):
+        self.cfg = json.loads((ROOT/"assets/tia-startup.json").read_text())
+        for count in (0,True,None,1.5,10001):
+            self.cfg["pulse"]["startup_cycles"] = count
+            self.run_case(2)
+        self.cfg["pulse"]["startup_cycles"] = 2
+        del self.cfg["pulse"]["period_ns"]
+        self.run_case(2)
+
+    def test_startup_report(self):
+        verify = ROOT.parent/"ee-sim-verify"
+        with tempfile.TemporaryDirectory() as tmp:
+            p = subprocess.run([sys.executable,verify/"scripts/project.py",verify/"assets/tia-startup.json",
+                                "--out","check"],cwd=tmp,capture_output=True,text=True)
+            self.assertEqual(p.returncode,1,p.stderr or p.stdout)
+            text = Path(tmp,"check.md").read_text()
+            self.assertIn("最差在第 2 拍",text)
+            self.assertIn("后续采样、恢复上界",text)

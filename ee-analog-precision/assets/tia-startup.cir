@@ -1,0 +1,18 @@
+TIA, startup with 850 ns pulses every 1.35 us
+Iphoto 0 inv pulse(0 1u 100n 1p 1p 849.999n 1.35u)
+Ctotal inv 0 45p
+Rsh inv 0 100k
+Rf inv out 100k
+Cf inv out 2.24p
+Gamp 0 state 0 inv 1
+Rdc state 0 100k
+Cint state 0 7.957747154594767n
+Eout out 0 state 0 1
+.control
+set numdgt=15
+set wr_singlescale
+tran 0.05n 11u 0 0.05n
+wrdata startup.dat v(out)
+quit
+.endc
+.end
