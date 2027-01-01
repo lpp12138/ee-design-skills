@@ -1,0 +1,7 @@
+{
+  "stack": "stack.json",
+  "coupons": [
+    {"id": "P01-A", "layer": "F.Cu", "csv": "coupon.csv", "gate_ns": [0.3, 0.9],
+     "max_step_ns": 0.2, "rule": "envelope", "uncertainty_ohm": 1.2}
+  ]
+}

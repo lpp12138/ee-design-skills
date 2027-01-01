@@ -76,3 +76,21 @@ python3 scripts/coupon.py assets/coupon.json
 3. mean 按分段直线做梯形积分，再除以窗长。envelope 要求窗内全部样点和插值端点都落在容差内。两者都保留均值、最小值、最大值及极值时间。margin_ohm 按指定规则计算，envelope_margin_ohm 保留最差点裕量。超限后换规则会改变验收依据。
 4. 合成例取 0.3–0.9 ns，均值 50.875 Ω，但 0.7 ns 达 56 Ω，超出 55 Ω 上限 1 Ω。按 envelope 返回 1。先复测探针和参考件，再检查相同位置的成品截面。均值通过无法排除局部异常。
 5. 全部满足返回 0，有超限返回 1，输入错误返回 2，仅有缺测或缺测与满足并存返回 3。超限和缺测并存时 incomplete 仍为 true。worst_id 和 minimum_margin_ohm 只比较覆盖充分的记录，全缺测时都为空。批次结论只覆盖计划内列出的测试券。
+
+### 读数靠近限值时如何处理
+
+先与委托方确认判定规则，参考 [ILAC G8 关于判定规则及符合性声明的说明](https://ilac.org/latest_ilac_news/revised-ilac-g8-published/)。下述三态判定是工具提供的可选项目约定。它不能代替实验室的不确定度评定、风险约定或正式符合性声明。
+
+每条记录可填写 `uncertainty_ohm`，表示已评定、适用于所选统计量的对称区间半宽 U，单位 Ω。省略时按 0 直接比较读数，不能推断测量无误差。保留评定依据、覆盖因子、校准条件和适用量。对于包络，需要适用于极值的区间，不能直接把单点覆盖概率推广到整条曲线。工具不会因样点增多自动缩小 U。
+
+令 m 为读数裕量 `margin_ohm`，即容差减去所选读数相对目标的最大绝对偏差。验收上下限均包含边界。
+
+| 条件 | 判定 | 处理 |
+| --- | --- | --- |
+| m ≥ U | within | 给定区间全部落在限值内 |
+| m < −U | over | 至少一个受检量的整个区间已在限值外，检查工艺和测量链 |
+| −U ≤ m < U | partial | 区间跨界或从外侧接触边界，核对评定依据和复测条件 |
+
+`guarded_margin_ohm` 为 m − U。负值可能意味着待复核。用 status 和 reason 区分明确超限、uncertainty_overlap 和波形缺测。不同券的 U 不同时，读数裕量最小的 worst_id 和扣除 U 后的 guarded_worst_id 可以不同。两种排序均纳入波形覆盖完整的待复核券。
+
+运行 `python3 scripts/coupon.py assets/coupon_guard.json`。在[合成示例](../assets/coupon_guard.json)中，56 Ω 峰值配合假设的 ±1.2 Ω 对应 54.8–57.2 Ω，覆盖 55 Ω 边界。预期返回 3，读数裕量 −1 Ω，扣除 U 后为 −2.2 Ω。可按[项目复测流程](../../ee-sim-verify/references/project.md#导出测试券复测清单)导出记录。

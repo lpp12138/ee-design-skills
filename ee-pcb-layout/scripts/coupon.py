@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 import csv
+from decimal import Decimal
 import json
 import math
 from pathlib import Path
@@ -63,27 +64,39 @@ def review(item, base, layers):
     rule = item["rule"]
     if tol < 0 or tol >= target or stop <= start or rule not in ("mean", "envelope"):
         raise ValueError("Check tolerance, gate and rule (mean or envelope)")
+    uncertainty = number(item.get("uncertainty_ohm", 0))
+    if uncertainty < 0:
+        raise ValueError("Expected nonnegative uncertainty_ohm")
     path = base / item["csv"]
     rows = read_trace(path)
     points, reason = window(rows, start, stop, step)
-    result = dict(layer=item["layer"], csv=item["csv"], gate_ns=[start, stop],
+    result = dict(uncertainty_ohm=uncertainty, layer=item["layer"], csv=item["csv"], gate_ns=[start, stop],
                   max_step_ns=step, rule=rule, target_ohm=target, tolerance_ohm=tol,
                   extent_ns=[rows[0][0], rows[-1][0]],
                   samples=sum(start <= t <= stop for t, _ in rows))
     if reason or result["samples"] < 2:
         return dict(result, status="partial", reason=reason or "too_few_samples",
                     margin_ohm=None, mean_ohm=None, minimum=None, maximum=None,
-                    envelope_margin_ohm=None)
+                    envelope_margin_ohm=None, guarded_margin_ohm=None)
     origin = points[0][1]
     mean = origin + math.fsum((b-a)*((x-origin)+(y-origin))/2
                               for (a, x), (b, y) in zip(points, points[1:]))/(stop-start)
     low = min(points, key=lambda p: p[1])
     high = max(points, key=lambda p: p[1])
-    envelope = tol-max(abs(low[1]-target), abs(high[1]-target))
-    margin = tol-abs(mean-target) if rule == "mean" else envelope
+    # Compare decimal instrument readings at inclusive specification boundaries.
+    t, limit, u = (Decimal(str(x)) for x in (target, tol, uncertainty))
+    envelope = limit-max(abs(Decimal(str(v))-t) for v in (low[1], high[1]))
+    margin = limit-abs(Decimal(str(mean))-t) if rule == "mean" else envelope
+    if margin >= u:
+        status, reason = "within", None
+    elif margin < -u:
+        status, reason = "over", "outside_limit"
+    else:
+        status, reason = "partial", "uncertainty_overlap"
     return dict(result, mean_ohm=mean, minimum=dict(ns=low[0], ohm=low[1]),
-                maximum=dict(ns=high[0], ohm=high[1]), envelope_margin_ohm=envelope,
-                margin_ohm=margin, status="over" if margin < 0 else "within")
+                maximum=dict(ns=high[0], ohm=high[1]), envelope_margin_ohm=float(envelope),
+                margin_ohm=float(margin), guarded_margin_ohm=float(margin-u),
+                status=status, reason=reason)
 
 
 def analyze(plan):
@@ -101,9 +114,12 @@ def analyze(plan):
     counts = Counter(r["status"] for r in coupons.values())
     rated = [key for key, row in coupons.items() if row["margin_ohm"] is not None]
     worst = min(rated, key=lambda key: coupons[key]["margin_ohm"], default=None)
+    guarded = min(rated, key=lambda key: coupons[key]["guarded_margin_ohm"], default=None)
     status = "over" if counts["over"] else "partial" if counts["partial"] else "within"
     return dict(stack=cfg["stack"], coupons=coupons, counts=counts, worst_id=worst,
                 minimum_margin_ohm=coupons[worst]["margin_ohm"] if worst else None,
+                guarded_worst_id=guarded,
+                minimum_guarded_margin_ohm=coupons[guarded]["guarded_margin_ohm"] if guarded else None,
                 incomplete=bool(counts["partial"]), sampled_status=status)
 
 

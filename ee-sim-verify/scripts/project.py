@@ -480,6 +480,14 @@ def markdown(report):
             details = f'输入 {spec["input_from"]}<br>' + details
         if row.get("missing_coverage_from"):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
+        if spec.get("tool") == "coupon" and "data" in row:
+            coupons = row["data"]["coupons"]
+            overlap = [key for key, c in coupons.items() if c.get("reason") == "uncertainty_overlap"]
+            missing = sum(c["status"] == "partial" for c in coupons.values()) - len(overlap)
+            if overlap:
+                details += f"<br>不确定度跨界 {len(overlap)} 张，" + "、".join(overlap[:4])
+            if missing:
+                details += f"<br>波形覆盖不足 {missing} 张"
         if spec.get("tool") == "choke" and row.get("data", {}).get("skipped"):
             skipped = row["data"]["skipped"]
             preview = "、".join(f'{r["hz"]:.9g} Hz ({r["reason"]})' for r in skipped[:4])
@@ -502,7 +510,7 @@ def markdown(report):
                 details += "<br>原始频点不足两个，无法检查间隔"
         label = LABELS[row["status"]]
         if row["status"] == "outside" and row["incomplete"]:
-            label += "，覆盖不全"
+            label += "，仍有待判定项" if spec.get("tool") == "coupon" else "，覆盖不全"
         fields = [spec["id"], spec.get("name", spec.get("tool")), spec.get("evidence", "未标明"),
                   label, details, spec.get("source", "未提供")]
         lines.append("| " + " | ".join(map(cell, fields)) + " |")

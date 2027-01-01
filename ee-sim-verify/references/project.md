@@ -351,3 +351,17 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
   ]
 }
 ```
+
+### 导出测试券复测清单
+
+从仓库根目录执行。首条命令预期返回 3，仍会写出报告。第二条命令读取报告生成 CSV，请使用尚不存在的输出路径。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/coupon-project.json --out reports/lot
+python3 ee-sim-verify/scripts/retest.py reports/lot.json --coupons --out reports/lot-retest.csv
+```
+
+- [示例计划](../assets/coupon-project.json)中峰值的不确定度区间覆盖上限。报告显示待判定的券号。[判据说明](../../ee-pcb-layout/references/impedance.md#读数靠近限值时如何处理)给出了边界取舍。不要给两种裕量指标另设 min 为 0，除非项目明确要求将跨界也判为超限。
+- `--coupons` 按检查和券号独立列出明确超限、测量区间跨界及波形覆盖不足的记录。source_path 由测试券计划目录和波形路径合成，相对路径以原项目计划目录为基准。CSV 保留层、窗口、最大采样间隔、规则、限值、U 和两种裕量。缺测时裕量留空。检查执行异常时在 unresolved 中标记并返回 3。成功导出返回 0，仅表示清单生成成功。
+- 跨界时优先核对测量链、参考件和 U 的适用性，缺测时补足窗口及采样密度。重新测量后保留原始报告并用新前缀复跑。compare.py 会检查同一券号的层、窗口、最大采样间隔、规则、目标、公差及 U。修改这些值会标为 coupon_criteria 变化。波形路径可以变，测试券和实物的对应关系仍需人工核实。
+- 此模式仅处理当前报告中的 coupon 检查。频率补测另用默认模式，`--align-with` 只用于频率对齐。

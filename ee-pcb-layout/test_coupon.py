@@ -67,6 +67,29 @@ class Coupons(unittest.TestCase):
         self.assertTrue(report["incomplete"])
         self.assertEqual(report["worst_id"], "bad")
 
+    def test_uncertainty_at_both_limits(self):
+        self.row["uncertainty_ohm"] = .1
+        for value, code in [(45.1, 0), (54.9, 0), (55.1, 3), (44.9, 3),
+                            (54.95, 3), (45.05, 3), (55.11, 1), (44.89, 1)]:
+            with self.subTest(value=value):
+                self.csv.write_text("time_ns,apparent_ohm\n" +
+                                    "".join(f"{t},{value}\n" for t in [.3, .5, .7, .9]))
+                result = self.run_plan(code)["coupons"]["P01-A"]
+                self.assertAlmostEqual(result["guarded_margin_ohm"], 4.9-abs(value-50))
+                if code == 3:
+                    self.assertEqual(result["reason"], "uncertainty_overlap")
+        for invalid in (-1, True, float("nan")):
+            self.row["uncertainty_ohm"] = invalid
+            self.run_plan(2)
+
+    def test_guarded_ranking(self):
+        self.cfg["coupons"].append(dict(self.row, id="avg", rule="mean", uncertainty_ohm=6))
+        report = self.run_plan(1)
+        self.assertEqual(report["worst_id"], "P01-A")
+        self.assertEqual(report["guarded_worst_id"], "avg")
+        self.assertAlmostEqual(report["minimum_guarded_margin_ohm"], -1.875)
+        self.assertTrue(report["incomplete"])
+
     def test_input_errors(self):
         self.cfg["coupons"].append(self.row)
         self.run_plan(2)

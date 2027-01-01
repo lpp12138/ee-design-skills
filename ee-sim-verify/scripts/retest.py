@@ -1,4 +1,4 @@
-"""Plan direct frequency measurements from project reports without rerunning any tool."""
+"""Plan frequency or PCB coupon measurements from project reports without rerunning any tool."""
 import argparse
 import csv
 import json
@@ -138,10 +138,44 @@ def write_plan(paths, stream):
     return summary
 
 
+def write_coupons(path, stream):
+    writer = csv.writer(stream, lineterminator="\n")
+    writer.writerow(["check_id", "coupon_id", "reason", "plan", "source_path", "layer",
+                     "start_ns", "stop_ns", "max_step_ns", "rule", "target_ohm",
+                     "tolerance_ohm", "uncertainty_ohm", "margin_ohm", "guarded_margin_ohm"])
+    counts, unresolved = {}, {}
+    for key, row in load(path).items():
+        if row["spec"]["tool"] != "coupon":
+            continue
+        counts[key] = 0
+        if row["status"] == "error" or not row.get("data", {}).get("coupons"):
+            unresolved[key] = "invalid_coupon_check"
+            continue
+        plan = Path(row["spec"]["args"][0])
+        for name, item in row["data"]["coupons"].items():
+            if item["status"] == "within":
+                continue
+            if item["status"] not in ("over", "partial"):
+                raise ValueError(f"Unexpected coupon status for {name}")
+            reason = item.get("reason") or "outside_limit"
+            writer.writerow([key, name, reason, plan, plan.parent/item["csv"], item["layer"],
+                             *item["gate_ns"], item["max_step_ns"], item["rule"],
+                             item["target_ohm"], item["tolerance_ohm"], item.get("uncertainty_ohm", 0),
+                             item["margin_ohm"], item.get("guarded_margin_ohm", item["margin_ohm"])])
+            counts[key] += 1
+        if not counts[key] and row["status"] != "within":
+            unresolved[key] = "check_project_criteria"
+    if not counts:
+        raise ValueError("No coupon checks in this report")
+    return dict(requests=sum(counts.values()), by_check=counts, unresolved=unresolved)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
-    parser.add_argument("--align-with", type=Path, help="Also request a shared direct grid for a second report")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--coupons", action="store_true", help="List out-of-limit or unresolved coupons")
+    mode.add_argument("--align-with", type=Path, help="Also request a shared direct grid for a second report")
     parser.add_argument("--out", type=Path, required=True, help="CSV of requested points by input")
     args = parser.parse_args()
     paths = [args.report] + ([args.align_with] if args.align_with else [])
@@ -150,11 +184,13 @@ def main():
             raise ValueError("Use two different reports for alignment")
         if args.out.resolve() in {p.resolve() for p in paths}:
             raise ValueError("Use a separate CSV output")
+        if args.coupons and args.out.exists():
+            raise ValueError("Choose an unused CSV path for coupon requests")
         args.out.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=args.out.parent) as tmp:
             staged = Path(tmp)/"requests.csv"
             with staged.open("w", newline="", encoding="utf-8") as stream:
-                summary = write_plan(paths, stream)
+                summary = write_coupons(args.report, stream) if args.coupons else write_plan(paths, stream)
             staged.replace(args.out)
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError, csv.Error) as exc:
         parser.error(str(exc))

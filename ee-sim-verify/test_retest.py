@@ -28,6 +28,64 @@ class RetestTests(unittest.TestCase):
         with path.open() as f:
             return json.loads(result.stdout), list(csv.DictReader(f))
 
+    def test_coupon_retest_and_comparison(self):
+        assets = ROOT.parent/"ee-pcb-layout/assets"
+        cfg = json.loads((assets/"coupon_guard.json").read_text())
+        cfg["stack"] = str(assets/"stack.json")
+        row = cfg["coupons"][0]
+        row["csv"] = "traces/one.csv"
+        folder = self.tmp/"factory"
+        (folder/"traces").mkdir(parents=True)
+        (folder/row["csv"]).write_bytes((assets/"coupon.csv").read_bytes())
+        plan = dict(checks=[dict(id="lot", tool="coupon", args=["factory/plan.json"])])
+        (self.tmp/"project.json").write_text(json.dumps(plan))
+        cfg["coupons"].extend([dict(row, id="ok", rule="mean"),
+                               dict(row, id="gap", max_step_ns=.1),
+                               dict(row, id="fail", uncertainty_ohm=.5)])
+
+        def run(name, code):
+            (folder/"plan.json").write_text(json.dumps(cfg))
+            p = subprocess.run([sys.executable, ROOT/"scripts/project.py", "project.json",
+                                "--out", name], cwd=self.tmp, capture_output=True)
+            self.assertEqual(p.returncode, code, p.stderr)
+
+        run("before", 1)
+        md = (self.tmp/"before.md").read_text()
+        self.assertIn("不确定度跨界 1 张", md)
+        self.assertIn("波形覆盖不足 1 张", md)
+        summary, rows = self.generate("before.json", "--coupons")
+        self.assertEqual(summary["requests"], 3)
+        self.assertEqual({r["coupon_id"]: r["reason"] for r in rows},
+                         {"P01-A": "uncertainty_overlap", "gap": "sampling_gap", "fail": "outside_limit"})
+        self.assertEqual(rows[0]["source_path"], "factory/traces/one.csv")
+        self.assertEqual(float(rows[0]["guarded_margin_ohm"]), -2.2)
+        self.assertEqual(rows[1]["margin_ohm"], "")
+        for r in cfg["coupons"]:
+            r.update(rule="mean", max_step_ns=.2)
+        run("after", 0)
+        p = subprocess.run([sys.executable, ROOT/"scripts/compare.py", "before.json",
+                            "after.json", "--out", "diff"], cwd=self.tmp, capture_output=True)
+        self.assertEqual(p.returncode, 3, p.stderr)
+        diff = json.loads((self.tmp/"diff.json").read_text())
+        self.assertEqual(diff["counts"], {"changed": 1})
+        self.assertEqual(diff["results"][0]["changes"], ["coupon_criteria"])
+
+    def test_coupon_example(self):
+        result = subprocess.run([sys.executable, ROOT/"scripts/project.py",
+                                 ROOT/"assets/coupon-project.json", "--out", "board"],
+                                cwd=self.tmp, capture_output=True)
+        self.assertEqual(result.returncode, 3, result.stderr)
+        summary, rows = self.generate("board.json", "--coupons")
+        self.assertEqual(summary["requests"], 1)
+        self.assertEqual(rows[0]["uncertainty_ohm"], "1.2")
+        self.assertEqual(rows[0]["source_path"], "../../ee-pcb-layout/assets/coupon.csv")
+        path = self.tmp/"requests.csv"
+        original = path.read_bytes()
+        result = subprocess.run([sys.executable, ROOT/"scripts/retest.py", "board.json",
+                                 "--coupons", "--out", path], cwd=self.tmp, capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(path.read_bytes(), original)
+
     def test_align_two_real_reports(self):
         for name, code in [("a", 1), ("b", 3)]:
             p = subprocess.run([sys.executable, ROOT/"scripts/project.py", ROOT/f"assets/sweep-{name}.json",

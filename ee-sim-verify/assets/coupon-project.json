@@ -1,0 +1,17 @@
+{
+  "title": "合成测试券复核",
+  "checks": [
+    {
+      "id": "PCB-COUPON",
+      "tool": "coupon",
+      "name": "阻抗包络与测量不确定度",
+      "args": ["../../ee-pcb-layout/assets/coupon_guard.json"],
+      "source": "演示要求 50 ± 5 Ω，按峰值和假设的 ±1.2 Ω 区间判定",
+      "evidence": "合成波形，非实测",
+      "metrics": [
+        {"path": "minimum_margin_ohm", "unit": "Ω", "label": "读数裕量"},
+        {"path": "minimum_guarded_margin_ohm", "unit": "Ω", "label": "扣除不确定度后的裕量"}
+      ]
+    }
+  ]
+}
