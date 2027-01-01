@@ -98,7 +98,7 @@ def read_sweep(path, cfg, repeat=False, ambient=False):
     columns, expected = receiver_check(cfg, repeat)
     required = [cfg["frequency"], cfg["reading"], *columns.values()]
     check = cfg.get("attenuation_check",{})
-    floor = not ambient and ("floor_column" in check or "min_clearance_db" in check)
+    floor = not ambient and "floor_column" in check
     if floor:
         required.append(check["floor_column"])
         if number(check["min_clearance_db"]) < 0:
@@ -226,13 +226,37 @@ def check_ambient(report, points, path, headroom):
     return paired
 
 
-def check_attenuation(report, points, path):
+def load_floor(path, cfg, repeat):
+    rows = {f:(raw,actual,issues) for f,raw,actual,issues in read_sweep(path,cfg,repeat=repeat)}
+    if not rows:
+        raise ValueError("Empty noise floor sweep")
+    return rows, dict(file=path.name, source_path=str(path), valid_hz=[], issues=[])
+
+
+def paired_floor(entry, f, settings):
+    rows, meta = entry
+    if f not in rows:
+        meta["issues"].append(dict(hz=f,reason="floor_missing"))
+        return None
+    raw, actual, issues = rows[f]
+    mismatch = {k for k,v in actual.items() if settings[k] != v}
+    if issues or mismatch:
+        meta["issues"].append(dict(hz=f,reason="floor_settings",raw=raw,observed=actual,
+                                   fields=sorted(mismatch.union(issues))))
+        return None
+    meta["valid_hz"].append(f)
+    return raw
+
+
+def check_attenuation(report, points, path, noise_floors=None):
     """Compare input-referred readings. Internal attenuation is already compensated."""
     cfg = report["profile"]
     tolerance = number(cfg["attenuation_check"]["max_delta_db"])
     rows = {f:(raw,actual,issues) for f,raw,actual,issues in read_sweep(path,cfg,repeat=True)}
     if not rows:
         raise ValueError("Empty attenuation repeat")
+    floors = {stage:load_floor(source,cfg,stage=="repeat")
+              for stage,source in zip(("base","repeat"),noise_floors or [])}
     problems, valid, pairs = [], [], []
     worst = None
     for point in points:
@@ -248,11 +272,11 @@ def check_attenuation(report, points, path):
                                  fields=sorted(set(issues))))
             continue
         evidence = {}
-        if "floor_dbuv" in actual:
+        if floors or "floor_dbuv" in actual:
             minimum = number(cfg["attenuation_check"]["min_clearance_db"])
             fields = []
             for stage, reading, settings in (("base",point["raw"],point["observed"]),("repeat",raw,actual)):
-                floor = settings["floor_dbuv"]
+                floor = paired_floor(floors[stage],f,settings) if floors else settings["floor_dbuv"]
                 clearance = number(reading-floor) if floor is not None else None
                 evidence[stage+"_floor_dbuv"] = floor
                 evidence[stage+"_clearance_db"] = clearance
@@ -273,6 +297,8 @@ def check_attenuation(report, points, path):
             problems.append(dict(pair,reason="attenuation_shift"))
     report["attenuation"] = dict(pairs=pairs,file=path.name,source_path=str(path),valid_hz=valid,
                                  issues=problems,worst=worst)
+    if floors:
+        report["attenuation"]["floors"] = {stage+"_floor":meta for stage,(_,meta) in floors.items()}
     if problems:
         report["sampled_status"] = "partial"
 
@@ -285,7 +311,7 @@ def export_attenuation(path, report, points):
     cfg = report["profile"]["attenuation_check"]
     with path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
-        floor_keys = ["base_floor_dbuv","base_clearance_db","repeat_floor_dbuv","repeat_clearance_db"] if "floor_column" in cfg else []
+        floor_keys = ["base_floor_dbuv","base_clearance_db","repeat_floor_dbuv","repeat_clearance_db"] if "min_clearance_db" in cfg else []
         writer.writerow(["Hz","base_att_db","observed_repeat_att_db","base_raw_dBuV",
                          "repeat_raw_dBuV","delta_db","max_delta_db","margin_db","status","fields",*floor_keys])
         for point in points:
@@ -304,6 +330,8 @@ def main():
     parser.add_argument("profile", type=Path)
     parser.add_argument("--reserve-db", type=number, default=0)
     parser.add_argument("--attenuation-repeat", type=Path, help="Repeat at higher internal attenuation")
+    parser.add_argument("--noise-floors", nargs=2, type=Path, metavar=("BASE","REPEAT"),
+                        help="Independent input-referred noise sweeps for the two attenuation settings")
     parser.add_argument("--attenuation-csv", type=Path, help="Write paired receiver readings and exceptions")
     parser.add_argument("--ambient", type=Path, help="DUT-off CSV acquired with the same settings")
     parser.add_argument("--ambient-headroom-db", type=number, help="Required background clearance below reserved limit")
@@ -318,6 +346,12 @@ def main():
             parser.error("Specify attenuation_check and --attenuation-repeat together")
         if a.attenuation_repeat and "receiver" not in cfg:
             parser.error("Attenuation comparison requires receiver settings")
+        check = cfg.get("attenuation_check",{})
+        if a.noise_floors or "min_clearance_db" in check or "floor_column" in check:
+            if bool(a.noise_floors) == ("floor_column" in check) or "min_clearance_db" not in check:
+                parser.error("Provide min_clearance_db with exactly one of floor_column or --noise-floors")
+            if number(check["min_clearance_db"]) < 0:
+                parser.error("Expected nonnegative floor clearance")
         report, points = analyze(a.sweep, cfg, a.reserve_db)
         report["source_path"] = str(a.sweep)
         inputs = [a.sweep, a.profile]
@@ -333,7 +367,11 @@ def main():
             if any(a.attenuation_repeat.samefile(p) for p in inputs):
                 parser.error("Use an independent repeat capture")
             inputs.append(a.attenuation_repeat)
-            check_attenuation(report,points,a.attenuation_repeat)
+            for floor in a.noise_floors or []:
+                if any(floor.samefile(p) for p in inputs):
+                    parser.error("Use independent noise floor captures")
+                inputs.append(floor)
+            check_attenuation(report,points,a.attenuation_repeat,a.noise_floors)
         if a.svg:
             if a.svg.suffix.lower() != ".svg":
                 parser.error("Expected .svg output")

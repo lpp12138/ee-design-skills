@@ -666,6 +666,11 @@ def markdown(report):
                         f'缺测 {issues["attenuation_missing"]} 点，设置不符 {issues["attenuation_settings"]} 点')
             if issues["attenuation_floor"]:
                 details += f'，噪底缺测或余量不足 {issues["attenuation_floor"]} 点'
+            for stage,meta in row["data"]["attenuation"].get("floors",{}).items():
+                name = "原扫" if stage == "base_floor" else "复扫"
+                counts = Counter(p["reason"] for p in meta["issues"])
+                details += (f'<br>{name}噪底 {cell(meta["file"])}，缺测 {counts["floor_missing"]} 点，'
+                            f'设置不符 {counts["floor_settings"]} 点')
         if spec.get("tool") == "prescan" and row.get("data", {}).get("ambient"):
             ambient = row["data"]["ambient"]
             issues = Counter(p["reason"] for p in ambient["issues"])

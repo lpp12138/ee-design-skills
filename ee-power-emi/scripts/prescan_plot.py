@@ -179,7 +179,7 @@ def svg(report, points, background):
             label(a,736,marker,orange,17,"middle",700)
             out.append("</g>")
         reasons = list(failures.values())
-        if "floor_column" in cfg:
+        if "min_clearance_db" in cfg:
             label(42,972,f'F   Floor missing or insufficient clearance · {reasons.count("attenuation_floor")}'
                   f'   /   required {float(cfg["min_clearance_db"]):g} dB',orange,14)
         label(42,952,f'Outside band · {reasons.count("attenuation_shift")}',red,16,weight=700)

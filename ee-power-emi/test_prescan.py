@@ -300,3 +300,17 @@ class PreScanTests(unittest.TestCase):
                        {"floor_column":"dBuV","min_clearance_db":3},
                        {"floor_column":"Floor","min_clearance_db":-1}):
             self.assertIsNone(self.attenuation(2,update=update))
+
+    def test_independent_floor_files_are_distinct(self):
+        assets = ROOT/"assets"
+        base, repeat = assets/"noise-base.csv", assets/"noise-repeat.csv"
+        for profile,files in [("floor-files.json",[]),("floor.json",[base,repeat]),
+                              ("floor-files.json",[base,base]),("floor-files.json",[base,assets/"floor-repeat.csv"])]:
+            cmd = [sys.executable,ROOT/"scripts/prescan.py",assets/"floor-base.csv",assets/profile,
+                   "--attenuation-repeat",assets/"floor-repeat.csv"]
+            if files:
+                cmd.extend(["--noise-floors",*files])
+            p = subprocess.run(cmd,capture_output=True,text=True)
+            self.assertEqual(p.returncode,2)
+            self.assertFalse(p.stdout)
+            self.assertNotIn("Traceback",p.stderr)

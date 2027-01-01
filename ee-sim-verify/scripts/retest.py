@@ -16,6 +16,7 @@ def separate(row):
     if tool == "prescan" and ("ambient" in data or "attenuation" in data):
         stages = {"input": data}
         stages.update({k:data[k] for k in ("ambient","attenuation") if k in data})
+        stages.update(data.get("attenuation",{}).get("floors",{}))
     elif tool == "cascade":
         stages = {str(i): stage for i, stage in enumerate(data["stages"], 1)}
     elif tool in ("deembed", "transducer", "feed", "osl") or (tool=="match_loss" and "inputs" in data):
@@ -153,27 +154,43 @@ def write_plan(paths, stream):
         for row in rows:
             background = row["data"].get("ambient", {}) if row["spec"]["tool"] == "prescan" else {}
             repeat = row["data"].get("attenuation", {}) if row["spec"]["tool"] == "prescan" else {}
+            floors = {stage:(set(meta["valid_hz"]),{p["hz"]:p["reason"] for p in meta["issues"]})
+                      for stage,meta in repeat.get("floors",{}).items()}
+            insufficient = {p["hz"] for p in repeat.get("issues",[]) if p["reason"]=="attenuation_floor"
+                            and any(p.get(stage+"_clearance_db") is not None for stage in p["fields"])}
             paired.append((set(background.get("valid_hz", [])),
                            {p["hz"]: p["reason"] for p in background.get("issues", [])},
                            set(repeat.get("valid_hz", [])),
-                           {p["hz"]: p["reason"] for p in repeat.get("issues", [])}))
+                           {p["hz"]: p["reason"] for p in repeat.get("issues", [])},floors,insufficient))
         counts[key] = 0
         for f, reason in additions(rows):
             if f is None:
                 unresolved[key] = reason
                 continue
-            for path, inputs, present, (off, issues, valid, shifts) in zip(paths, stages, seen, paired):
+            for path, inputs, present, (off, issues, valid, shifts, floors, insufficient) in zip(paths, stages, seen, paired):
+                invalid_floor = any(f in bad for _,bad in floors.values())
+                low_floor_margin = shifts.get(f) == "attenuation_floor" and (not invalid_floor or f in insufficient)
                 for stage, (file, source, interpolated) in inputs.items():
                     why = reason
-                    if stage == "ambient" and "input" in inputs:
+                    if stage in floors:
+                        known,bad = floors[stage]
+                        if f in bad:
+                            why = bad[f]
+                        elif low_floor_margin:
+                            why = "attenuation_floor"
+                        elif f in known or f in present:
+                            continue
+                        else:
+                            why = "floor_missing"
+                    elif stage == "ambient" and "input" in inputs:
                         if f in off and f not in issues:
                             continue
                         why = issues.get(f, "ambient_missing")
                     elif stage == "attenuation" and "input" in inputs:
-                        if f in valid and f not in shifts:
+                        if (invalid_floor and not low_floor_margin) or (f in valid and f not in shifts):
                             continue
                         why = shifts.get(f, "attenuation_missing")
-                    elif shifts.get(f) in ("attenuation_shift","attenuation_floor"):
+                    elif shifts.get(f) == "attenuation_shift" or low_floor_margin:
                         why = shifts[f]
                     elif issues.get(f) == "ambient_high":
                         why = "ambient_high"

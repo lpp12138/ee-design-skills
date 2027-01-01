@@ -148,3 +148,19 @@ python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/floor-base.csv ee-po
 在两次接收机设置均有效后，分别计算原扫和复扫的输入读数减本档噪底。两者都达到示例设置的 6 dB 才比较变化量。6 dB 仅用于演示，不是通用合规标准。此计算不扣除噪声功率。
 
 示例返回 2，四个原扫点保留，只有 150 kHz 可以比较。154 kHz 复扫和 158 kHz 原扫均只高出噪底 4 dB，162 kHz 复扫噪底缺测。SVG 标记 F，CSV 的 fields 列标明 base 或 repeat。复测计划为这些点同时安排原扫和复扫，便于调整接收机设置后重建可比的一对数据。若原扫或复扫本身缺测、设置不符，先处理采集问题再核对噪底。
+
+### 直接读取四份独立采集文件
+
+仪器分别导出两档信号和两档噪底时，可用 [独立文件配置](../assets/floor-files.json) 和 [复测工程](../../ee-sim-verify/assets/floor-project.json)。保留 `min_clearance_db`，移除 `floor_column`，按原扫、复扫顺序向 `--noise-floors` 传入两个 CSV。四份文件使用相同的表头映射、频率单位、读数单位和跳过行数。原扫或复扫文件中额外的噪底列此时不参与判定。
+
+```sh
+cd ee-power-emi
+python3 scripts/prescan.py assets/floor-base.csv assets/floor-files.json --attenuation-repeat assets/floor-repeat.csv --noise-floors assets/noise-base.csv assets/noise-repeat.csv --attenuation-csv paired.csv
+cd ..
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/floor-project.json --out floor-check
+python3 ee-sim-verify/scripts/retest.py floor-check.json --out floor-retest.csv
+```
+
+对设置有效的信号对，按精确频率匹配各档噪底。检波器、RBW、内部衰减、驻留时间须与对应信号行一致。缺测不插值。查 `attenuation.floors` 可定位文件路径、缺失频点和不一致的字段。脚本检查输入文件是否重复，无法验证复制文件的实际采集来源。
+
+示例预扫返回 2 并保留部分结果，工程返回 3。154 kHz 复扫噪底余量不足，重新采集两档信号和两档噪底。158 kHz 原扫噪底驻留时间不符，只重测 noise-base.csv 对应行。162 kHz 缺少复扫噪底，只补 noise-repeat.csv 对应行。复测表合计 6 行。若更新接收机设置，应相应更新信号和噪底记录，再运行原工程复核。

@@ -1,0 +1,42 @@
+{
+  "title": "分档噪底复核（合成数据）",
+  "checks": [
+    {
+      "id": "EMI-ATT",
+      "name": "提高内部衰减后复测",
+      "tool": "prescan",
+      "args": [
+        "../../ee-power-emi/assets/floor-base.csv",
+        "../../ee-power-emi/assets/floor-files.json",
+        "--attenuation-repeat",
+        "../../ee-power-emi/assets/floor-repeat.csv",
+        "--noise-floors",
+        "../../ee-power-emi/assets/noise-base.csv",
+        "../../ee-power-emi/assets/noise-repeat.csv",
+        "--reserve-db",
+        "3"
+      ],
+      "sweep": {
+        "required_hz": [
+          150000,
+          162000
+        ],
+        "max_gap_hz": 4000
+      },
+      "source": "示例限值 50 dBµV，预留 3 dB，允许变化 1 dB，噪底余量至少 6 dB",
+      "evidence": "内部衰减从 10 dB 提高到 20 dB",
+      "metrics": [
+        {
+          "path": "worst.remaining_db",
+          "unit": "dB",
+          "label": "原扫剩余裕量"
+        },
+        {
+          "path": "attenuation.worst.delta_db",
+          "unit": "dB",
+          "label": "最大绝对变化处的有符号差"
+        }
+      ]
+    }
+  ]
+}

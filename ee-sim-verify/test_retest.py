@@ -302,3 +302,30 @@ class RetestTests(unittest.TestCase):
         self.assertEqual([(float(r["hz"]),r["stage"]) for r in rows],
                          [(f,s) for f in (154000,158000,162000) for s in ("input","attenuation")])
         self.assertEqual({r["reason"] for r in rows},{"attenuation_floor"})
+
+    def test_independent_floor_evidence_and_selective_retest(self):
+        assets = ROOT.parent/"ee-power-emi/assets"
+        plan = json.loads((ROOT/"assets/floor-project.json").read_text())
+        args = plan["checks"][0]["args"]
+        for i in (0,1,3,5,6):
+            args[i] = Path(args[i]).name
+            (self.tmp/args[i]).write_bytes((assets/args[i]).read_bytes())
+        (self.tmp/"plan.json").write_text(json.dumps(plan))
+        def run(code):
+            p = subprocess.run([sys.executable,ROOT/"scripts/project.py","plan.json","--out","paired"],
+                               cwd=self.tmp,capture_output=True,text=True)
+            self.assertEqual(p.returncode,code,p.stderr)
+            return json.loads((self.tmp/"paired.json").read_text())["results"][0]
+        data = run(3)["data"]["attenuation"]
+        self.assertEqual(data["valid_hz"],[150000])
+        self.assertEqual(data["floors"]["base_floor"]["issues"][0]["fields"],["dwell_ms"])
+        self.assertIn("复扫噪底 noise-repeat.csv，缺测 1 点",(self.tmp/"paired.md").read_text())
+        _, rows = self.generate("paired.json")
+        self.assertEqual(len(rows),6)
+        self.assertEqual([(r["file"],float(r["hz"]),r["reason"]) for r in rows[4:]],[
+            ("noise-base.csv",158000,"floor_settings"),("noise-repeat.csv",162000,"floor_missing")])
+        base,repeat = self.tmp/args[5],self.tmp/args[6]
+        base.write_text(base.read_text().replace("158000,40,PK,9000,14","158000,38,PK,9000,12"))
+        repeat.write_text(repeat.read_text().replace("154000,41","154000,39")+"162000,37,PK,9000,12,20\n")
+        self.assertEqual(run(0)["status"],"within")
+        self.assertFalse(self.generate("paired.json")[1])
