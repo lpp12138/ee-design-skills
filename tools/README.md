@@ -17,6 +17,18 @@ make verify > /tmp/ee-verify.json
 
 进度与回归日志写入标准错误。JSON 的 checks 分组记录结果，status 为 passed、failed 或 missing。任一组失败时总状态为 failed，其次为 missing，只有全部通过才返回 passed。某组失败或缺少工具时仍尝试其他组。需要精确区分退出码时直接运行 `python3 -B tools/local_check.py`，0 表示通过，1 表示失败，3 表示缺少工具。make 会将非零状态汇总为自身的错误码。
 
+### 加快本地迭代
+
+默认每次只运行一组。可按机器的 CPU 和内存调整并发组数。每组仍用独立解释器，并行时各组完成后整段打印日志，JSON 始终按选定顺序排列。
+
+```sh
+TEST_JOBS=3 make test
+python3 -B tools/regression.py --jobs 2 --suite ee-rf --suite ee-power-emi
+TEST_JOBS=3 VERIFY_LIMA=field make verify > /tmp/ee-verify.json
+```
+
+`--jobs` 优先于环境变量 `TEST_JOBS`，两者均要求正整数。重复传入 `--suite` 可选择多组，组名见 `--help`。选跑结果仅覆盖指定组。完整验证会将并发设置传给主机和 Lima 客户机，KiCad 与 openEMS 仍按原顺序执行。
+
 ### 看懂每组回归结果
 
 只跑基础回归时可用 `make test > /tmp/ee-tests.json`。工程样例、验证工具和各技能使用独立 Python 进程。某组失败或找不到测试时会记录失败，继续执行其余组。控制台保留 traceback。完整验证的 checks.host 和可选的 checks.linux 使用同一份报告格式。
@@ -24,6 +36,7 @@ make verify > /tmp/ee-verify.json
 | 字段 | 含义 |
 | --- | --- |
 | tests、skipped | unittest 计入的测试总数和跳过的条目数。测试总数包括失败与跳过项 |
+| jobs、wall_seconds | 并发上限（最多为选中的组数）和整轮回归的实际耗时秒数。并行时各组耗时有重叠 |
 | failed_suites | 未通过的测试组名，空列表表示各组均成功 |
 | suites | 以测试组名索引，记录状态、耗时秒数和该组测试数 |
 | failures、errors | 断言失败、测试执行异常的用例 ID |

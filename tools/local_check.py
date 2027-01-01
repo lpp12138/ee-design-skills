@@ -15,7 +15,8 @@ def jobs(instance):
     guest = []
     if instance:
         guest = ["limactl", "shell", "--workdir", "/repo", instance, "--"]
-        yield "linux", [*guest, "make", "test"]
+        settings = ["env", "TEST_JOBS=" + os.environ["TEST_JOBS"]] if "TEST_JOBS" in os.environ else []
+        yield "linux", [*guest, *settings, "make", "test"]
     yield "openems", [*guest, "python3" if guest else sys.executable, "-B", "tools/openems_check.py"]
 
 

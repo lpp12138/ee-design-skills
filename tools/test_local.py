@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import regression
 import local_check
@@ -51,6 +52,52 @@ class LocalTests(unittest.TestCase):
             self.assertEqual(result["skipped"], 1)
             self.assertEqual(result["suites"]["broken"]["failures"], ["test_same.Example.test_case"])
             self.assertEqual(result["suites"]["last"]["status"], "passed")
+
+    def test_parallel_suites(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folders = {}
+            for name, peer in (("first", "second"), ("second", "first")):
+                folder = Path(tmp)/name
+                folder.mkdir()
+                folders[name] = folder
+                (folder/"test_pair.py").write_text(f"""import unittest
+import time
+from pathlib import Path
+
+class Pair(unittest.TestCase):
+    def test_overlap(self):
+        root = Path(__file__).resolve().parents[1]
+        (root/'{name}.ready').touch()
+        for _ in range(200):
+            if (root/'{peer}.ready').exists():
+                break
+            time.sleep(.01)
+        else:
+            self.fail('peer did not start')
+        if '{name}' == 'first':
+            self.fail('intentional')
+""")
+            with tempfile.TemporaryFile(mode="w+") as log:
+                result = regression.run(folders, log, jobs=10)
+                log.seek(0)
+                self.assertIn("AssertionError: intentional", log.read())
+            self.assertEqual(list(result["suites"]), list(folders))
+            self.assertEqual(result["jobs"], 2)
+            self.assertGreater(result["wall_seconds"], 0)
+            self.assertEqual(result["failed_suites"], ["first"])
+            self.assertEqual(result["tests"], 2)
+
+    def test_job_settings(self):
+        with patch.dict(os.environ, TEST_JOBS="3"):
+            commands = dict(local_check.jobs("field"))
+            self.assertEqual(commands["linux"][-4:], ["env", "TEST_JOBS=3", "make", "test"])
+            self.assertNotIn("TEST_JOBS=3", commands["openems"])
+        for args in (["--jobs", "0"], ["--suite", "unknown"], []):
+            proc = subprocess.run([sys.executable, "-B", regression.__file__, *args],
+                                  env=dict(os.environ, TEST_JOBS="invalid"),
+                                  text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 2)
+            self.assertEqual(proc.stdout, "")
 
     def test_mesh_shift_and_readback(self):
         row = dict(far_field=dict(peak_directivity_dbi=2, radiation_efficiency=1),
