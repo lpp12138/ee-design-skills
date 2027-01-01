@@ -1,5 +1,6 @@
 """Stream a two-channel scope export and measure complete 30–70% I²C edges."""
 import csv
+from decimal import Decimal
 import math
 from pathlib import Path
 
@@ -61,6 +62,13 @@ class _Line:
         self.side = None
         self.previous = None
         self.start = None
+
+    def interrupt(self):
+        if self.start is not None:
+            self.results["rise" if self.side == "low" else "fall"]["incomplete_count"] += 1
+        self.start = self.side = self.previous = None
+        if self.clock:
+            self.clock.interrupt()
 
     def sample(self, t, v):
         # Decimal CSV values at exactly 30% or 70% can differ by one float ULP.
@@ -132,7 +140,35 @@ class _Line:
         return self.results
 
 
-def analyze(path, vdd, tr_ns, tf_ns, clock=None):
+class Coverage:
+    """Audit all adjacent timestamps, including stable plateaus, in one pass."""
+    def __init__(self, limit_ns):
+        if not math.isfinite(limit_ns) or limit_ns <= 0:
+            raise ValueError("Expected a positive finite sample gap limit in ns")
+        self.limit = Decimal(str(limit_ns))
+        self.last = self.maximum = None
+        self.report = dict(limit_ns=limit_ns, gaps=0, samples=0, first_gap=None, worst=None)
+
+    def sample(self, timestamp, line):
+        now = Decimal(timestamp)
+        last, self.last = self.last, now
+        self.report["samples"] += 1
+        if last is None:
+            return False
+        gap = (now - last) * 10**9
+        if self.maximum is None or gap > self.maximum:
+            self.maximum = gap
+            self.report["worst"] = dict(start_s=float(last), end_s=float(now),
+                                        gap_ns=float(gap), end_line=line)
+        if gap <= self.limit:
+            return False
+        if not self.report["gaps"]:
+            self.report["first_gap"] = self.report["worst"]
+        self.report["gaps"] += 1
+        return True
+
+
+def analyze(path, vdd, tr_ns, tf_ns, clock=None, coverage=None):
     """Return scl/sda results by direction. Only resolved edges contribute to count."""
     if not all(math.isfinite(x) and x > 0 for x in (vdd, tr_ns, tf_ns)):
         raise ValueError("Supply voltage and rise/fall limits must be finite and positive")
@@ -146,14 +182,17 @@ def analyze(path, vdd, tr_ns, tf_ns, clock=None):
         count = 0
         for row in rows:
             try:
-                t, clock, data = (float(row[k]) for k in keys)
-                if not all(map(math.isfinite, (t, clock, data))):
+                t, clock_v, data = (float(row[k]) for k in keys)
+                if not all(map(math.isfinite, (t, clock_v, data))):
                     raise ValueError
             except (TypeError, ValueError) as exc:
                 raise ValueError(f"Line {rows.line_num}: expected finite time and voltage") from exc
             if last is not None and (t <= last or not math.isfinite((t - last) * 1e9)):
                 raise ValueError(f"Line {rows.line_num}: expected increasing times with finite gaps")
-            scl.sample(t, clock)
+            if coverage and coverage.sample(row["time_s"], rows.line_num):
+                scl.interrupt()
+                sda.interrupt()
+            scl.sample(t, clock_v)
             sda.sample(t, data)
             last = t
             count += 1
