@@ -1,0 +1,16 @@
+{
+  "title": "光电二极管跨阻读出",
+  "checks": [{
+    "id": "TIA-01",
+    "tool": "tia",
+    "name": "结电容、并联电阻与暗电流联合工况",
+    "args": ["../../ee-analog-precision/assets/tia-shunt.json"],
+    "source": "示例预算，非真实器件限值",
+    "evidence": "2.2 pF 外接补偿，300 K，10 Hz 至 500 kHz",
+    "metrics": [
+      {"path": "installed.worst.phase_deg.value", "label": "相位裕量", "unit": "°", "min": 55},
+      {"path": "installed.worst.bandwidth_hz.value", "label": "带宽", "unit": "Hz", "min": 600000},
+      {"path": "installed.worst.noise_uv.value", "label": "输出噪声", "unit": "µV RMS", "max": 70}
+    ]
+  }]
+}

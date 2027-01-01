@@ -500,6 +500,12 @@ def markdown(report):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
+        if spec.get("tool") == "tia" and row.get("data", {}).get("criteria", {}).get("diode_cases"):
+            installed = row["data"]["installed"]
+            noise = installed["cases"][installed["worst"]["noise_uv"]["case_index"]]
+            details += (f'<br>最高噪声工况 {cell(noise["sensor"]["name"])}，'
+                        f'并联电阻贡献 {noise["contributions_uv"]["shunt"]:.5g} µV RMS'
+                        f'<br>最小带宽工况 {cell(installed["worst"]["bandwidth_hz"]["sensor"])}')
         if spec.get("tool") == "hotplug" and row.get("data", {}).get("criteria"):
             inputs = row["data"]["criteria"]
             for name, case in inputs.get("cases", {"输入": inputs}).items():

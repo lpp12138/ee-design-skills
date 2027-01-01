@@ -53,7 +53,7 @@ def moments(lo, hi, scale, damping):
     return i0/(math.tau*scale), i2/(math.tau*scale)
 
 
-def evaluate(cfg, diode, cf):
+def evaluate(cfg, diode, cf, sensor=None):
     rf,g,ft,temp = (checked(cfg[k],True) for k in ("rf_ohm","dc_gain","gbw_hz","temperature_k"))
     if g <= 1:
         raise ValueError("DC gain must exceed unity")
@@ -63,24 +63,32 @@ def evaluate(cfg, diode, cf):
     tau = g/(math.tau*ft)
     tf = rf*cf*1e-12
     tn = tf+rf*(diode+checked(cfg["input_pf"]))*1e-12
-    # L = g(1+s*tf)/[(1+s*tau)(1+s*tn)]
-    w = math.sqrt(root((tau*tn)**2, tau*tau+tn*tn-(g*tf)**2, g*g-1))
-    phase = math.atan(w*tf)-math.atan(w*tau)-math.atan(w*tn)
-    scale = math.sqrt(tau*tn/(1+g))
-    d = (tau+tn+g*tf)/((1+g)*scale)
+    # L = g(1+s*tf)/[(1+s*tau)(b+s*tn)], b is the DC noise gain.
+    conductance = 1/sensor["shunt_ohm"] if sensor else 0.
+    b = 1 + rf*conductance
+    if g <= b:
+        raise ValueError("DC loop gain must exceed unity for crossover screening")
+    w = math.sqrt(root((tau*tn)**2, (b*tau)**2+tn*tn-(g*tf)**2, g*g-b*b))
+    phase = math.atan(w*tf)-math.atan(w*tau)-math.atan(w*tn/b)
+    scale = math.sqrt(tau*tn/(b+g))
+    d = (b*tau+tn+g*tf)/((b+g)*scale)
     f0 = 1/(math.tau*scale)
     bw = f0*math.sqrt(root(1,d*d-2,1))
     peak = math.sqrt(max(0,1-d*d/2))
     peak_db = -10*math.log10((1-peak*peak)**2+(d*peak)**2) if peak else 0.
     i0,i2 = moments(lo,hi,scale,d)
-    dc = g/(1+g)
+    dc = g/(b+g)
+    dark = sensor["dark_na"] if sensor else checked(cfg["dark_na"])
     z2 = (rf*dc)**2*i0
     power = dict(feedback=4*KB*temp/rf*z2,
                  current=(checked(cfg["in_pa_sqrt_hz"])*1e-12)**2*z2,
-                 shot=2*Q*(checked(cfg["dark_na"])*1e-9+checked(cfg["photo_ua"])*1e-6)*z2,
-                 voltage=(checked(cfg["en_nv_sqrt_hz"])*1e-9*dc)**2*(i0+(tn/scale)**2*i2))
+                 shot=2*Q*(dark*1e-9+checked(cfg["photo_ua"])*1e-6)*z2,
+                 voltage=(checked(cfg["en_nv_sqrt_hz"])*1e-9*dc)**2*(b*b*i0+(tn/scale)**2*i2))
+    if sensor:
+        power["shunt"] = 4*KB*temp*conductance*z2
     rms = math.sqrt(math.fsum(power.values()))*1e6
-    return dict(diode_pf=diode,total_cf_pf=cf,crossover_hz=w/math.tau,
+    return dict(sensor=sensor, dc_noise_gain=b, dc_transimpedance_ohm=rf*dc,
+                diode_pf=diode,total_cf_pf=cf,crossover_hz=w/math.tau,
                 phase_deg=180+math.degrees(phase),bandwidth_hz=bw,peak_hz=f0*peak,
                 peak_db=peak_db,noise_uv=rms,dominant=max(power,key=power.get),
                 contributions_uv={k:math.sqrt(v)*1e6 for k,v in power.items()})
@@ -91,7 +99,22 @@ def analyze(cfg):
     low,high = cfg["feedback_stray_pf"]
     if tol>=1 or checked(low)>checked(high):
         raise ValueError("Check capacitor tolerance and stray bounds")
-    loads = sorted({checked(c,True) for c in cfg["diode_pf"]})
+    if "shunt_ohm" in cfg:
+        raise ValueError("Place shunt_ohm inside a named diode_cases entry")
+    if "diode_cases" in cfg:
+        sensors = cfg["diode_cases"]
+        if not isinstance(sensors, dict) or "diode_pf" in cfg or "dark_na" in cfg:
+            raise ValueError("Use named diode_cases instead of diode_pf and dark_na")
+        loads = []
+        for name, sensor in sensors.items():
+            if (not name.strip() or not isinstance(sensor, dict)
+                    or set(sensor) != {"diode_pf", "dark_na", "shunt_ohm"}):
+                raise ValueError("Each named sensor needs diode_pf, dark_na and shunt_ohm")
+            checked(sensor["shunt_ohm"], True)
+            checked(sensor["dark_na"])
+            loads.append((checked(sensor["diode_pf"], True),dict(sensor, name=name)))
+    else:
+        loads = [(c,None) for c in sorted({checked(c,True) for c in cfg["diode_pf"]})]
     if not loads:
         raise ValueError("Specify diode capacitance samples")
     installed = checked(cfg["installed_pf"])
@@ -99,7 +122,7 @@ def analyze(cfg):
     results = []
     for cap in candidates:
         corners = sorted({cap*(1-tol)+low,cap*(1+tol)+high})
-        cases = [evaluate(cfg,c,cf) for c,cf in itertools.product(loads,corners)]
+        cases = [evaluate(cfg,c,cf,sensor) for (c,sensor),cf in itertools.product(loads,corners)]
         failed = []
         worst = {}
         for metric,limit,sign in (("phase_deg","min_phase_deg",1),("peak_db","max_peak_db",-1),
@@ -108,13 +131,15 @@ def analyze(cfg):
             value = cases[index][metric]
             margin = sign*(value-checked(cfg[limit]))
             worst[metric] = dict(value=value,case_index=index,margin=margin)
+            if cases[index]["sensor"]:
+                worst[metric]["sensor"] = cases[index]["sensor"]["name"]
             if margin<0:
                 failed.append(metric)
         results.append(dict(cap_pf=cap,cases=cases,worst=worst,failed=failed))
     current = next(r for r in results if r["cap_pf"]==installed)
     best = max((r for r in results if not r["failed"]),
                key=lambda r:r["worst"]["bandwidth_hz"]["value"],default=None)
-    return dict(installed=current,recommended=best,candidates=results,
+    return dict(criteria=cfg,installed=current,recommended=best,candidates=results,
                 sampled_status="over" if current["failed"] else "within")
 
 

@@ -77,4 +77,28 @@ He(s) = A0 (1+s tn) / [(1+A0) D(s)]
 
 脚本以直流跨阻为基准计算半功率带宽及峰值，分别积分各白噪声源的输出方差。独立的 [ngspice 网表](../assets/tia.cir) 固定在结电容 40 pF、总反馈电容 2.24 pF，用交流注入核对交越、相位、峰值及带宽，用 .noise 核对输出噪声。计算值约 61.249 µV RMS，ngspice 47 约 61.252 µV RMS。修改 JSON 不会改变此基准网表。
 
-模型假设偏置源和同相端为交流地，忽略二极管漏电阻、低频闪烁噪声、额外运放极点、输出负载和饱和。对强背景光、低频测量或较长电缆，应补充实际器件模型与台架测试。
+上述公式适用于并联电阻无限大的原始输入格式。所有模式均假设偏置源和同相端为交流地，忽略低频闪烁噪声、额外运放极点、输出负载和饱和。对强背景光、低频测量或较长电缆，应补充实际器件模型与台架测试。
+
+## 按偏置配对光电二极管参数
+
+[双工况示例](../assets/tia-shunt.json) 用 `diode_cases` 替代顶层的 `diode_pf` 和 `dark_na`。每个工况填写同一工作点的结电容 `diode_pf`、小信号并联电阻 `shunt_ohm` 和暗电流 `dark_na`。不要用偏压除以暗电流估算微分电阻。脚本将每组参数与反馈电容上下限组合，温度和光电流保持一致。示例为合成数据。
+
+令 b = 1 + Rf/Rsh。直流噪声增益为 b，脚本要求 A0 > b 才能计算环路交越。沿用上文符号，有
+
+```text
+NG(s) = (b+s tn)/(1+s tf)
+D(s) = 1 + s(b τ + tn + A0 tf)/(b+A0) + s² τ tn/(b+A0)
+Zt(s) = −Rf A0 / [(b+A0) D(s)]
+He(s) = A0 (b+s tn) / [(b+A0) D(s)]
+```
+
+并联电阻的单边热噪声电流功率谱密度为 4kT/Rsh，经 Zt 积分后单列在 `contributions_uv.shunt`。参见 [Hamamatsu 光电二极管技术说明第 6 页](https://www.hamamatsu.com/content/dam/hamamatsu-photonics/sites/documents/99_SALES_LIBRARY/ssd/si_pd_kspd9001e.pdf#page=6)。若实测总噪声已经包含热噪声与散粒噪声，避免重复相加。
+
+从仓库根目录生成计算结果和工程报告。
+
+```sh
+python3 ee-analog-precision/scripts/tia.py ee-analog-precision/assets/tia-shunt.json
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/tia-shunt.json --out tia-check
+```
+
+在 low_bias、总反馈电容 2.24 pF 时，100 kΩ 并联电阻贡献 29.23 µV RMS，10 Hz 至 500 kHz 总噪声为 67.711 µV RMS。[独立网表](../assets/tia-shunt.cir) 在 ngspice 47 中得到 67.714 µV RMS。若预算为 65 µV RMS，忽略并联电阻会误判通过。最小带宽出现在 high_bias、总反馈电容 2.66 pF，约 703 kHz。

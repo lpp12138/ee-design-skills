@@ -46,7 +46,8 @@ def definition(row):
     timing = audit.get("timing") or {}
     bus = row.get("data", {}) if spec.get("tool") == "i2c" else {}
     hotplug = row.get("data", {}) if spec.get("tool") == "hotplug" else {}
-    return dict(hotplug=hotplug.get("criteria"), i2c_expectation=bus.get("expectation", {}).get("criteria"), i2c_mode=bus.get("mode"),
+    tia = row.get("data", {}) if spec.get("tool") == "tia" else {}
+    return dict(tia_criteria=tia.get("criteria"), hotplug=hotplug.get("criteria"), i2c_expectation=bus.get("expectation", {}).get("criteria"), i2c_mode=bus.get("mode"),
                 period_tolerance_s=timing.get("period_tolerance_s"),
                 acquisition_plan=audit.get("criteria"), setpoint_tolerance_v=audit.get("setpoint_tolerance_v"),
                 staircase_plan=plan.get("criteria"), staircase_statistics=staircase.get("statistics"),
