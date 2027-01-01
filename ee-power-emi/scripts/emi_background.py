@@ -7,7 +7,7 @@ import math
 from prescan import number, read_sweep
 
 
-def inspect(path, cfg, points, frequencies, minimum):
+def inspect(path, cfg, points, frequencies, minimum, budget):
     off = {f: (raw, actual, invalid) for f, raw, actual, invalid in read_sweep(path, cfg, ambient=True)}
     if not off:
         raise ValueError("Empty background acquisition")
@@ -29,29 +29,42 @@ def inspect(path, cfg, points, frequencies, minimum):
         contrast = number(point["raw"]-raw)
         row = dict(hz=hz, raw=raw, off_level=number(raw+point["correction_db"]), on_minus_off_db=contrast)
         rows.append(row)
-        if contrast < minimum:
-            issues.append(dict(row, reason="ambient_contrast"))
+        width = 0
+        if budget:
+            row["budget"] = budget.at(hz)
+            if "reason" in row["budget"]:
+                row["status"] = "missing_budget"
+                issues.append(dict(row, reason="missing_contrast_budget"))
+                continue
+            width = row["budget"]["expanded_db"]
+        low, high = number(contrast-width), number(contrast+width)
+        status = "within" if low >= minimum else "over" if high < minimum else "uncertain"
+        row.update(lower_db=low, upper_db=high, status=status)
+        if status != "within":
+            issues.append(dict(row, reason="ambient_contrast" if status == "over" else "uncertain_contrast"))
     return dict(file=path.name, source_path=str(path), receiver_checked="receiver" in cfg,
                 valid_hz=[f for f, (_, _, invalid) in off.items() if not invalid],
+                budget=budget.spec if budget else None,
+                worst_bound=min((p for p in rows if "lower_db" in p), key=lambda p: p["lower_db"], default=None),
                 rows=rows, issues=issues, worst=min(rows, key=lambda p: p["on_minus_off_db"], default=None))
 
 
-class DriftBudget:
+class DifferenceBudget:
     """Interpolate the covariance matrix, projected onto the signed difference."""
-    def __init__(self, path):
+    def __init__(self, path, first, second):
         self.spec = json.loads(path.read_text(encoding="utf-8-sig"))
         if not isinstance(self.spec, dict) or set(self.spec) != {"k", "max_gap_hz", "knots"}:
-            raise ValueError("Expected off budget k, max_gap_hz and knots")
+            raise ValueError("Expected difference budget k, max_gap_hz and knots")
         self.k = number(self.spec["k"])
         self.gap = number(self.spec["max_gap_hz"])
         knots = self.spec["knots"]
         if self.k <= 0 or self.gap < 0 or not isinstance(knots, list) or not knots:
-            raise ValueError("Invalid off budget coverage factor, gap or knots")
+            raise ValueError("Invalid difference budget coverage factor, gap or knots")
         self.grid, self.variance = [], []
-        fields = ("hz", "before_db", "after_db", "rho")
+        fields = ("hz", first, second, "rho")
         for knot in knots:
             if not isinstance(knot, dict) or set(knot) != set(fields):
-                raise ValueError("Expected hz, before_db, after_db and rho at each knot")
+                raise ValueError(f"Expected hz, {first}, {second} and rho at each knot")
             hz, a, b, rho = (number(knot[k]) for k in fields)
             if hz <= 0 or (self.grid and hz <= self.grid[-1]) or min(a, b) < 0 or abs(rho) > 1:
                 raise ValueError("Expected increasing positive Hz, nonnegative uncertainties and |rho| <= 1")
@@ -121,6 +134,8 @@ def check(args, cfg, other, before, after, frequencies):
         raise ValueError("A nonnegative --max-off-drift-db requires --ambient-pair")
     if args.off_budget and args.max_off_drift_db is None:
         raise ValueError("--off-budget requires --max-off-drift-db")
+    if args.contrast_budgets and not args.ambient_pair:
+        raise ValueError("--contrast-budgets requires --ambient-pair")
     if not args.ambient_pair:
         return None
     if args.min_on_off_db < 0:
@@ -128,14 +143,17 @@ def check(args, cfg, other, before, after, frequencies):
     paths = [args.before, args.after, *args.ambient_pair]
     if any(path.samefile(other_path) for i, path in enumerate(paths) for other_path in paths[:i]):
         raise ValueError("Use four distinct on/off acquisitions")
-    stages = {name: inspect(path, profile, points, frequencies, args.min_on_off_db)
-              for name, path, profile, points in zip(("before_off", "after_off"), args.ambient_pair,
-                                                      (cfg, other), (before, after))}
+    stages = {}
+    for name, path, profile, points, budget_path in zip(
+            ("before_off", "after_off"), args.ambient_pair, (cfg, other),
+            (before, after), args.contrast_budgets or (None, None)):
+        budget = DifferenceBudget(budget_path, "on_db", "off_db") if budget_path else None
+        stages[name] = inspect(path, profile, points, frequencies, args.min_on_off_db, budget)
     contrast_hz = {item["hz"] for stage in stages.values() for item in stage["issues"]}
     affected = contrast_hz.copy()
     drift = None
     if args.max_off_drift_db is not None:
-        budget = DriftBudget(args.off_budget) if args.off_budget else None
+        budget = DifferenceBudget(args.off_budget, "before_db", "after_db") if args.off_budget else None
         drift = drift_check(stages, before, after, frequencies, args.max_off_drift_db, budget)
         affected.update(drift["uncertain_hz"])
         affected.update(p["hz"] for p in drift["missing_budget"])

@@ -15,7 +15,9 @@ def table(path, report):
         for name, stage in background["stages"].items():
             for point in stage["rows"]:
                 contrast.setdefault(point["hz"], {}).update(
-                    {name+"_delta_db": point["on_minus_off_db"], name+"_level": point["off_level"]})
+                    {name+"_delta_db": point["on_minus_off_db"], name+"_level": point["off_level"],
+                     name+"_low_db": point.get("lower_db"), name+"_high_db": point.get("upper_db"),
+                     name+"_expanded_db": point.get("budget", {}).get("expanded_db")})
             for issue in stage["issues"]:
                 contrast.setdefault(issue["hz"], {}).update(
                     {name+"_issue": issue["reason"], "background_review": True})
@@ -34,6 +36,8 @@ def table(path, report):
                "before_correction_db", "after_correction_db", "before_level", "after_level",
                "limit", "before_margin_db", "after_margin_db", "reduction_db", "expanded_db", "lower_db", "upper_db", "status",
                "min_on_off_db", "background_review", "before_off_delta_db", "after_off_delta_db",
+               "before_off_expanded_db", "before_off_low_db", "before_off_high_db",
+               "after_off_expanded_db", "after_off_low_db", "after_off_high_db",
                "before_off_issue", "after_off_issue", "before_off_level", "after_off_level",
                "off_drift_expanded_db", "off_drift_abs_low_db", "off_drift_abs_high_db",
                "max_off_drift_db", "off_drift_db", "off_drift_issue",
@@ -148,7 +152,8 @@ def plot(path, report):
         y = bottom+103+34*(len(bands)+int(check["required"]))
         n = len(background["contrast_hz"])
         color, status = states["uncertain" if n else "within"]
-        label(30, y, "On/off contrast", weight=700)
+        has_budget = background["stages"]["before_off"]["budget"] is not None
+        label(30, y, "On/off contrast interval" if has_budget else "On/off contrast", weight=700)
         label(380, y, f"{n} frequencies need background review")
         label(740, y, f'On − off ≥ {background["min_on_off_db"]:g} dB')
         label(967, y, status, color, weight=700)
@@ -169,6 +174,7 @@ def export(args, report):
     outputs = [(p, ext, fn) for p, ext, fn in ((args.svg, ".svg", plot), (args.csv, ".csv", table)) if p]
     inputs = [args.before, args.after, args.profile]
     inputs.extend(args.ambient_pair or [])
+    inputs.extend(args.contrast_budgets or [])
     if args.off_budget:
         inputs.append(args.off_budget)
     if args.after_profile:

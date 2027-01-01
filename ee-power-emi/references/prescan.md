@@ -395,7 +395,7 @@ python3 ee-sim-verify/scripts/retest.py /tmp/emi-bg.json --out /tmp/emi-bg-reque
 
 合成示例的 6 dB 仅是项目筛查要求。60 MHz 的改板后开机读数为 47 dBµV，关机为 45 dBµV，差值仅 2 dB。120 MHz 缺少改板后背景。项目退出 3，复测表为 60 MHz 安排改板后开机与关机各一次，为 120 MHz 只安排改板后关机一次。设置不符时先复核关机记录。通过筛查仅表示读数差达到指定值，不能证明干扰源或排除环境变化。
 
-开关机差值按名义读数计算，不对数相减推算设备独立发射，也不改变开机电平、降幅或绝对裕量。与 prescan.py 针对限值的背景余量检查分开使用。JSON 的 background.affected_hz 和每段的 background_review_hz 标记受影响频点，CSV 的 before_off_delta_db、after_off_delta_db 保留两侧读数差。存在背景问题时报告 incomplete，若有明确的开机判据失败仍退出 1。应在受控环境复测后再归因。
+开关机差值默认按名义读数计算，不对数相减推算设备独立发射，也不改变开机电平、降幅或绝对裕量。与 prescan.py 针对限值的背景余量检查分开使用。JSON 的 background.affected_hz 和每段的 background_review_hz 标记受影响频点，CSV 的 before_off_delta_db、after_off_delta_db 保留两侧读数差。存在背景问题时报告 incomplete，若有明确的开机判据失败仍退出 1。应在受控环境复测后再归因。
 
 ### 检查关机背景漂移
 
@@ -428,3 +428,18 @@ python3 ee-sim-verify/scripts/retest.py /tmp/emi-drift-u.json --out /tmp/emi-dri
 设有符号漂移为 Δ，扩展不确定度为 U。漂移绝对值区间为 [max(0, |Δ| − U), |Δ| + U]。上界不超过阈值时通过，下界超过阈值时列入 changed_hz，其余列入 uncertain_hz。worst 仍按名义绝对值选择，worst_bound 按可评估的上界选择。两种最差点可能不同。
 
 合成示例在 45 MHz 的漂移为 −3 dB，绝对值区间约为 [2.09, 3.91] dB，跨过 3 dB 阈值。60 MHz 的漂移为 +6 dB，绝对值区间为 [5, 7] dB。两条命令均退出 3。复测工具在 60 MHz 列出四条采集请求，在 45 MHz 只安排人工复核。缺少预算时先补资料。CSV 的 off_drift_expanded_db、off_drift_abs_low_db 和 off_drift_abs_high_db 可用于逐点复算。
+
+### 按区间检查开关机电平差
+
+已有两次开关机对照时，加 `--contrast-budgets 原板预算.json 改板后预算.json`。两侧各使用一份预算，参数相同可复用同一文件。每个校准节点的 on_db 和 off_db 是该侧开机和关机读数的标准不确定度，rho 是二者的相关系数。共用校准项应在合成预算和相关性中一致体现。预算按频率插值差值方差，沿用上一节的跨度和覆盖规则。此处检验每次开机减关机的有符号差值，另用 `--off-budget` 检验两次关机之间的绝对漂移。
+
+在仓库根目录运行[区间检查项目](../../ee-sim-verify/assets/emi-contrast-project.json)。[示例预算](../assets/contrast-budget.json)两侧均取 k = 2，开机和关机标准不确定度均为 0.5 dB，相关系数为 0.5。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/emi-contrast-project.json --out /tmp/emi-contrast
+python3 ee-sim-verify/scripts/retest.py /tmp/emi-contrast.json --out /tmp/emi-contrast-requests.csv
+```
+
+若区间下界达到最小差值则通过。上界仍低于要求时，安排该侧开关机复测。区间跨界和缺少预算分别标记 uncertain_contrast 和 missing_contrast_budget，保留名义读数并提示人工复核。示例在改板后 90 MHz 的开关机差为 6 ± 1 dB，无法确认达到 6 dB 要求。两条命令均退出 3，复测文件只有表头，待复核点在第二条命令的 JSON 输出中。
+
+JSON 的 background.stages 中按 before_off、after_off 分列。worst 是名义差最小点，worst_bound 是已评估下界最小点。CSV 的 before_off_low_db、before_off_high_db 和对应的 after_off 列保留上下界。开关机差、背景漂移和改板降幅分别评估，未据此计算联合置信概率。

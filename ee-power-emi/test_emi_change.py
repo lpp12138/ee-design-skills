@@ -652,3 +652,62 @@ class ChangeTests(unittest.TestCase):
         alias = self.tmp/"alias.csv"
         alias.symlink_to(self.off_path)
         self.compare(args+["--csv", alias], code=2)
+
+    def contrast_args(self):
+        args = self.background_args()
+        (self.tmp/"after-off.csv").write_text((ASSETS/"prescan-drift-off.csv").read_text())
+        self.contrast = json.loads((ASSETS/"contrast-budget.json").read_text())
+        self.contrast_path = self.tmp/"contrast.json"
+        self.contrast_path.write_text(json.dumps(self.contrast))
+        return args+["--contrast-budgets", str(ASSETS/"contrast-budget.json"), str(self.contrast_path)]
+
+    def test_contrast_interval_crossing_and_bound(self):
+        args = self.contrast_args()
+        result = self.compare(args+["--csv", "interval.csv", "--svg", "interval.svg"], code=3)
+        bg = result["background"]
+        self.assertEqual(bg["affected_hz"], [90e6])
+        stage = bg["stages"]["after_off"]
+        self.assertEqual(stage["worst_bound"]["lower_db"], 5)
+        self.assertEqual(stage["worst_bound"]["upper_db"], 7)
+        self.assertEqual(stage["rows"][5]["status"], "within")
+        with (self.tmp/"interval.csv").open() as stream:
+            row = list(csv.DictReader(stream))[4]
+        self.assertEqual(row["after_off_issue"], "uncertain_contrast")
+        self.assertEqual(float(row["after_off_expanded_db"]), 1)
+        self.assertIn("On/off contrast interval", (self.tmp/"interval.svg").read_text())
+        summary, requests = self.retest(args, 0, [90e6], 3)
+        self.assertFalse(requests)
+        review = summary["change_issues"]["EMI-CHANGE"][0]["issues"][0]
+        self.assertEqual((review["stage"], review["hz"]), ("after_off", 90e6))
+        for knot in self.contrast["knots"]:
+            knot["rho"] = 1
+        self.contrast_path.write_text(json.dumps(self.contrast))
+        result = self.compare(args, code=0)
+        self.assertEqual(result["background"]["stages"]["before_off"]["worst_bound"]["lower_db"], 10)
+
+    def test_contrast_gap_and_drift_are_independent(self):
+        args = self.contrast_args()+["--max-off-drift-db", "3"]
+        self.contrast["max_gap_hz"] = 0
+        self.contrast_path.write_text(json.dumps(self.contrast))
+        result = self.compare(args, code=3)
+        stage = result["background"]["stages"]["after_off"]
+        self.assertEqual(stage["issues"][0]["reason"], "missing_contrast_budget")
+        self.assertEqual(stage["rows"][2]["on_minus_off_db"], 21)
+        self.assertEqual(result["background"]["drift"]["changed_hz"], [60e6])
+        summary, requests = self.retest(args, 0, [90e6], 3)
+        self.assertEqual(len(summary["change_issues"]["EMI-CHANGE"][0]["issues"]), 5)
+        self.assertEqual(len(requests), 4)
+        self.assertEqual({r[0] for r in requests}, {60e6})
+
+    def test_contrast_definite_miss_and_invalid_inputs(self):
+        args = self.contrast_args()
+        off = self.tmp/"after-off.csv"
+        off.write_text(off.read_text().replace("90,18", "90,20"))
+        self.compare(args, code=3)
+        _, requests = self.retest(args, 0, [90e6], 0)
+        self.assertEqual([r[1] for r in requests], ["after", "after_off"])
+        self.compare(SHARED+args[-3:], code=2)
+        self.compare(args[:-1]+[ASSETS/"off-budget.json"], code=2)
+        alias = self.tmp/"alias.csv"
+        alias.symlink_to(self.contrast_path)
+        self.compare(args+["--csv", alias], code=2)

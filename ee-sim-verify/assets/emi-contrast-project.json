@@ -1,0 +1,61 @@
+{
+  "title": "开关机电平差区间检查（合成数据）",
+  "checks": [
+    {
+      "id": "EMI-CONTRAST",
+      "name": "核对两版开关机差下界",
+      "tool": "emi_change",
+      "args": [
+        "../../ee-power-emi/assets/prescan.csv",
+        "../../ee-power-emi/assets/prescan-improved.csv",
+        "../../ee-power-emi/assets/prescan-budget.json",
+        "--min-reduction-db",
+        "0",
+        "--reserve-db",
+        "3",
+        "--shared",
+        "antenna",
+        "--shared",
+        "cable",
+        "--shared",
+        "amplifier",
+        "--shared",
+        "pad",
+        "--ambient-pair",
+        "../../ee-power-emi/assets/prescan-before-off.csv",
+        "../../ee-power-emi/assets/prescan-drift-off.csv",
+        "--min-on-off-db",
+        "6",
+        "--contrast-budgets",
+        "../../ee-power-emi/assets/contrast-budget.json",
+        "../../ee-power-emi/assets/contrast-budget.json"
+      ],
+      "sweep": {
+        "required_hz": [
+          30000000,
+          120000000
+        ],
+        "max_gap_hz": 15000000
+      },
+      "source": "逐点不恶化，两版开关机差下界均至少 6 dB",
+      "evidence": "假设只有接收机读数误差在两次采集间独立",
+      "metrics": [
+        {
+          "path": "worst.lower_db",
+          "unit": "dB",
+          "label": "最小改善量下界"
+        },
+        {
+          "path": "background.stages.before_off.worst_bound.lower_db",
+          "unit": "dB",
+          "label": "原板开关机差最小下界"
+        },
+        {
+          "path": "background.stages.after_off.worst_bound.lower_db",
+          "unit": "dB",
+          "label": "改板后开关机差最小下界"
+        }
+      ]
+    }
+  ]
+}

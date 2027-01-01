@@ -331,6 +331,9 @@ def change_plan(data):
     for stage, meta in (data.get("background") or {}).get("stages", {}).items():
         for issue in meta["issues"]:
             tasks = requests.setdefault(issue["hz"], {})
+            if issue["reason"] in ("uncertain_contrast", "missing_contrast_budget"):
+                review.append(dict(issue, stage=stage))
+                continue
             why = "receiver_status" if "status" in issue.get("fields", []) else issue["reason"]
             tasks[stage] = why
             if why == "ambient_contrast":

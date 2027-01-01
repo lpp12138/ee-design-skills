@@ -271,6 +271,8 @@ if __name__ == "__main__":
                         help="Also require the revised sweep to meet the absolute reserve including uncertainty")
     parser.add_argument("--ambient-pair", nargs=2, type=Path, metavar=("BEFORE_OFF", "AFTER_OFF"))
     parser.add_argument("--min-on-off-db", type=number, help="Minimum powered minus background reading in dB")
+    parser.add_argument("--contrast-budgets", nargs=2, type=Path, metavar=("BEFORE_JSON", "AFTER_JSON"),
+                        help="Separate on/off uncertainty budgets for the two revisions")
     parser.add_argument("--max-off-drift-db", type=number, help="Maximum absolute change in corrected off levels")
     parser.add_argument("--off-budget", type=Path, help="Frequency-dependent uncertainty of the two corrected off levels")
     model = parser.add_mutually_exclusive_group(required=True)

@@ -53,7 +53,8 @@ def definition(row):
     after_profile = row.get("data", {}).get("after_profile") if spec.get("tool") == "emi_change" else None
     background = (row.get("data", {}).get("background") or {}) if spec.get("tool") == "emi_change" else {}
     off_budget = (background.get("drift") or {}).get("budget")
-    return dict(off_budget=off_budget, after_profile=after_profile, cross_correlations=cross, spi_criteria=spi.get("criteria"), receiver_dwell_ms=dwell, tia_criteria=tia.get("criteria"), hotplug=hotplug.get("criteria"), i2c_expectation=bus.get("expectation", {}).get("criteria"), i2c_mode=bus.get("mode"),
+    contrast_budgets = {k: v["budget"] for k, v in background.get("stages", {}).items() if v.get("budget")}
+    return dict(contrast_budgets=contrast_budgets, off_budget=off_budget, after_profile=after_profile, cross_correlations=cross, spi_criteria=spi.get("criteria"), receiver_dwell_ms=dwell, tia_criteria=tia.get("criteria"), hotplug=hotplug.get("criteria"), i2c_expectation=bus.get("expectation", {}).get("criteria"), i2c_mode=bus.get("mode"),
                 period_tolerance_s=timing.get("period_tolerance_s"),
                 acquisition_plan=audit.get("criteria"), setpoint_tolerance_v=audit.get("setpoint_tolerance_v"),
                 staircase_plan=plan.get("criteria"), staircase_statistics=staircase.get("statistics"),
