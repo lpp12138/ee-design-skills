@@ -67,7 +67,9 @@ def assess(tool, data, rule):
             or (rule and not required and maximum is None)):
         raise ValueError("Use nonnegative required frequencies and tolerance, and a positive gap in Hz")
     stages = {}
-    if tool == "cascade":
+    if tool == "group_delay":
+        stages = {"network": data}
+    elif tool == "cascade":
         stages = {str(i): stage for i, stage in enumerate(data["stages"], 1)}
     elif tool in ("deembed", "transducer", "feed", "osl") or (tool=="match_loss" and "inputs" in data):
         stages = data["inputs"]

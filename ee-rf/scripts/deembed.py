@@ -72,7 +72,7 @@ def analyze(a):
                   max_residual=float(residual.max()), residual_at_hz=float(f[residual.argmax()]),
                   max_noise_gain=float(gain.max()), noise_gain_at_hz=float(f[gain.argmax()]),
                   noise_gain=gain.tolist(), residual=residual.tolist())
-    export(dut, a, z0)
+    export(dut, a, z0, stages)
     return report
 
 

@@ -12,6 +12,20 @@ import numpy as np
 import skrf
 
 
+MARKER = "! ee-design-skills interpolated_hz "
+
+
+def interpolated(path, frequencies):
+    marked = set()
+    with Path(path).open(encoding="latin1") as stream:
+        for line in stream:
+            if line.startswith(MARKER):
+                marked.add(float(line[len(MARKER):]))
+    if marked and not marked.issubset(frequencies):
+        raise ValueError("Interpolation metadata does not match the Touchstone grid")
+    return marked
+
+
 def load(paths, reverse, ports=None):
     if not paths or not set(reverse) <= set(range(1, len(paths)+1)):
         raise ValueError("Supply stages and valid one-based reverse indices")
@@ -62,6 +76,7 @@ def align_networks(paths, reverse, a, ports=None):
     stages = []
     selected = []
     for index, net in enumerate(nets, 1):
+        inherited = interpolated(paths[index-1], net.f)
         present = np.isin(f, net.f)
         missing = int((~present).sum())
         if missing:
@@ -70,9 +85,10 @@ def align_networks(paths, reverse, a, ports=None):
             net = net.interpolate(f, coords="cart", kind="linear")
         else:
             net = net[np.searchsorted(net.f, f)]
+        present &= ~np.isin(f, list(inherited))
         stages.append(dict(file=paths[index-1].name, source_path=str(paths[index-1]),
                            reversed=index in reverse,
-                           interpolated=missing, interpolated_hz=f[~present].tolist()))
+                           interpolated=int((~present).sum()), interpolated_hz=f[~present].tolist()))
         selected.append(net)
     return selected, stages, f, z0
 
@@ -105,7 +121,7 @@ def summarize(total, a):
                 output_rl_db=rl2.tolist())
 
 
-def export(total, a, z0):
+def export(total, a, z0, stages):
     f = total.f
     if a.export:
         if a.export.suffix.lower() != ".s2p" or a.export.resolve() in [p.resolve() for p in a.files]:
@@ -116,6 +132,8 @@ def export(total, a, z0):
             output = Path(folder, "chain.s2p")
             with output.open("w", encoding="ascii") as stream:
                 print("# Hz S RI R", z0, file=stream)
+                for freq in sorted({x for stage in stages for x in stage["interpolated_hz"]}):
+                    print(MARKER + str(freq), file=stream)
                 for freq, s in zip(f, total.s):
                     print(freq, *(v for z in s.T.flat for v in (z.real, z.imag)), file=stream)
             output.replace(a.export)
@@ -140,7 +158,7 @@ def analyze(a):
     report = dict(z0_ohm=z0, stages=stages, samples=len(f), **summarize(total, a),
                   largest_correction_db=float(correction[peak]), correction_at_hz=float(f[peak]),
                   summed_loss_db=summed.tolist(), mismatch_correction_db=correction.tolist())
-    export(total, a, z0)
+    export(total, a, z0, stages)
     return report
 
 

@@ -242,6 +242,7 @@ def execute(tool, script, args, item, directory, record, cancel):
 LINKS = {"backdrill": (None, "stub_pair"), "stub_pair": ("--touchstone", "skew"),
          "staircase_plan": (None, "staircase"),
          "iq": ("--csv", "spectrum"),
+         "cascade": ("--export", "group_delay"), "deembed": ("--export", "group_delay"),
          "osl": ("--export", "feed"),
          "pwm_table": (None, "pwm_trigger"),
          "feed": ("--export", "match_loss"), "norton": ("--export", "choke"), "modes": ("--csv", "choke"),
@@ -336,7 +337,8 @@ def run_plan(checks, directory, jobs=1, progress=False, timeout=None):
                 if ref not in files:
                     producer = specs[ref]["tool"]
                     ext = ("json" if LINKS[producer][0] is None else
-                           {"osl": "s1p", "feed": "s1p", "stub_pair": "s4p"}.get(producer, "csv"))
+                           {"osl": "s1p", "feed": "s1p", "stub_pair": "s4p",
+                            "cascade": "s2p", "deembed": "s2p"}.get(producer, "csv"))
                     files[ref] = Path(tmp)/f"input-{len(files)}.{ext}"
         # A producer may itself depend on another check. Only roots start ready.
         waiting = {key for keys in consumers.values() for key in keys}
@@ -437,6 +439,12 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
         if tool in ("stub_pair", "skew") and "input_from" in item and previous[ref]["incomplete"]:
             data["incomplete"] = True
             record["incomplete_from"] = ref
+        if tool == "group_delay" and "input_from" in item:
+            parent = previous[ref]
+            data["network_from"] = ref
+            if parent["incomplete"]:
+                record["incomplete_from"] = ref
+                data["incomplete"] = True
         if tool == "spectrum" and "input_from" in item:
             data.update(file=ref, source_path=previous[ref]["data"]["source_path"])
             if previous[ref]["incomplete"]:
@@ -467,6 +475,9 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
                 data["exported"] = "export_s1p"
                 if tool == "feed":
                     output.with_suffix(".json").write_text(json.dumps(data,allow_nan=False),encoding="utf-8")
+        elif output is not None and tool in ("cascade", "deembed"):
+            record["export_s2p"] = output.read_text(encoding="ascii")
+            data["exported"] = "export_s2p"
         elif output is not None and tool == "stub_pair":
             if output.exists():
                 record["export_s4p"] = output.read_text(encoding="ascii")

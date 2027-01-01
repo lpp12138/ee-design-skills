@@ -211,3 +211,18 @@ class DelayTests(unittest.TestCase):
                 delta = lag(w["hi_hz"]) - lag(w["lo_hz"])
                 expected = 10 + delta * 1e9 / (math.tau * w["aperture_hz"])
                 self.assertAlmostEqual(w["delay_ns"], expected, places=6)
+
+    def test_rescan_interpolated_interior_is_not_phase_evidence(self):
+        marker = "! ee-design-skills interpolated_hz "
+        r = self.check_trace("--bound-ns", "120", code=1,
+                             dense=marker+"1004000000\n"+RESCAN.read_text())
+        self.assertEqual(r["interpolated_hz"], [1004e6])
+        self.assertEqual(r["rescan_steps"][0]["reason"], "interpolated")
+        self.assertEqual(len(r["windows"]), 3)
+        self.check_trace(data=marker+"1004000000\n"+DEMO.read_text(), code=2)
+
+    def test_out_of_band_interpolation_excluded(self):
+        r = self.check_trace("--band-hz", "1010e6", "1040e6",
+                             data="! ee-design-skills interpolated_hz 1000000000\n"+DEMO.read_text())
+        self.assertEqual(r["interpolated_hz"], [])
+        self.assertEqual(r["status"], "measured")

@@ -89,3 +89,61 @@ class DelayProjectTests(unittest.TestCase):
         self.assertEqual(row["changes"], ["frequency_grid"])
         self.assertEqual(row["change"], "changed")
         self.assertNotIn("value_delta", row["metrics"][0])
+
+    def test_network_producers_and_selected_rerun(self):
+        plan = ROOT/"assets/network-delay.json"
+        chain, dut, first, second = self.run_plan(plan, 1)
+        self.assertAlmostEqual(chain["data"]["ripple_ns"], .2857091, places=6)
+        self.assertEqual(chain["status"], "outside")
+        self.assertAlmostEqual(dut["data"]["ripple_ns"], 0)
+        self.assertEqual(dut["status"], "within")
+        for parent in (first, second):
+            self.assertTrue(parent["export_s2p"].startswith("# Hz S RI R 50"))
+            self.assertEqual(parent["status"], "within")
+        subprocess.run([sys.executable, ROOT/"scripts/project.py", plan, "--out", "part",
+                        "--only", "DUT-GD", "--jobs", "2"], cwd=self.tmp, check=True, capture_output=True)
+        report = json.loads((self.tmp/"part.json").read_text())
+        self.assertEqual([r["spec"]["id"] for r in report["results"]], ["DUT-GD", "DUT"])
+
+    def linked(self, extra=(), sweep=None, code=3, trace=None):
+        path = self.tmp/"other.s2p"
+        path.write_text(trace or (RF/"delay.s2p").read_text())
+        src = dict(id="A", name="chain", tool="cascade",
+                   args=[str(RF/"delay.s2p"), str(path), "--interpolate", *extra])
+        if sweep:
+            src["sweep"] = sweep
+        gd = dict(id="B", name="delay", tool="group_delay", input_from="A",
+                  args=["--bound-ns", "40", "--phase-error-deg", "0", "--floor-db", "-30",
+                        "--max-ripple-ns", "9"], sweep={"required_hz": [1020e6]})
+        plan = self.tmp/"linked.json"
+        plan.write_text(json.dumps(dict(checks=[src, gd])))
+        return self.run_plan(plan, code)
+
+    def test_interpolation_not_a_measured_point(self):
+        source = "\n".join(line for line in (RF/"delay.s2p").read_text().splitlines()
+                           if not line.startswith("1020 "))
+        a, b = self.linked(trace=source)
+        self.assertIn("! ee-design-skills interpolated_hz 1020000000.0", a["export_s2p"])
+        self.assertEqual(b["coverage"]["missing_hz"], [1020e6])
+        self.assertEqual(b["coverage"]["direct_count"], 4)
+        self.assertEqual([s["reason"] for s in b["data"]["rejected_steps"]], ["interpolated"]*2)
+        self.assertEqual(b["status"], "incomplete")
+        # A second export must preserve the annotation even on identical grids.
+        c, d = self.linked(trace=a["export_s2p"], code=3)
+        self.assertEqual(c["coverage"]["direct_count"], 4)
+        self.assertEqual(d["coverage"]["missing_hz"], [1020e6])
+
+    def test_upstream_coverage_vs_independent_loss_limit(self):
+        a, b = self.linked(sweep={"required_hz": [1001e6]})
+        self.assertEqual(b["incomplete_from"], "A")
+        self.assertEqual(b["status"], "incomplete")
+        a, b = self.linked(extra=["--max-il-db", "1"], code=1)
+        self.assertEqual(a["status"], "outside")
+        self.assertEqual(b["status"], "within")
+
+    def test_ambiguous_export_rejected(self):
+        path = self.tmp/"unwanted.s2p"
+        a, b = self.linked(extra=["--export", str(path)], code=2)
+        self.assertFalse(path.exists())
+        self.assertEqual(a["status"], "error")
+        self.assertEqual(b["status"], "error")

@@ -52,3 +52,9 @@ uv run scripts/group_delay.py assets/delay.s2p --band-hz 1010e6 1030e6 --bound-n
 ## 用 ngspice 交叉验证
 
 [传输线测试电路](../assets/delay-line.cir) 在 10 ns 理想传输线的端口 2 并联 100 pF，源和负载各为 50 Ω。运行 `python3 -m unittest test_group_delay.DelayTests.test_loaded_line_against_ngspice`，在临时目录内正反向激励，生成双端口数据并逐窗口复算。匹配传输线与负载对电容呈现 25 Ω 并联等效电阻。取 θ(f) = atan(2π f × 2.5 ns)，每个窗口的理论时延为 10 ns + [θ(f₂) − θ(f₁)] / [2π(f₂ − f₁)]。在 10–80 MHz 之间使用 1 MHz 孔径，双向峰峰值均约 1.457 ns。这项验证只覆盖理想电路。
+
+## 级联和去嵌数据的来源
+
+[级联](cascade.md)和[夹具去嵌](deembed.md)导出 S2P 时，若某点使用了插值，文件会包含形如 `! ee-design-skills interpolated_hz 1020000000.0` 的注释，每个频率一行，单位为 Hz。再次级联或去嵌时保留落在输出网格上的标记。群时延分析会拒绝端点或复测子区间含标记的步进，原因记为 interpolated。请对齐各级扫描网格后重新测量。
+
+可用[项目计划](../../ee-sim-verify/assets/network-delay.json)自动串联。注释为本仓库约定，第三方软件重写文件可能删除注释，旧文件也可能没有标记。未标记不能证明原始数据未经插值。复测文件应与主文件处在相同的去嵌参考面。

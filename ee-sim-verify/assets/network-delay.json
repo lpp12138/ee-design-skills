@@ -1,0 +1,22 @@
+{
+  "title": "级联与去嵌后的传输时延",
+  "checks": [
+    {"id":"CHAIN-GD","evidence":"合成馈线和滤波器级联，含失配","source":"示例时延峰峰值上限 0.2 ns",
+     "name":"级联网络群时延","tool":"group_delay","input_from":"CHAIN",
+     "args":["--bound-ns","2","--floor-db","-40","--phase-error-deg","0.05","--max-ripple-ns","0.2"],
+     "metrics":[{"path":"ripple_ns","label":"时延峰峰值","unit":"ns"}]},
+    {"id":"DUT-GD","evidence":"合成网络去除两侧夹具","source":"示例时延峰峰值上限 0.2 ns",
+     "name":"去嵌后的滤波器时延","tool":"group_delay","input_from":"DUT",
+     "args":["--bound-ns","2","--floor-db","-40","--phase-error-deg","0.05","--max-ripple-ns","0.2"],
+     "metrics":[{"path":"ripple_ns","label":"时延峰峰值","unit":"ns"}]},
+    {"id":"CHAIN","evidence":"合成 S2P，50 Ω","source":"示例插损上限 6 dB",
+     "name":"馈线和滤波器级联","tool":"cascade",
+     "args":["../../ee-rf/assets/feed.s2p","../../ee-rf/assets/filter.s2p","--max-il-db","6"],
+     "metrics":[{"path":"insertion_loss.worst_db","unit":"dB"}]},
+    {"id":"DUT","evidence":"合成 S2P，右夹具反向","source":"示例插损上限 3 dB",
+     "name":"滤波器双侧夹具去嵌","tool":"deembed",
+     "args":["../../ee-rf/assets/embedded.s2p","--left","../../ee-rf/assets/feed.s2p",
+             "--right","../../ee-rf/assets/feed.s2p","--flip-right","--max-il-db","3"],
+     "metrics":[{"path":"insertion_loss.worst_db","unit":"dB"}]}
+  ]
+}

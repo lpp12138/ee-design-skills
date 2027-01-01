@@ -182,12 +182,25 @@ python3 ee-sim-verify/scripts/retest.py reports/grid-a.json --align-with reports
 
 | 来源 | 接收方 | 自动传递的数据 |
 |---|---|---|
+| cascade 或 deembed | group_delay | 级联或去嵌的 S2P，含插值频点标记。接收方省略第一个文件参数 |
 | osl | feed | 校准面完整 S1P。接收方从馈线 S2P 参数开始填写，省略第一个 S1P 参数 |
 | feed | match_loss | 馈点复反射及误差圆盘。接收方保留配置文件并省略 --load 和 --feed-report。源端无法恢复完整数据时不回退到示例负载。报告以 export_s1p 保存标称结果 |
 | norton | choke | 参考端接的直通复电压、负载和逐频源阻抗或完整导纳矩阵 |
 | modes | choke | 通道校准后的同步复电压，源阻抗和负载取自扼流圈配置 |
 | pwm_table | pwm_trigger | 本次运行的分档结果 JSON，接收方只填事件 CSV 和容差 |
 | insertion | interaction | 每个滤波方案的复输出阻抗及变换器输入阻抗 |
+
+### 从双端口网络复核群时延
+
+[示例计划](../assets/network-delay.json) 将两项群时延检查排在来源之前。运行器按依赖自动生成临时 S2P，JSON 的 export_s2p 保留文件内容。上游不要另填 --export。只复跑去嵌及其时延检查时可加 --only DUT-GD。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/network-delay.json --jobs 2 --out reports/network-delay
+```
+
+合成级联网络的最差插损约 5.42 dB，满足 6 dB 预算，时延峰峰值却约为 0.286 ns，超过 0.2 ns。另一组双夹具数据去嵌后滤波器的峰峰值接近零。完整计划预期三项满足、一项超限，退出码 1。样例的相位误差为假设值，实测时应包含夹具模型与去嵌引入的误差。
+
+上游插损超限不会自动判定时延失败。上游证据不全会传给时延项，已经确认的超限仍会保留。已标记的插值点不计入直接采样覆盖，跨越该点的窗口也无法用于验收。详见[群时延的数据来源](../../ee-rf/references/group_delay.md#级联和去嵌数据的来源)。
 
 ### 复跑校准、去嵌和匹配
 

@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-from cascade import load
+from cascade import load, interpolated
 
 
 def samples(net, a):
@@ -30,7 +30,7 @@ def reject(step, delta, weak, a):
     return None
 
 
-def compare(net, f, phase, weak, a):
+def compare(net, f, phase, weak, a, synthetic):
     if a.phase_error_deg >= 45:
         raise ValueError("Rescan requires four endpoint errors to total less than 180 degrees")
     dense = net.f.tolist()
@@ -48,6 +48,9 @@ def compare(net, f, phase, weak, a):
                    original_issue=reject(f[i]-f[i-1], sparse, weak[i-1] or weak[i], a),
                    rescan_delta_deg=None, extra_phase_turns=None, reason=None)
         rows.append(row)
+        if any(dense[j] in synthetic for j in range(lo, hi+1)):
+            row["reason"] = "interpolated"
+            continue
         if weak[i-1] or weak[i] or dropout[lo] or dropout[hi]:
             row["reason"] = "low_magnitude"
             continue
@@ -127,9 +130,11 @@ def analyze(a):
         raise ValueError("Aperture needs more frequency samples")
     phase, weak = samples(net, a)
     phase, weak = phase[first:last+1], weak[first:last+1]
+    synthetic = interpolated(a.file, net.f)
     diagnostics = None
     if a.rescan:
-        diagnostics = compare(nets[1], f, phase, weak, a)
+        synthetic.update(interpolated(a.rescan, nets[1].f))
+        diagnostics = compare(nets[1], f, phase, weak, a, synthetic)
     rejected = []
     windows = []
     # Accumulate phase only within contiguous runs of usable adjacent steps.
@@ -138,7 +143,8 @@ def analyze(a):
     for i in range(1, len(f)):
         delta = math.remainder(phase[i] - phase[i-1], 360)
         if diagnostics is None:
-            reason = reject(f[i] - f[i-1], delta, weak[i-1] or weak[i], a)
+            reason = ("interpolated" if f[i-1] in synthetic or f[i] in synthetic else
+                      reject(f[i] - f[i-1], delta, weak[i-1] or weak[i], a))
         else:
             row = diagnostics[i-1]
             reason = row["reason"]
@@ -179,6 +185,7 @@ def analyze(a):
         result["frequency_hz"] = [x for x in nets[1].f.tolist() if f[0] <= x <= f[-1]]
         result["rescan_steps"] = diagnostics
         result["delay_source"] = "rescan_at_original_aperture"
+    result["interpolated_hz"] = sorted(synthetic.intersection(result["frequency_hz"]))
     if rejected or len(windows) < 2:
         return result
     # Different apertures smooth different features. Do not compare them.
