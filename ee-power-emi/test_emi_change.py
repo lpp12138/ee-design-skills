@@ -212,3 +212,61 @@ class ChangeTests(unittest.TestCase):
         self.cross([["cable", "cable", .5]], code=2)
         report = self.cross([["cable", "cable", .25]], code=3)
         self.assertAlmostEqual(report["rows"][2]["expanded_db"], 2*math.sqrt(2*(.94-.176-.04*.25)))
+
+    def test_frequency_cross_table_and_export(self):
+        args = ["--cross-correlations", ASSETS/"emi-cross-table.json", "--csv", "table.csv"]
+        report = self.compare(args)
+        point = report["rows"][4]
+        self.assertEqual(point["cross_table"]["bounds_hz"], [60e6, 120e6])
+        self.assertEqual(point["cross_table"]["weight"], .5)
+        self.assertEqual(point["cross_table"]["pairs"][0], ["antenna", "antenna", .6])
+        self.assertAlmostEqual(point["expanded_db"], 2*math.sqrt(2*(.16+.4+.04*.25+.09*.5)))
+        with (self.tmp/"table.csv").open() as stream:
+            csvrow = list(csv.DictReader(stream))[4]
+        self.assertEqual(json.loads(csvrow["cross_bounds_hz"]), [60e6, 120e6])
+        self.assertEqual(json.loads(csvrow["cross_correlations"]), point["cross_table"]["pairs"])
+        self.assertEqual(float(csvrow["cross_weight"]), .5)
+
+    def test_cross_coverage_retest(self):
+        table = json.loads((ASSETS/"emi-cross-table.json").read_text())
+        table["max_gap_hz"] = 30e6
+        table["knots"][0]["hz"] = 45e6
+        (self.tmp/"cross.json").write_text(json.dumps(table))
+        args = ["--cross-correlations", "cross.json"]
+        report = self.compare(args, target=-5, code=3)
+        self.assertEqual(report["frequency_hz"], [45e6, 60e6, 120e6])
+        self.assertEqual(report["issues"][0]["cross_table"]["reason"], "outside_table")
+        self.assertEqual(report["issues"][1]["cross_table"], dict(reason="gap", bounds_hz=[60e6, 120e6]))
+        summary, requests = self.retest(args, -5, [30e6, 75e6], 3)
+        self.assertEqual(requests, [])
+        self.assertEqual(summary["change_issues"]["EMI-CHANGE"][0]["issues"], report["issues"])
+
+        self.after = self.after.replace("30,31\n", "")
+        self.compare(args, target=-5, code=3)
+        summary, requests = self.retest(args, -5, [30e6], 3)
+        self.assertEqual(requests, [(30e6, "after", "align", "after.csv")])
+        issue = summary["change_issues"]["EMI-CHANGE"][0]["issues"][0]
+        self.assertEqual(issue["cross_table"]["reason"], "outside_table")
+        self.assertEqual(issue["after"], "absent")
+
+    def test_offset_knot_grids_and_unsampled_invalid_joint(self):
+        self.cfg = json.loads((ASSETS/"prescan-correlation-table.json").read_text())
+        table = dict(max_gap_hz=90e6, knots=[
+            dict(hz=f, pairs=[["cable", "cable", .25]]) for f in (30e6, 48e6, 120e6)])
+        report = self.cross(table, code=3)
+        self.assertAlmostEqual(report["rows"][2]["expanded_db"], 2*math.sqrt(2*(.94-.176-.04*.25)))
+        # At 48 MHz, within-sweep rho is .56. A .7 cross term exceeds 1-.56².
+        table["knots"][1]["pairs"][0][2] = .7
+        self.cross(table, code=2)
+        table["knots"].pop(1)
+        within = self.cfg["uncertainty"]["correlation_table"]["knots"]
+        within[0]["pairs"][0][2] = .1
+        within[1]["hz"] = 72e6
+        within[1]["pairs"][0][2] = .95
+        self.cross(table, code=2)
+
+    def test_reject_cross_table_malformed(self):
+        for bad in ([], None, [["cable", "antenna", .1]], [["antenna", "cable", 1.1]]):
+            table = dict(max_gap_hz=90e6, knots=[
+                dict(hz=30e6, pairs=[["antenna", "cable", .1]]), dict(hz=120e6, pairs=bad)])
+            self.cross(table, code=2)

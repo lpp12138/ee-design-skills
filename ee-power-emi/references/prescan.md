@@ -273,11 +273,26 @@ python3 ee-power-emi/scripts/emi_change.py \
 
 有重复扫频、校准记录或独立统计分析支持时，将前例的所有 `--shared` 参数替换为 `--cross-correlations ee-power-emi/assets/emi-cross.json`。三种模型互斥。[合成示例](../assets/emi-cross.json)只演示输入格式，系数不能直接用作仪器规格。
 
-每行是 `[改板前分量 ID, 改板后分量 ID, 相关系数]`。未列的跨采集项按零处理。交换两个不同 ID 表示另一对误差，需独立指定。系数定义在应用修正符号之前，放大器增益的负号由工具处理。跨采集系数目前在全频段固定。CSV 和 JSON 都保留系数，项目对比会识别同名文件内的配置改变。
+每行是 `[改板前分量 ID, 改板后分量 ID, 相关系数]`。未列的跨采集项按零处理。交换两个不同 ID 表示另一对误差，需独立指定。系数定义在应用修正符号之前，放大器增益的负号由工具处理。列表格式表示全频段固定系数。CSV 和 JSON 都保留系数，项目对比会识别同名文件内的配置改变。
 
 按 [NIST TN 1297 附录 A 的协方差传播公式](https://www.nist.gov/pml/nist-technical-note-1297/nist-tn-1297-appendix-law-propagation-uncertainty)，设两次各自的相关矩阵为 R，跨采集矩阵为 C。联合矩阵的上下两行分块分别为 [R, C] 和 [Cᵀ, R]。工具在每个校准节点检查联合矩阵半正定性，允许完全相关产生的零特征值。组内完全相关的两个分量对另一侧同一分量必须给出一致系数。
 
 设 a、b 为含校正符号的标准不确定度向量。降幅方差为 aᵀRa + bᵀRb − 2aᵀCb，开方后乘以 k 得到扩展不确定度。示例在 60 MHz 的方差为 2 × (0.16 + 0.64 × 0.2 + 0.04 × 0.25 + 0.09 × 0.5) dB²，降幅为 7 ± 1.657 dB。120 MHz 的降幅为 2 ± 2.006 dB，区间跨过零，尚不能确认不恶化。
+
+### 跨采集相关系数随频率变化
+
+有分频率校准依据时使用[跨采集校准表示例](../assets/emi-cross-table.json)。从仓库根目录运行下列命令。示例使用合成系数，90 MHz 的恶化使退出码为 1。
+
+```sh
+python3 ee-power-emi/scripts/emi_change.py \
+  ee-power-emi/assets/prescan.csv ee-power-emi/assets/prescan-revision.csv \
+  ee-power-emi/assets/prescan-budget.json --min-reduction-db 0 --reserve-db 3 \
+  --cross-correlations ee-power-emi/assets/emi-cross-table.json --csv /tmp/emi-cross.csv
+```
+
+每个 knots 节点包含递增的 hz 及相同的有向分量对 pairs，某项为零时也需列出。各项按频率线性插值。例中 90 MHz 介于 60 和 120 MHz，权重为 0.5，天线相关系数从 0.8 和 0.4 插值得到 0.6。CSV 的 cross_bounds_hz、cross_weight、cross_correlations 分别记录两端频率、权重及该点实际使用的系数。JSON 还保留原始表。
+
+采集内与跨采集两张表允许使用不同节点。分别遵守各自的 max_gap_hz，不外推。工具在共同有效范围内检查两表所有节点的并集，包括没有频谱读数的节点。在相邻有效节点间，联合矩阵是两端矩阵的凸组合。超过允许跨度或越界时，issues 中的 cross_table 标记 gap 或 outside_table。已有读数无需重采，复测清单保留校准复核项。若该频点同时缺少一侧读数，也会单列对应的补采请求。
 
 ### 查看改善量区间
 

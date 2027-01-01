@@ -1,0 +1,8 @@
+{
+  "max_gap_hz": 60000000,
+  "knots": [
+    {"hz": 30000000, "pairs": [["antenna", "antenna", 0.9], ["cable", "cable", 0.75], ["pad", "pad", 1], ["amplifier", "amplifier", 0.5]]},
+    {"hz": 60000000, "pairs": [["antenna", "antenna", 0.8], ["cable", "cable", 0.75], ["pad", "pad", 1], ["amplifier", "amplifier", 0.5]]},
+    {"hz": 120000000, "pairs": [["antenna", "antenna", 0.4], ["cable", "cable", 0.75], ["pad", "pad", 1], ["amplifier", "amplifier", 0.5]]}
+  ]
+}

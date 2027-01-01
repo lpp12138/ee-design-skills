@@ -294,7 +294,7 @@ def change_plan(data):
     requests, review = {}, []
     for issue in data["issues"]:
         tasks = {}
-        manual = issue.get("reason") == "settings"
+        manual = issue.get("reason") == "settings" or "cross_table" in issue
         for stage in ("before", "after"):
             detail = issue[stage]
             if detail == "absent":

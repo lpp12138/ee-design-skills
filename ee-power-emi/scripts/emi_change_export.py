@@ -9,10 +9,10 @@ import tempfile
 def table(path, report):
     columns = ["hz", "unit", "min_reduction_db", "reserve_db", "before_level", "after_level",
                "reduction_db", "expanded_db", "lower_db", "upper_db", "status",
-               "before_reserve", "after_reserve", "dwell_ms", "shared", "cross_correlations", "issue"]
+               "before_reserve", "after_reserve", "dwell_ms", "shared", "cross_correlations", "cross_bounds_hz", "cross_weight", "issue"]
     meta = {key: report[key] for key in ("unit", "min_reduction_db", "reserve_db")}
     meta["shared"] = json.dumps(report["shared"], ensure_ascii=False)
-    if report["cross_correlations"] is not None:
+    if isinstance(report["cross_correlations"], list):
         meta["cross_correlations"] = json.dumps(report["cross_correlations"], ensure_ascii=False)
     entries = report["rows"] + [dict(hz=i["hz"], status="unpaired",
                                      issue=json.dumps(i, ensure_ascii=False)) for i in report["issues"]]
@@ -20,7 +20,12 @@ def table(path, report):
         writer = csv.DictWriter(stream, fieldnames=columns)
         writer.writeheader()
         for row in sorted(entries, key=lambda r: r["hz"]):
-            writer.writerow({**meta, **row})
+            record = {**meta, **row}
+            evidence = record.pop("cross_table", None)
+            if evidence:
+                record.update(cross_correlations=json.dumps(evidence["pairs"], ensure_ascii=False),
+                              cross_bounds_hz=json.dumps(evidence["bounds_hz"]), cross_weight=evidence["weight"])
+            writer.writerow(record)
 
 
 def plot(path, report):

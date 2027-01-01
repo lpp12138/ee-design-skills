@@ -9,7 +9,7 @@ def correlations(entries, rows, number):
     if not isinstance(rows, list) or not rows or any(group for _, _, group, _ in entries):
         raise ValueError("Use a nonempty correlations list without group labels")
     known = {name for name, *_ in entries}
-    pairs, matrix = {}, {}
+    pairs = {}
     for row in rows:
         if not isinstance(row, list) or len(row) != 3:
             raise ValueError("Expected [component_id, component_id, rho]")
@@ -20,6 +20,14 @@ def correlations(entries, rows, number):
         if key in pairs:
             raise ValueError(f"Duplicate correlation {key}")
         pairs[key] = Fraction(str(rho))
+    validate_psd(pairs)
+    return pairs
+
+
+def validate_psd(pairs):
+    matrix = {}
+    for key in pairs:
+        a, b = key
         matrix.setdefault(a, {a: Fraction(1)})[b] = pairs[key]
         matrix.setdefault(b, {b: Fraction(1)})[a] = pairs[key]
     # Exact Schur complements accept singular PSD matrices, including perfect correlation.
@@ -31,13 +39,12 @@ def correlations(entries, rows, number):
         for i, x in column.items():
             for j, y in column.items():
                 matrix[i][j] = matrix[i].get(j, 0) - x*y/pivot
-    return pairs
 
 
 class CorrelationTable:
     """Interpolate complete correlation matrices on a shared calibration grid."""
 
-    def __init__(self, table, entries, number):
+    def __init__(self, table, entries, number, parse=correlations):
         if not isinstance(table, dict) or set(table) != {"max_gap_hz", "knots"}:
             raise ValueError("Expected correlation_table with max_gap_hz and knots")
         self.gap = number(table["max_gap_hz"])
@@ -51,7 +58,7 @@ class CorrelationTable:
             hz = number(knot["hz"])
             if hz <= 0 or (self.hz and hz <= self.hz[-1]):
                 raise ValueError("Correlation frequencies must be positive and increasing")
-            matrix = correlations(entries, knot["pairs"], number)
+            matrix = parse(entries, knot["pairs"], number)
             if self.matrices and matrix.keys() != self.matrices[0].keys():
                 raise ValueError("Use the same component pairs at every knot, including explicit zeros")
             self.hz.append(hz)
