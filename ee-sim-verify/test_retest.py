@@ -272,3 +272,17 @@ class RetestTests(unittest.TestCase):
         summary, rows = self.generate("case.json", code=3)
         self.assertEqual(summary["unresolved"], {"rf": "frequency_resolution"})
         self.assertEqual(rows, [])
+
+    def test_attenuation_retest_keeps_original_failure(self):
+        plan = ROOT/"assets/attenuation-project.json"
+        proc = subprocess.run([sys.executable, ROOT/"scripts/project.py",plan,"--out","att"],
+                              cwd=self.tmp,text=True,capture_output=True)
+        self.assertEqual(proc.returncode,1,proc.stderr)
+        row = json.loads((self.tmp/"att.json").read_text())["results"][0]
+        self.assertEqual(row["status"],"outside")
+        self.assertTrue(row["incomplete"])
+        self.assertIn("衰减复扫变化过大 1 点",(self.tmp/"att.md").read_text())
+        _, rows = self.generate("att.json")
+        self.assertEqual([(r["stage"],float(r["hz"]),r["reason"]) for r in rows],[
+            ("input",154000,"attenuation_shift"),("attenuation",154000,"attenuation_shift"),
+            ("attenuation",158000,"attenuation_missing"),("attenuation",162000,"attenuation_settings")])

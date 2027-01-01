@@ -112,3 +112,19 @@ python3 ee-sim-verify/scripts/retest.py reports/paired.json --out reports/paired
 | 162 kHz | ambient_settings | 将 ambient 的驻留时间从 10 ms 改为与开机一致的 12 ms 后复测 |
 
 清单共四行。补采时确认原开机记录仍可与新背景比较，否则重新成对采集。对新增扫描频点，清单按两份文件各自的可用频点选择补采对象。若仅有背景问题且开机裕量满足，项目返回 3，待补齐后再判定。
+
+## 改变接收机内部衰减后复扫
+
+依据 [Keysight《Spectrum Analysis Basics》第 91 页](https://www.keysight.com/content/dam/keysight/en/doc/gate/application-notes/5952-0292.pdf#page=91)，提高仪器内部输入衰减，观察疑似失真产物的显示电平是否发生变化。固定被测设备、供电、线束、外部附件、接收机前放与工作模式。确认两次 CSV 均为已补偿内部衰减的输入折算读数。不要把内部衰减再次加到 corrections.attenuator_loss，该项用于未补偿的外部衰减器。
+
+[配置示例](../assets/attenuation.json) 要求两次扫描分别为 10 和 20 dB 内部衰减，允许变化 1 dB。这些都是演示值，需按现场重复性、噪底和测量不确定度确定。频率逐点精确配对，要求两次检波器和 RBW 符合配置，驻留时间一致且达到最小值。若同时使用关机背景，背景文件使用原扫衰减。以下命令从仓库根目录运行。
+
+```sh
+python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/attenuation-base.csv ee-power-emi/assets/attenuation.json --attenuation-repeat ee-power-emi/assets/attenuation-repeat.csv --reserve-db 3
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/attenuation-project.json --out att
+python3 ee-sim-verify/scripts/retest.py att.json --out att.csv
+```
+
+- 在 154 kHz，复扫读数减原扫读数为 −7 dB。保留原扫 49 dBµV 和扣除 3 dB 预留后的 −2 dB 裕量，复测表为两次采集各列一行。158 kHz 缺复扫数据，162 kHz 的衰减设置不对，各补一行。
+- 预扫遇到变化超预算、缺测或设置不符时返回 2，并输出 partial JSON。项目保留原扫超预算，返回 1，若只有证据不足则返回 3。复测 CSV 按项目 sweep 生成。预扫的普通校正 CSV 和曲线只反映原扫，衰减核对见 JSON 和工程报告。
+- 变化过大只能作为复查线索。先排查噪底升高、信号间歇性、自动增益变化和外部前放压缩，必要时增加衰减档位并复测。两次读数一致也无法排除外部链路失真或证明符合标准。

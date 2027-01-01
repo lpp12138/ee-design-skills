@@ -52,7 +52,7 @@ def band(row):
     return limit
 
 
-def receiver_check(cfg):
+def receiver_check(cfg, repeat=False):
     if "receiver" not in cfg:
         return {}, {}
     spec = cfg["receiver"]
@@ -66,7 +66,15 @@ def receiver_check(cfg):
     rbw, dwell = number(spec["rbw_hz"]), number(spec["min_dwell_ms"])
     if not isinstance(detector, str) or not detector.strip() or min(rbw, dwell) <= 0:
         raise ValueError("Expected a detector label and positive RBW and dwell")
-    return columns, dict(detector=detector.strip(), rbw_hz=rbw, dwell_ms=dwell)
+    expected = dict(detector=detector.strip(), rbw_hz=rbw, dwell_ms=dwell)
+    if "attenuation_check" in cfg:
+        check = cfg["attenuation_check"]
+        base, high, tolerance = (number(check[k]) for k in ("base_db","repeat_db","max_delta_db"))
+        if base < 0 or high <= base or tolerance < 0:
+            raise ValueError("Expected increasing nonnegative internal attenuation and nonnegative tolerance")
+        columns = dict(columns, attenuation_db=check["column"])
+        expected["attenuation_db"] = high if repeat else base
+    return columns, expected
 
 
 def receiver_row(row, columns, expected):
@@ -86,8 +94,8 @@ def receiver_row(row, columns, expected):
     return actual, issues
 
 
-def read_sweep(path, cfg):
-    columns, expected = receiver_check(cfg)
+def read_sweep(path, cfg, repeat=False):
+    columns, expected = receiver_check(cfg, repeat)
     required = [cfg["frequency"], cfg["reading"], *columns.values()]
     if len(set(required)) != len(required) or any(not isinstance(x, str) or not x.strip() for x in required):
         raise ValueError("Expected distinct, nonempty CSV column names")
@@ -208,11 +216,47 @@ def check_ambient(report, points, path, headroom):
     return paired
 
 
+def check_attenuation(report, points, path):
+    """Compare input-referred readings. Internal attenuation is already compensated."""
+    cfg = report["profile"]
+    tolerance = number(cfg["attenuation_check"]["max_delta_db"])
+    rows = {f:(raw,actual,issues) for f,raw,actual,issues in read_sweep(path,cfg,repeat=True)}
+    if not rows:
+        raise ValueError("Empty attenuation repeat")
+    problems, valid = [], []
+    worst = None
+    for point in points:
+        f = point["hz"]
+        if f not in rows:
+            problems.append(dict(hz=f,reason="attenuation_missing"))
+            continue
+        raw, actual, issues = rows[f]
+        if actual["dwell_ms"] != point["observed"]["dwell_ms"]:
+            issues.append("dwell_ms")
+        if issues:
+            problems.append(dict(hz=f,reason="attenuation_settings",observed=actual,
+                                 fields=sorted(set(issues))))
+            continue
+        valid.append(f)
+        delta = number(raw-point["raw"])
+        pair = dict(hz=f,base_raw=point["raw"],repeat_raw=raw,delta_db=delta,
+                    margin_db=tolerance-abs(delta))
+        if worst is None or pair["margin_db"] < worst["margin_db"]:
+            worst = pair
+        if pair["margin_db"] < 0:
+            problems.append(dict(pair,reason="attenuation_shift"))
+    report["attenuation"] = dict(file=path.name,source_path=str(path),valid_hz=valid,
+                                 issues=problems,worst=worst)
+    if problems:
+        report["sampled_status"] = "partial"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sweep", type=Path)
     parser.add_argument("profile", type=Path)
     parser.add_argument("--reserve-db", type=number, default=0)
+    parser.add_argument("--attenuation-repeat", type=Path, help="Repeat at higher internal attenuation")
     parser.add_argument("--ambient", type=Path, help="DUT-off CSV acquired with the same settings")
     parser.add_argument("--ambient-headroom-db", type=number, help="Required background clearance below reserved limit")
     parser.add_argument("--svg", type=Path, help="Plot sampled levels and background checks")
@@ -222,6 +266,10 @@ def main():
         parser.error("Expected nonnegative reserve")
     try:
         cfg = json.loads(a.profile.read_text(encoding="utf-8-sig"))
+        if ("attenuation_check" in cfg) != bool(a.attenuation_repeat):
+            parser.error("Specify attenuation_check and --attenuation-repeat together")
+        if a.attenuation_repeat and "receiver" not in cfg:
+            parser.error("Attenuation comparison requires receiver settings")
         report, points = analyze(a.sweep, cfg, a.reserve_db)
         report["source_path"] = str(a.sweep)
         inputs = [a.sweep, a.profile]
@@ -233,6 +281,11 @@ def main():
                 parser.error("Use a separate ambient acquisition and nonnegative headroom")
             inputs.append(a.ambient)
             paired = check_ambient(report, points, a.ambient, a.ambient_headroom_db)
+        if a.attenuation_repeat:
+            if any(a.attenuation_repeat.samefile(p) for p in inputs):
+                parser.error("Use an independent repeat capture")
+            inputs.append(a.attenuation_repeat)
+            check_attenuation(report,points,a.attenuation_repeat)
         if a.svg:
             if a.svg.suffix.lower() != ".svg":
                 parser.error("Expected .svg output")

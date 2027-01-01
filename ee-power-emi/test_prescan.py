@@ -196,3 +196,44 @@ class PreScanTests(unittest.TestCase):
         self.assertIsNone(self.sweep(SAMPLE.replace("45,44", "30,44"), expected=2))
         self.cfg["unit"] = "dBuV"
         self.assertIsNone(self.sweep(expected=2))
+
+    def attenuation(self,code,repeat=None,update=None,same=False,ambient=False):
+        cfg = json.loads((ROOT/"assets/attenuation.json").read_text())
+        cfg["attenuation_check"].update(update or {})
+        base = ROOT/"assets/attenuation-base.csv"
+        with tempfile.TemporaryDirectory() as tmp:
+            profile,other = Path(tmp,"profile.json"),Path(tmp,"repeat.csv")
+            profile.write_text(json.dumps(cfg))
+            other.write_text(repeat if repeat is not None else (ROOT/"assets/attenuation-repeat.csv").read_text())
+            args = [sys.executable,ROOT/"scripts/prescan.py",base,profile,
+                    "--attenuation-repeat",base if same else other]
+            if ambient:
+                off = Path(tmp,"off.csv")
+                off.write_text(base.read_text())
+                args.extend(["--ambient",off,"--ambient-headroom-db","0"])
+            p = subprocess.run(args,capture_output=True,text=True)
+            self.assertEqual(p.returncode,code,p.stderr or p.stdout)
+            self.assertNotIn("Traceback",p.stderr)
+            return json.loads(p.stdout) if p.stdout else None
+
+    def test_internal_attenuation_already_compensated(self):
+        repeat = (ROOT/"assets/attenuation-base.csv").read_text().replace(",10\n",",20\n")
+        result = self.attenuation(0,repeat.replace("150000,44","150000,45"),ambient=True)
+        self.assertEqual(result["attenuation"]["worst"]["delta_db"],1)
+        self.assertEqual(result["worst"]["level"],49)
+        self.assertEqual(result["ambient"]["issues"],[])
+        bad = self.attenuation(2,repeat.replace(",12,20",",13,20"))
+        self.assertEqual(len(bad["attenuation"]["issues"]),4)
+        self.assertIsNone(bad["attenuation"]["worst"])
+
+    def test_shift_missing_and_settings(self):
+        result = self.attenuation(2)
+        self.assertEqual(result["sampled_status"],"partial")
+        self.assertEqual(result["attenuation"]["worst"]["delta_db"],-7)
+        self.assertEqual([v["reason"] for v in result["attenuation"]["issues"]],
+                         ["attenuation_shift","attenuation_missing","attenuation_settings"])
+
+    def test_bad_attenuation_settings(self):
+        for update in (dict(base_db=-1),dict(repeat_db=10),dict(max_delta_db=-1),dict(column="Hz")):
+            self.assertIsNone(self.attenuation(2,update=update))
+        self.assertIsNone(self.attenuation(2,same=True))

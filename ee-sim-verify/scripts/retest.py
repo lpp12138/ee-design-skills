@@ -13,8 +13,9 @@ from sweep import hz_decimal, missing_targets
 def separate(row):
     grid = row["coverage"]
     tool, data = row["spec"]["tool"], row["data"]
-    if tool == "prescan" and "ambient" in data:
-        stages = {"input": data, "ambient": data["ambient"]}
+    if tool == "prescan" and ("ambient" in data or "attenuation" in data):
+        stages = {"input": data}
+        stages.update({k:data[k] for k in ("ambient","attenuation") if k in data})
     elif tool == "cascade":
         stages = {str(i): stage for i, stage in enumerate(data["stages"], 1)}
     elif tool in ("deembed", "transducer", "feed", "osl") or (tool=="match_loss" and "inputs" in data):
@@ -74,6 +75,8 @@ def additions(rows):
     anchors.update(point["hz"] for point in unrated)
     ambient = {p["hz"] for row in rows if row["spec"].get("tool") == "prescan"
                for p in row["data"].get("ambient", {}).get("issues", [])}
+    repeated = {p["hz"] for row in rows if row["spec"].get("tool") == "prescan"
+                for p in row["data"].get("attenuation", {}).get("issues", [])}
     required, limits = set(), []
     for row in rows:
         rule = row["spec"].get("sweep", {})
@@ -91,6 +94,8 @@ def additions(rows):
             yield f, "receiver_settings"
         elif f in ambient:
             yield f, "ambient"
+        elif f in repeated:
+            yield f, "attenuation"
         elif f in required:
             yield f, "required"
         elif len(rows) > 1:
@@ -147,20 +152,29 @@ def write_plan(paths, stream):
         paired = []
         for row in rows:
             background = row["data"].get("ambient", {}) if row["spec"]["tool"] == "prescan" else {}
+            repeat = row["data"].get("attenuation", {}) if row["spec"]["tool"] == "prescan" else {}
             paired.append((set(background.get("valid_hz", [])),
-                           {p["hz"]: p["reason"] for p in background.get("issues", [])}))
+                           {p["hz"]: p["reason"] for p in background.get("issues", [])},
+                           set(repeat.get("valid_hz", [])),
+                           {p["hz"]: p["reason"] for p in repeat.get("issues", [])}))
         counts[key] = 0
         for f, reason in additions(rows):
             if f is None:
                 unresolved[key] = reason
                 continue
-            for path, inputs, present, (off, issues) in zip(paths, stages, seen, paired):
+            for path, inputs, present, (off, issues, valid, shifts) in zip(paths, stages, seen, paired):
                 for stage, (file, source, interpolated) in inputs.items():
                     why = reason
                     if stage == "ambient" and "input" in inputs:
                         if f in off and f not in issues:
                             continue
                         why = issues.get(f, "ambient_missing")
+                    elif stage == "attenuation" and "input" in inputs:
+                        if f in valid and f not in shifts:
+                            continue
+                        why = shifts.get(f, "attenuation_missing")
+                    elif shifts.get(f) == "attenuation_shift":
+                        why = "attenuation_shift"
                     elif issues.get(f) == "ambient_high":
                         why = "ambient_high"
                     elif f in present and f not in interpolated:

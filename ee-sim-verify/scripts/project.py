@@ -660,6 +660,10 @@ def markdown(report):
             if any(r["zero_power"] for r in [row["data"]["main"], *row["data"]["adjacent"].values()]):
                 details += "<br>零功率信道无法计算有限功率比"
             details += f'<br>频谱缺口 {len(span["gaps_hz"])} 段，过宽频格 {len(span["coarse_bins_hz"])} 个'
+        if spec.get("tool") == "prescan" and row.get("data", {}).get("attenuation"):
+            issues = Counter(p["reason"] for p in row["data"]["attenuation"]["issues"])
+            details += (f'<br>衰减复扫变化过大 {issues["attenuation_shift"]} 点，'
+                        f'缺测 {issues["attenuation_missing"]} 点，设置不符 {issues["attenuation_settings"]} 点')
         if spec.get("tool") == "prescan" and row.get("data", {}).get("ambient"):
             ambient = row["data"]["ambient"]
             issues = Counter(p["reason"] for p in ambient["issues"])
