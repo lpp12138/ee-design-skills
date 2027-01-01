@@ -21,3 +21,17 @@ uv run scripts/group_delay.py assets/delay.s2p --bound-ns 20 --floor-db -50 --ph
 退出码 0 对应 measured（未给峰峰值上限）或 within（整个范围满足上限）。退出码 1 还包括 over（范围下界超限）、incomplete（存在被拒绝的间隔或不足两个窗口）、mixed_aperture（窗口频宽不一致）。后两种保留可用窗口，省略全带峰峰值。输入错误返回 2。范围只覆盖给定相位误差引起的采样窗口变化，不能排除点间尖峰、错误参考面或上界假设失效。
 
 厂商参考见 [Keysight FieldFox 群时延测量](https://helpfiles.keysight.com/csg/FieldFoxOnlineSupplementalHelp/Concepts/Group_Delay_Format.htm)，重点核对孔径、噪声和相邻点相位变化。示例数据和判定逻辑由本仓库提供。
+
+## 用更密的扫频复核相位圈数
+
+保持 DUT、方向、功率、校准、参考面和接线不变，增加点数。两次扫描用相同参考阻抗。第二次必须包含第一次的每个频点（换算到 Hz 后精确匹配），每个原始间隔内至少增加一点。两次均需满足所填的幅度和相位误差假设。不要从原始数据插值生成复测文件，插值无法恢复缺失的相位圈数。
+
+```sh
+uv run scripts/group_delay.py assets/delay.s2p --rescan assets/delay-rescan.s2p --bound-ns 120 --floor-db -50 --phase-error-deg 1
+```
+
+合成复测文件模拟一条额外延迟 100 ns 的路径。原文件用作它在 10 MHz 网格上的稀疏观测，两者在这些频点完全一致。按 120 ns 上界判断，原步进可能发生混叠。复测的 2 MHz 步进对应最大相位变化 86.4°，加上 2° 端点误差仍小于 180°。工具逐段累加复测相位，用原来的 10 MHz 孔径得到 110、112、108、110 ns。峰峰值仍是 4 ns，仅比较峰峰值会漏掉整段偏移。
+
+- `rescan_steps` 记录原步进风险 original_issue 和复测相位增量 rescan_delta_deg。extra_phase_turns 为复测增量相对原始主值差的有符号整圈数，本例每段为 −1。符号对应相位变化方向。
+- 共同频点的相位差按 360° 折返。超过两倍单点误差时报告 phase_drift。比较涉及四个端点读数，因此单点误差必须小于 45°，保证四项误差之和小于半圈。内部出现幅度不足或步进仍过大时，查看 failed_lo_hz 和 failed_hi_hz。
+- 输出时延完全取自复测，窗口端点取自原始网格。若需要观察更窄的变化，单独把复测文件作为主输入。共同频点相位一致不能证明接线未变，也不能排除两次扫描同时混叠。独立上界和实验记录仍然必要。

@@ -12,6 +12,71 @@ import numpy as np
 from cascade import load
 
 
+def samples(net, a):
+    s = net.s[:, 1, 0] if a.trace == "S21" else net.s[:, 0, 1]
+    weak = [not abs(x) or 20 * math.log10(abs(x)) < a.floor_db for x in s.tolist()]
+    phase = np.angle(s, deg=True).tolist()
+    return phase, weak
+
+
+def reject(step, delta, weak, a):
+    budget = step * 3.6e-7 * a.bound_ns + 2 * a.phase_error_deg
+    if weak:
+        return "low_magnitude"
+    if budget >= 180 - 1e-10:
+        return "ambiguous_step"
+    if abs(delta) > budget + 1e-10:
+        return "inconsistent_bound"
+    return None
+
+
+def compare(net, f, phase, weak, a):
+    if a.phase_error_deg >= 45:
+        raise ValueError("Rescan requires four endpoint errors to total less than 180 degrees")
+    dense = net.f.tolist()
+    indices = {freq: i for i, freq in enumerate(dense)}
+    if any(x not in indices for x in f):
+        raise ValueError("Rescan must contain every original frequency in Hz")
+    fine, dropout = samples(net, a)
+    rows = []
+    for i in range(1, len(f)):
+        lo, hi = indices[f[i-1]], indices[f[i]]
+        if hi - lo < 2:
+            raise ValueError("Rescan needs interior samples in every original interval")
+        sparse = math.remainder(phase[i] - phase[i-1], 360)
+        row = dict(lo_hz=f[i-1], hi_hz=f[i], substeps=hi-lo,
+                   original_issue=reject(f[i]-f[i-1], sparse, weak[i-1] or weak[i], a),
+                   rescan_delta_deg=None, extra_phase_turns=None, reason=None)
+        rows.append(row)
+        if weak[i-1] or weak[i] or dropout[lo] or dropout[hi]:
+            row["reason"] = "low_magnitude"
+            continue
+        if row["original_issue"] == "inconsistent_bound":
+            row["reason"] = "inconsistent_bound"
+            continue
+        drift = max(abs(math.remainder(fine[lo] - phase[i-1], 360)),
+                    abs(math.remainder(fine[hi] - phase[i], 360)))
+        row["max_endpoint_drift_deg"] = drift
+        if drift > 2 * a.phase_error_deg + 1e-10:
+            row["reason"] = "phase_drift"
+            continue
+        increments = []
+        for j in range(lo+1, hi+1):
+            delta = math.remainder(fine[j] - fine[j-1], 360)
+            reason = reject(dense[j]-dense[j-1], delta, dropout[j-1] or dropout[j], a)
+            if reason:
+                row.update(reason=reason, failed_lo_hz=dense[j-1], failed_hi_hz=dense[j])
+                break
+            increments.append(delta)
+        else:
+            total = math.fsum(increments)
+            if abs(total) > (f[i]-f[i-1]) * 3.6e-7 * a.bound_ns + 2*a.phase_error_deg + 1e-10:
+                row["reason"] = "inconsistent_bound"
+                continue
+            row.update(rescan_delta_deg=total, extra_phase_turns=round((total-sparse)/360))
+    return rows
+
+
 def analyze(a):
     if not all(math.isfinite(x) for x in (a.bound_ns, a.floor_db, a.phase_error_deg)):
         raise ValueError("Expected finite limits")
@@ -19,31 +84,30 @@ def analyze(a):
         raise ValueError("Need positive delay bound and aperture, nonnegative phase error")
     if a.max_ripple_ns is not None and not (0 <= a.max_ripple_ns < math.inf):
         raise ValueError("Expected finite nonnegative ripple limit")
-    (net,), z0 = load([a.file], [])
+    nets, z0 = load([a.file, a.rescan] if a.rescan else [a.file], [])
+    net = nets[0]
+    error = 2 * a.phase_error_deg
     f = net.f.tolist()
     n = a.intervals
     if len(f) <= n:
         raise ValueError("Aperture needs more frequency samples")
-    s = net.s[:, 1, 0] if a.trace == "S21" else net.s[:, 0, 1]
-    weak = [not abs(x) or 20 * math.log10(abs(x)) < a.floor_db for x in s.tolist()]
-    phase = np.angle(s, deg=True).tolist()
-    error = 2 * a.phase_error_deg
+    phase, weak = samples(net, a)
+    diagnostics = None
+    if a.rescan:
+        diagnostics = compare(nets[1], f, phase, weak, a)
     rejected = []
     windows = []
     # Accumulate phase only within contiguous runs of usable adjacent steps.
     cumulative = [0.]
     start = 0
     for i in range(1, len(f)):
-        step = f[i] - f[i-1]
         delta = math.remainder(phase[i] - phase[i-1], 360)
-        budget = step * 3.6e-7 * a.bound_ns + error
-        reason = None
-        if weak[i-1] or weak[i]:
-            reason = "low_magnitude"
-        elif budget >= 180 - 1e-10:
-            reason = "ambiguous_step"
-        elif abs(delta) > budget + 1e-10:
-            reason = "inconsistent_bound"
+        if diagnostics is None:
+            reason = reject(f[i] - f[i-1], delta, weak[i-1] or weak[i], a)
+        else:
+            row = diagnostics[i-1]
+            reason = row["reason"]
+            delta = row["rescan_delta_deg"]
         if reason:
             rejected.append(dict(lo_hz=f[i-1], hi_hz=f[i], reason=reason))
             start = i
@@ -61,6 +125,9 @@ def analyze(a):
                   floor_db=a.floor_db, phase_error_deg=a.phase_error_deg,
                   max_ripple_ns=a.max_ripple_ns, rejected_steps=rejected,
                   windows=windows, ripple_ns=None, status="incomplete")
+    if diagnostics is not None:
+        result["rescan_steps"] = diagnostics
+        result["delay_source"] = "rescan_at_original_aperture"
     if rejected or len(windows) < 2:
         return result
     # Different apertures smooth different features. Do not compare them.
@@ -88,6 +155,7 @@ def analyze(a):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("file")
+    p.add_argument("--rescan", help="Denser S2P covering each original step at unchanged aperture")
     p.add_argument("--trace", choices=["S21", "S12"], default="S21")
     p.add_argument("--intervals", type=int, default=1, help="Adjacent steps per aperture")
     p.add_argument("--bound-ns", type=float, required=True, help="Independent absolute delay bound")
