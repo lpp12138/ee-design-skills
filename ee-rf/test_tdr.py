@@ -100,3 +100,63 @@ class TdrTests(unittest.TestCase):
         for opts in (["--dc-gamma","0"], ["--extrapolate"]):
             r = self.measure(*opts, source=path)
             self.assertEqual(r["frequency_hz"], [i*1e8 for i in range(1, 33)])
+
+    def test_dc_range_common_solution_and_exports(self):
+        path = ROOT/"assets/dc-gap.s1p"
+        r = self.measure("--dc-range", "-.1", ".1", "--tolerance-ohm", "5",
+                         "--csv", "dc.csv", "--svg", "dc.svg", source=path, code=3)
+        audit = r["dc_sensitivity"]
+        self.assertEqual(audit["midpoint_status"], "within")
+        self.assertEqual(r["sampled_status"], "unconfirmed")
+        self.assertLess(audit["worst_margin_ohm"], 0)
+        # A constant DC bin in the odd-length inverse transform contributes
+        # gamma / N per integrated step, with sample zero centered at N//2.
+        n = 65
+        slope = (n//2 + r["samples"] - 1)/n
+        lo, hi = audit["passing_gamma"]
+        self.assertAlmostEqual(lo, -5/95/slope)
+        self.assertAlmostEqual(hi, 5/105/slope)
+        self.assertAlmostEqual(audit["maximum_ohm"], 50*(1+.1*slope)/(1-.1*slope))
+        with (self.base/"dc.csv").open() as f:
+            rows = list(csv.DictReader(f))
+        self.assertAlmostEqual(float(rows[-1]["dc_min_ohm"]), audit["minimum_ohm"])
+        self.assertAlmostEqual(float(rows[-1]["dc_max_ohm"]), audit["maximum_ohm"])
+        self.assertEqual(float(rows[-1]["apparent_ohm"]), 50)
+        self.assertEqual(len(ElementTree.parse(self.base/"dc.svg").findall(".//{*}polygon")), 1)
+
+    def test_dc_range_definite_results(self):
+        for bounds, code, status in [((".1",".2"),1,"over"), (("-.01",".01"),0,"within"),
+                                     (("-.2",".01"),3,"unconfirmed")]:
+            r = self.measure("--dc-range", *bounds, "--tolerance-ohm", "5",
+                             source=ROOT/"assets/dc-gap.s1p", code=code)
+            self.assertEqual(r["sampled_status"], status)
+            self.assertEqual(r["dc_sensitivity"]["passing_gamma"] is None, code == 1)
+
+    def test_dc_range_encloses_independent_transforms(self):
+        path = self.base/"nodc.s1p"
+        path.write_text("\n".join(s for s in STEP.read_text().splitlines() if not s.startswith("0 ")))
+        for window in ("rect", "hann", "hamming"):
+            r = self.measure("--dc-range", "-.08", ".04", "--window", window, source=path)
+            self.assertEqual(r["sampled_status"], "unrated")
+            ends = [self.measure("--dc-gamma", v, "--window", window, source=path)
+                    for v in ("-.08", ".04")]
+            self.assertAlmostEqual(r["dc_sensitivity"]["minimum_ohm"], min(e["minimum"]["ohm"] for e in ends))
+            self.assertAlmostEqual(r["dc_sensitivity"]["maximum_ohm"], max(e["maximum"]["ohm"] for e in ends))
+
+    def test_invalid_dc_range(self):
+        for pair in [("nan","1"), ("-1.01","1"), ("0","0"), ("0","inf"), ("1","0")]:
+            self.measure("--dc-range", *pair, source=ROOT/"assets/dc-gap.s1p", code=2)
+        self.measure("--dc-range", "0", "1", code=2)
+        self.measure("--dc-range", "0", "1", "--extrapolate", source=ROOT/"assets/dc-gap.s1p", code=2)
+
+    def test_each_sample_possible_but_no_shared_dc(self):
+        path = self.base/"nodc.s1p"
+        path.write_text("\n".join(s for s in STEP.read_text().splitlines() if not s.startswith("0 ")))
+        r = self.measure("--dc-range", "-.5", ".5", "--tolerance-ohm", "5",
+                         "--csv", "range.csv", source=path, code=1)
+        with (self.base/"range.csv").open() as f:
+            for point in csv.DictReader(f):
+                self.assertLess(float(point["dc_min_ohm"]), 50)
+                self.assertGreater(float(point["dc_max_ohm"]), 50)
+        self.assertIsNone(r["dc_sensitivity"]["passing_gamma"])
+        self.assertEqual(r["sampled_status"], "over")

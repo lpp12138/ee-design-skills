@@ -27,7 +27,7 @@ description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈
 
 从含夹具的 S2P 提取器件时按 [夹具去嵌入](references/deembed.md) 运行 scripts/deembed.py。分开记录参考件来源、夹具方向、估计误差和回代残差。没有独立参考件时保留模型不确定性。
 
-从 VNA 反射数据定位阻抗变化时按 [TDR 时域分析](references/tdr.md) 运行 scripts/tdr.py。排除插值补点，去嵌后从两端检查参考面移动。记录直流假设、窗函数、时间零点和速度因子，区分超限区间、最差点与实际结构位置。
+从 VNA 反射数据定位阻抗变化时按 [TDR 时域分析](references/tdr.md) 运行 scripts/tdr.py。排除插值补点，去嵌后从两端检查参考面移动。直流仅有上下界时用 --dc-range 复核全窗是否能同时满足容差。记录直流假设、窗函数、时间零点和速度因子，区分超限区间、最差点与实际结构位置。
 
 需要运行 openEMS 条带偶极子示例或评估网格误差时，按 [FDTD 模型与验证](references/fdtd.md) 生成 S1P 和单频三维方向图，使用 scripts/pattern.py 复核球面积分并区分辐射效率和总效率。
 

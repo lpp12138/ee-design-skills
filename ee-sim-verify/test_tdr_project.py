@@ -70,3 +70,16 @@ class TdrProjectTests(unittest.TestCase):
                        "--extrapolate","--tolerance-ohm","1"], sweep={"required_hz":[0]})]
         rows = self.run_checks(checks, 3)
         self.assertEqual(rows["T"]["coverage"]["missing_hz"], [0])
+
+    def test_dc_range_partial_acceptance(self):
+        checks = [dict(id="DC", tool="tdr", args=[str(RF/"dc-gap.s1p"), "--start-ns","0",
+                       "--stop-ns","4", "--dc-range","-.1",".1", "--tolerance-ohm","5"],
+                       metrics=[dict(path="dc_sensitivity.maximum_ohm", unit="Ω")])]
+        row = self.run_checks(checks, 3)["DC"]
+        self.assertEqual(row["status"], "incomplete")
+        self.assertIn("全窗满足的直流范围", self.report)
+        self.assertNotIn(0, row["coverage"]["hz"])
+        checks[0]["args"][-4:-2] = [".1", ".2"]
+        row = self.run_checks(checks, 1)["DC"]
+        self.assertEqual(row["status"], "outside")
+        self.assertIn("无直流取值可使全窗满足", self.report)

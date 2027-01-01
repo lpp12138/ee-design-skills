@@ -608,6 +608,14 @@ def markdown(report):
             else:
                 details += (f'<br>频率步进 {frequency_label(data["df_hz"])} Hz，'
                             f'最大偏差位置 {data["worst"]["ns"]:.6g} ns')
+            if "dc_sensitivity" in data:
+                dc = data["dc_sensitivity"]
+                details += (f'<br>直流反射系数 {dc["gamma"][0]:.6g} 至 {dc["gamma"][1]:.6g}，'
+                            f'阻抗包络 {dc["minimum_ohm"]:.6g} 至 {dc["maximum_ohm"]:.6g} Ω')
+                if "passing_gamma" in dc:
+                    feasible = dc["passing_gamma"]
+                    details += (f'<br>全窗满足的直流范围 {feasible[0]:.6g} 至 {feasible[1]:.6g}'
+                                if feasible else '<br>无直流取值可使全窗满足')
         if spec.get("tool") == "group_delay" and "band" in row.get("data", {}):
             data = row["data"]
             band = data["band"]

@@ -17,6 +17,10 @@ from cascade import interpolated
 
 def reflection(a):
     data = skrf.Network(str(a.file))
+    if a.dc_range is not None:
+        low, high = a.dc_range
+        if not -1 <= low < high <= 1:
+            raise ValueError("Expected -1 <= minimum DC gamma < maximum <= 1")
     if not 1 <= a.port <= data.nports:
         raise ValueError("Port index is one-based and must exist")
     k = a.port - 1
@@ -31,20 +35,23 @@ def reflection(a):
     z0 = float(z[0].real)
     net = skrf.Network(f=f, s=s, z0=z0, f_unit="hz")
     if f[0] == 0:
-        if a.dc_gamma is not None or a.extrapolate:
+        if a.dc_gamma is not None or a.extrapolate or a.dc_range is not None:
             raise ValueError("Input already contains DC")
         if abs(s[0].imag) > 1e-10:
             raise ValueError("Expected a real reflection at DC")
         method = "file"
     elif np.isclose(f[0], df, rtol=1e-8, atol=0):
-        if a.extrapolate:
+        if a.dc_range is not None:
+            net = skrf.Network(f=np.r_[0, f], s=np.r_[(low+high)/2, s], z0=z0, f_unit="hz")
+            method = "range_midpoint"
+        elif a.extrapolate:
             net = net.extrapolate_to_dc(kind="linear")
             method = "skrf_linear"
         elif a.dc_gamma is not None and np.isfinite(a.dc_gamma):
             net = skrf.Network(f=np.r_[0, f], s=np.r_[a.dc_gamma, s], z0=z0, f_unit="hz")
             method = "specified"
         else:
-            raise ValueError("Supply a real --dc-gamma or explicitly choose --extrapolate")
+            raise ValueError("Supply --dc-gamma, --dc-range or --extrapolate")
     else:
         raise ValueError("Low-pass TDR requires DC or a sweep beginning at one frequency step")
     return net, z0, df, method, f.tolist()
@@ -74,6 +81,51 @@ def excursions(x, y, z, target, tolerance, z0, vf):
                                stop_mm=stop*149.896229*vf if vf else None,
                                samples=len(group)))
     return sorted(result, key=lambda r: r["start_ns"])
+
+
+def dc_envelope(net, gate, midpoint, report, limits):
+    """Intersect the allowable DC intervals for every time sample in rho space."""
+    window = report["window"]
+    endpoints = []
+    for gamma in limits:
+        trial = net.copy()
+        trial.s[0, 0, 0] = gamma
+        _, values = trial.step_response(window=None if window == "rect" else window, pad=0)
+        endpoints.append(values[gate])
+    left, right = endpoints
+    if not np.all(np.abs(endpoints) < 1):
+        raise ValueError("DC range produces apparent reflection outside (-1,1) in gate")
+    if not np.allclose((left+right)/2, midpoint, atol=1e-12, rtol=1e-10):
+        raise ValueError("DC sensitivity requires a linear step transform")
+    z0 = report["z0_ohm"]
+    z = z0*(1+np.array(endpoints))/(1-np.array(endpoints))
+    lower, upper = z.min(axis=0), z.max(axis=0)
+    target, tol = report["target_ohm"], report["tolerance_ohm"]
+    worst = float(np.max(abs(z-target)))
+    audit = dict(gamma=limits, minimum_ohm=float(lower.min()), maximum_ohm=float(upper.max()),
+                 max_deviation_ohm=worst, midpoint_status=report["sampled_status"])
+    report["dc_sensitivity"] = audit
+    if tol is not None:
+        # One shared DC value must satisfy ALL samples, including when each
+        # endpoint fails on a different side of the tolerance band.
+        low_z = max(0., target-tol)
+        low = (low_z-z0)/(low_z+z0)
+        high = (target+tol-z0)/(target+tol+z0)
+        begin, end = 0., 1.
+        for a, b in zip(left.tolist(), right.tolist()):
+            if a == b:
+                if not low <= a <= high:
+                    begin, end = 1., 0.
+                    break
+                continue
+            t1, t2 = (low-a)/(b-a), (high-a)/(b-a)
+            begin, end = max(begin, min(t1, t2)), min(end, max(t1, t2))
+        span = limits[1]-limits[0]
+        feasible = None if begin > end else [limits[0]+t*span for t in (begin, end)]
+        audit.update(passing_gamma=feasible, worst_margin_ohm=tol-worst)
+        report["sampled_status"] = ("within" if worst <= tol else
+                                    "over" if feasible is None else "unconfirmed")
+    return lower, upper
 
 
 def analyze(a):
@@ -126,6 +178,7 @@ def analyze(a):
         report["excursions"] = excursions(x, y, z, target, a.tolerance_ohm, z0, a.vf)
         report.update(margin_ohm=float(a.tolerance_ohm-dev[worst]),
                       violations=int(outside.sum()), sampled_status="over" if outside.any() else "within")
+    envelope = dc_envelope(net, gate, y, report, a.dc_range) if a.dc_range is not None else None
     for path, suffix in ((a.csv, ".csv"), (a.svg, ".svg")):
         if path and (path.suffix.lower() != suffix or path.resolve() == a.file.resolve()):
             raise ValueError(f"Choose a separate {suffix} output")
@@ -138,11 +191,16 @@ def analyze(a):
             if path == a.csv:
                 with source.open("w", newline="") as stream:
                     writer = csv.writer(stream)
-                    writer.writerow(["time_ns", "rho", "apparent_ohm", "distance_mm"])
-                    writer.writerows(zip(x, y, z, distance if distance is not None else [""]*len(x)))
+                    header = ["time_ns", "rho", "apparent_ohm", "distance_mm"]
+                    columns = [x, y, z, distance if distance is not None else [""]*len(x)]
+                    if envelope is not None:
+                        header.extend(["dc_min_ohm", "dc_max_ohm"])
+                        columns.extend(envelope)
+                    writer.writerow(header)
+                    writer.writerows(zip(*columns))
             else:
                 from tdr_plot import svg
-                source.write_text(svg(x, z, report), encoding="utf-8")
+                source.write_text(svg(x, z, report, envelope), encoding="utf-8")
             source.replace(path)
     return report
 
@@ -153,6 +211,8 @@ def main():
     p.add_argument("--port", type=int, default=1)
     dc = p.add_mutually_exclusive_group()
     dc.add_argument("--dc-gamma", type=float, help="Real DC reflection if missing")
+    dc.add_argument("--dc-range", type=float, nargs=2, metavar=("LOW", "HIGH"),
+                    help="Bound a missing real DC reflection and evaluate the full interval")
     dc.add_argument("--extrapolate", action="store_true", help="Use scikit-rf extrapolation to DC")
     p.add_argument("--window", choices=("hamming", "hann", "rect"), default="hamming")
     p.add_argument("--start-ns", type=float, required=True)

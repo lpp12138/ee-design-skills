@@ -11,7 +11,7 @@ def _ticks(lo, hi, count):
     return [i * step for i in range(first, last + 1)]
 
 
-def svg(times_ns, impedance_ohm, report):
+def svg(times_ns, impedance_ohm, report, envelope=None):
     """Return an SVG of the selected gate, preserving every input sample."""
     t, z = list(map(float, times_ns)), list(map(float, impedance_ohm))
     if not t or len(t) != len(z):
@@ -20,6 +20,8 @@ def svg(times_ns, impedance_ohm, report):
     tol, vf = report["tolerance_ohm"], report["vf"]
     low, high = min(z), max(z)
     lo, hi = min(low, target - (tol or 0)), max(high, target + (tol or 0))
+    if envelope is not None:
+        lo, hi = min(lo, min(envelope[0])), max(hi, max(envelope[1]))
     pad = (hi - lo) * 0.12 or max(1, abs(target) * 0.05)
     lo, hi = lo - pad, hi + pad
     start, stop = min(t), max(t)
@@ -51,7 +53,10 @@ def svg(times_ns, impedance_ohm, report):
         parts.append(f'<line x1="{x1:.2f}" y1="{y1:.2f}" x2="{x2:.2f}" y2="{y2:.2f}" '
                      f'stroke="{color}" stroke-width="{stroke}"{pattern}/>')
 
-    label(30, 38, "TDR apparent impedance", ink, 25, "start", 700)
+    title = "TDR apparent impedance"
+    if envelope is not None:
+        title += " · DC midpoint and range"
+    label(30, 38, title, ink, 25, "start", 700)
     label(1008, 36, f'Reference {report["z0_ohm"]:.6g} Ω', muted, 16, "end")
     legend = f"Target {target:.6g} Ω" if tol is None else f"Target {target:.6g} ± {tol:.5g} Ω"
     line(30, 72, 62, 72, teal, 2, "7 4")
@@ -87,6 +92,10 @@ def svg(times_ns, impedance_ohm, report):
     parts.append(f'<g transform="translate(24 {(top+bottom)/2}) rotate(-90)">')
     label(0, 0, "Impedance (Ω)", ink, 17)
     parts.append("</g>")
+    if envelope is not None:
+        edges = list(zip(t, envelope[0])) + list(zip(t, envelope[1]))[::-1]
+        outline = " ".join(f"{x(ns):.2f},{y(ohm):.2f}" for ns, ohm in edges)
+        parts.append(f'<polygon points="{outline}" fill="{blue}" fill-opacity="0.19"/>')
     points = " ".join(f"{x(ns):.2f},{y(ohm):.2f}" for ns, ohm in zip(t, z))
     parts.append(f'<polyline points="{points}" stroke="{blue}" stroke-width="2.6" '
                  'stroke-linejoin="round" fill="none"/>')
