@@ -54,7 +54,7 @@ def copper(board, names, layer):
     return obstacles, sorted(set(unknown))
 
 
-def candidates(spec, nm):
+def candidates(spec, nm, plan):
     shared = ("barrel_outer_max_mm", "barrel_offset_mm", "copper_offset_mm", "clearance_mm")
     dimensions = {"tool_diameter_mm", "diameter_tolerance_mm"}
     catalog = "tools" in spec
@@ -66,9 +66,11 @@ def candidates(spec, nm):
     entries = spec["tools"] if catalog else [dict(id="single", **{k: spec[k] for k in dimensions})]
     if not isinstance(entries, list) or not entries:
         raise ValueError("Expected nonempty tools list")
+    required = dimensions | {"id"}
+    allowed = required | {"barrel_offset_mm", "copper_offset_mm", "drill_tolerance_mm", "step_mm"}
     tools = {}
     for entry in entries:
-        if not isinstance(entry, dict) or set(entry) != dimensions | {"id"}:
+        if not isinstance(entry, dict) or not required <= set(entry) <= allowed:
             raise ValueError("Each tool requires id, tool_diameter_mm and diameter_tolerance_mm")
         key = entry["id"]
         if not isinstance(key, str) or not key.strip() or key != key.strip() or key in tools:
@@ -76,7 +78,15 @@ def candidates(spec, nm):
         tool, tol = nm(entry["tool_diameter_mm"]), nm(entry["diameter_tolerance_mm"])
         if not 0 <= tol < tool:
             raise ValueError("Check diameter and diameter tolerance")
-        tools[key] = dict(id=key, tool_diameter_mm=tool/1e6, diameter_tolerance_mm=tol/1e6,
+        offset = nm(entry.get("barrel_offset_mm", spec["barrel_offset_mm"]))
+        registration = nm(entry.get("copper_offset_mm", spec["copper_offset_mm"]))
+        drill = nm(entry.get("drill_tolerance_mm", plan["drill_tolerance_mm"]))
+        step = nm(entry.get("step_mm", plan["step_mm"]))
+        if min(offset, registration, drill) < 0 or step <= 0:
+            raise ValueError(f"Invalid offsets, drill tolerance or depth step for {key}")
+        tools[key] = dict(id=key, barrel_offset_mm=offset/1e6, copper_offset_mm=registration/1e6,
+                          drill_tolerance_mm=drill/1e6, step_mm=step/1e6,
+                          tool_diameter_mm=tool/1e6, diameter_tolerance_mm=tol/1e6,
                           removal_margin_mm=(tool-tol-barrel-2*offset)/2e6,
                           keepout_radius_mm=(tool+tol+2*(registration+clearance))/2e6)
     return barrel, list(tools.values())
@@ -124,8 +134,12 @@ def margin(distance, radius):
     return 0. if abs(delta) < 1e-12 else delta
 
 
-def screen(board, result, spec, nm):
-    barrel, tools = candidates(spec, nm)
+def screen(board, result, spec, nm, plan, depths):
+    barrel, tools = candidates(spec, nm, plan)
+
+    def process(tool):
+        return dict(plan, drill_tolerance_mm=tool["drill_tolerance_mm"], step_mm=tool["step_mm"])
+
     sites = geometry(board, result, barrel, max(t["keepout_radius_mm"] for t in tools), nm)
     incomplete = any(site[2] for site in sites)
     closest = min((s for s in sites if s[3]), key=lambda s: s[3]["distance_mm"], default=None)
@@ -142,10 +156,18 @@ def screen(board, result, spec, nm):
             reasons.append("copper")
         tool.update(copper_margin_mm=gap, worst_margin_mm=min(removal, gap) if gap is not None else removal,
                     failures=reasons, status="over" if reasons else "unconfirmed" if incomplete else "within")
+        windows = depths(result, process(tool))
+        feasible = all(w["status"] == "feasible" for w in windows)
+        tool.update(depth_windows=windows, depth_feasible=feasible,
+                    joint_status=tool["status"] if feasible else "over")
+    # Prefer any process without known violations. Keep radial ranking for diagnostics.
+    eligible = [tool for tool in tools if tool["joint_status"] != "over"]
     # Break numerical ties by smaller nominal diameter, then stable tool ID.
-    best = min(tools, key=lambda t: (-round(t["worst_margin_mm"], 12), t["tool_diameter_mm"], t["id"]))
+    best = min(eligible or tools, key=lambda t: (-round(t["worst_margin_mm"], 12), t["tool_diameter_mm"], t["id"]))
+    depths(result, process(best), write=True)
     if "tools" in spec:
-        result.update(tools=tools, evaluated_tool=best["id"],
+        result.update(joint_options=sum(t["joint_status"] == "within" for t in tools),
+                      tools=tools, evaluated_tool=best["id"],
                       radial_options=sum(t["status"] == "within" for t in tools),
                       worst_radial_margin_mm=best["worst_margin_mm"], recommended_tool=(
             best["id"] if best["status"] == "within" and not result["infeasible_groups"] else None))

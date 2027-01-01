@@ -55,11 +55,6 @@ def analyze(board, stack, plan):
     for via in baseline["vias"]:
         vias.setdefault(location(via), []).append(via)
     z = {k: nm(v) for k, v in stack["depth_mm"].items()}
-    layer, drill, minimum, maximum, step = [nm(plan[key]) for key in (
-        "layer_tolerance_mm", "drill_tolerance_mm", "min_residual_mm", "max_residual_mm", "step_mm")]
-    if min(layer, drill) < 0 or not 0 < minimum <= maximum or step <= 0:
-        raise ValueError("Check tolerances, positive residual limits and positive grid step")
-    error = layer + drill
     groups = plan["groups"]
     if not isinstance(groups, list) or not groups:
         raise ValueError("Provide at least one depth group")
@@ -86,19 +81,45 @@ def analyze(board, stack, plan):
                 raise ValueError(f"Cannot confirm stub and protected layer at {key} {side}")
             length = abs(z[stub["to_layer"]] - z[stub["from_layer"]])
             rows.append(dict(net=key[0], at_mm=matches[0]["at_mm"], must_not_cut=stub["from_layer"],
-                             original_mm=length/SCALE, low=length+error-maximum, high=length-error-minimum))
-        result = window(rows, step, drill)
-        for row in rows:
-            lo, hi = row.pop("low"), row.pop("high")
-            row["depth_bounds_mm"] = [lo/SCALE, hi/SCALE]
-            if result["candidate_mm"] is not None:
-                depth = nm(result["candidate_mm"])
-                row["residual_range_mm"] = [(hi+minimum-depth)/SCALE, (lo+maximum-depth)/SCALE]
-        output.append(dict(result, side=side, targets=rows))
-    failures = sum(g["status"] == "infeasible" for g in output)
-    return dict(sampled_status="over" if failures else "within", groups=output, infeasible_groups=failures, combined_tolerance_mm=error/SCALE,
-                baseline_status=baseline["sampled_status"], baseline_violations=baseline["violations"],
-                scope="selected_depth_windows_only")
+                             original_mm=length/SCALE))
+        output.append(dict(side=side, targets=rows))
+    result = dict(groups=output, baseline_status=baseline["sampled_status"],
+                  baseline_violations=baseline["violations"], scope="selected_depth_windows_only")
+    depths(result, plan, write=True)
+    return result
+
+
+def depths(result, plan, write=False):
+    """Evaluate one process against the same selected sites. Only publish the chosen settings."""
+    layer, drill, minimum, maximum, step = [nm(plan[key]) for key in (
+        "layer_tolerance_mm", "drill_tolerance_mm", "min_residual_mm", "max_residual_mm", "step_mm")]
+    if min(layer, drill) < 0 or not 0 < minimum <= maximum or step <= 0:
+        raise ValueError("Check tolerances, positive residual limits and positive grid step")
+    error = layer + drill
+    windows = []
+    for group in result["groups"]:
+        bounds = []
+        for row in group["targets"]:
+            length = nm(row["original_mm"])
+            bounds.append(dict(low=length+error-maximum, high=length-error-minimum))
+        candidate = window(bounds, step, drill)
+        windows.append(candidate)
+        if write:
+            for key in ("reason", "margin_mm"):
+                group.pop(key, None)
+            group.update(candidate)
+            for row, bound in zip(group["targets"], bounds):
+                lo, hi = bound["low"], bound["high"]
+                row["depth_bounds_mm"] = [lo/SCALE, hi/SCALE]
+                row.pop("residual_range_mm", None)
+                if candidate["candidate_mm"] is not None:
+                    depth = nm(candidate["candidate_mm"])
+                    row["residual_range_mm"] = [(hi+minimum-depth)/SCALE, (lo+maximum-depth)/SCALE]
+    if write:
+        failures = sum(w["status"] == "infeasible" for w in windows)
+        result.update(sampled_status="over" if failures else "within", infeasible_groups=failures,
+                      combined_tolerance_mm=error/SCALE)
+    return windows
 
 
 if __name__ == "__main__":
@@ -111,11 +132,11 @@ if __name__ == "__main__":
         board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
         if str(board[0]) != "kicad_pcb":
             raise ValueError("Expected kicad_pcb")
-        result = analyze(board, json.loads(args.stack.read_text(encoding="utf-8-sig")),
-                         json.loads(args.plan.read_text(encoding="utf-8-sig"), parse_float=Decimal))
+        plan = json.loads(args.plan.read_text(encoding="utf-8-sig"), parse_float=Decimal)
+        result = analyze(board, json.loads(args.stack.read_text(encoding="utf-8-sig")), plan)
         if args.radial:
             from backdrill_radial import screen
-            screen(board, result, json.loads(args.radial.read_text(encoding="utf-8-sig"), parse_float=Decimal), nm)
+            screen(board, result, json.loads(args.radial.read_text(encoding="utf-8-sig"), parse_float=Decimal), nm, plan, depths)
         print(json.dumps(result, indent=2, allow_nan=False, ensure_ascii=False))
     except (ValueError, OSError, KeyError, TypeError, IndexError, ArithmeticError, AssertionError,
             AttributeError, sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:

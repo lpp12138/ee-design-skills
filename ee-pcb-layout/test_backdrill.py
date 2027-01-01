@@ -174,3 +174,41 @@ class DepthTests(unittest.TestCase):
         data = self.catalog(1)
         self.assertIsNone(data["recommended_tool"])
         self.assertEqual(data["radial_options"], 3)
+
+    def test_tool_process_joint_selection(self):
+        spec = json.loads((ROOT/"assets/backdrill-process.json").read_text())
+        data = self.check(radial=spec)
+        self.assertEqual((data["radial_options"], data["joint_options"]), (3, 1))
+        self.assertEqual(data["recommended_tool"], "C")
+        self.assertEqual([t["depth_windows"][0].get("reason") for t in data["tools"]],
+                         ["empty_window", "off_grid", None])
+        self.assertEqual(data["combined_tolerance_mm"], .055)
+        self.assertEqual(data["removal_margin_mm"], .025)
+        self.assertEqual(data["keepout_radius_mm"], .405)
+        g = data["groups"][0]
+        self.assertEqual(g["candidate_mm"], 1.19)
+        self.assertEqual(g["targets"][0]["residual_range_mm"], [.155, .265])
+        # Default process has no depth solution. A qualified alternative can recover.
+        self.plan["drill_tolerance_mm"] = .1
+        data = self.check(radial=spec)
+        self.assertNotIn("reason", data["groups"][0])
+        self.assertEqual(data["infeasible_groups"], 0)
+        self.assertEqual(data["sampled_status"], "within")
+
+    def test_tool_process_no_joint_solution(self):
+        spec = json.loads((ROOT/"assets/backdrill-process.json").read_text())
+        spec["tools"][2]["barrel_offset_mm"] = .08
+        data = self.check(1, radial=spec)
+        self.assertEqual(data["joint_options"], 0)
+        self.assertEqual(data["radial_options"], 2)
+        self.assertIsNone(data["recommended_tool"])
+        self.assertEqual(data["sampled_status"], "over")
+        self.assertNotIn("margin_mm", data["groups"][0])
+        self.assertNotIn("residual_range_mm", data["groups"][0]["targets"][0])
+        self.assertEqual(data["tools"][2]["failures"], ["barrel"])
+
+    def test_tool_process_invalid_override(self):
+        tool = dict(id="D", tool_diameter_mm=.50, diameter_tolerance_mm=.02)
+        for bad in (dict(step_mm=0), dict(drill_tolerance_mm=-.1), dict(copper_offset_mm=False),
+                    dict(barrel_offset_mm=-.01), dict(layer_tolerance_mm=.01)):
+            self.catalog(2, tools=[dict(tool, **bad)])

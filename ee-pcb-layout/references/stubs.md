@@ -162,10 +162,26 @@ uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/back
 uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/backdrill.json --radial assets/backdrill-tools.json
 ```
 
-在 tools 中给每把刀填写唯一 id、tool_diameter_mm 和 diameter_tolerance_mm。所有选孔和刀具共用同一组孔壁上界、偏移、净距与控深能力。若各刀具的偏移或控深不同，按实际条件拆分运行。本工具为各深度组选择一把共用刀具，深度可以分组设置。
+在 tools 中给每把刀填写唯一 id、tool_diameter_mm 和 diameter_tolerance_mm。所有选孔和刀具共用孔壁上界、净距和叠层公差。偏移与控深参数默认继承公共值，可按刀具覆盖。本工具为各深度组选择一把共用刀具，深度可以分组设置。
 
-对每把刀取去铜余量和全部目标中最小邻铜余量的较小值。没有邻铜时只计去铜余量。选择此值最大的规格，相同则优先较小的名义直径，再按 id 字典序决定。样例中 T1 去铜不足 0.020 mm，T2、T3、T4 的最坏余量依次为 0.005、0.030、0.025 mm。T4 虽然更粗，但直径公差也更大，因此选择 T3。
+对每把刀取去铜余量和全部目标中最小邻铜余量的较小值。没有邻铜时只计去铜余量。先排除任何一组深度不可行或径向超限的刀具，再选择此值最大的规格，相同则优先较小的名义直径，再按 id 字典序决定。样例中 T1 去铜不足 0.020 mm，T2、T3、T4 的最坏余量依次为 0.005、0.030、0.025 mm。T4 虽然更粗，但直径公差也更大，因此选择 T3。
 
 - tools 中的 failures 用 barrel 标记孔壁去除不足，用 copper 标记邻铜余量不足。limiting_copper 在存在邻铜时给出限制选型的孔位和铜形。
 - radial_options 只统计径向检查通过的刀具。项目报告可以读取此值和 worst_radial_margin_mm，但还须核对深度与证据完整性。
 - evaluated_tool 对应逐孔明细，便于无解时定位问题。只有深度可行、径向证据完整且没有已知超限时，recommended_tool 才返回刀号。该刀号仅供板厂评审，原板陷波状态另见 baseline_status。
+
+### 对每把刀分别核对控深能力
+
+```sh
+uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/backdrill.json --radial assets/backdrill-process.json
+```
+
+每条刀具记录可单独填写 barrel_offset_mm、copper_offset_mm、drill_tolerance_mm 和 step_mm。前两项缺省时取刀具清单顶层值，后两项缺省时取深度方案中的值。允许显式给出零偏移或零公差，步进必须为正。只在板厂数据支持时采用这些值。
+
+| 刀号 | 条件 | 样例计算 |
+|---|---|---|
+| A | 控深公差 ±0.08 mm | 叠层与控深合计 ±0.105 mm，超过残桩允许区间半宽 0.10 mm |
+| B | 步进 0.09 mm | 1.17 和 1.26 mm 分处允许区间两侧，均不可用 |
+| C | 控深公差 ±0.03 mm，步进 0.035 mm | 取 1.19 mm，保留 0.155～0.265 mm |
+
+三把刀径向均通过，联合可选数 joint_options 为 1。工具按输入组顺序在每把刀的 depth_windows 中给出窗口和无解原因。单刀 status 仅表示径向结果，joint_status 同时检查全部深度组。报告顶层的 combined_tolerance_mm 和 groups 采用 evaluated_tool 的实际参数。无解时仍展示径向余量最大的刀具供排查，不能据此安排加工。
