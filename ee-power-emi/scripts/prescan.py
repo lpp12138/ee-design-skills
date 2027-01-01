@@ -223,7 +223,7 @@ def check_attenuation(report, points, path):
     rows = {f:(raw,actual,issues) for f,raw,actual,issues in read_sweep(path,cfg,repeat=True)}
     if not rows:
         raise ValueError("Empty attenuation repeat")
-    problems, valid = [], []
+    problems, valid, pairs = [], [], []
     worst = None
     for point in points:
         f = point["hz"]
@@ -234,21 +234,42 @@ def check_attenuation(report, points, path):
         if actual["dwell_ms"] != point["observed"]["dwell_ms"]:
             issues.append("dwell_ms")
         if issues:
-            problems.append(dict(hz=f,reason="attenuation_settings",observed=actual,
+            problems.append(dict(hz=f,reason="attenuation_settings",observed=actual,repeat_raw=raw,
                                  fields=sorted(set(issues))))
             continue
         valid.append(f)
         delta = number(raw-point["raw"])
         pair = dict(hz=f,base_raw=point["raw"],repeat_raw=raw,delta_db=delta,
                     margin_db=tolerance-abs(delta))
+        pairs.append(pair)
         if worst is None or pair["margin_db"] < worst["margin_db"]:
             worst = pair
         if pair["margin_db"] < 0:
             problems.append(dict(pair,reason="attenuation_shift"))
-    report["attenuation"] = dict(file=path.name,source_path=str(path),valid_hz=valid,
+    report["attenuation"] = dict(pairs=pairs,file=path.name,source_path=str(path),valid_hz=valid,
                                  issues=problems,worst=worst)
     if problems:
         report["sampled_status"] = "partial"
+
+
+def export_attenuation(path, report, points):
+    """Write paired evidence separately from the powered trace used by check.py."""
+    data = report["attenuation"]
+    pairs = {p["hz"]:p for p in data["pairs"]}
+    issues = {p["hz"]:p for p in data["issues"]}
+    cfg = report["profile"]["attenuation_check"]
+    with path.open("w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["Hz","base_att_db","observed_repeat_att_db","base_raw_dBuV",
+                         "repeat_raw_dBuV","delta_db","max_delta_db","margin_db","status","fields"])
+        for point in points:
+            f = point["hz"]
+            pair, issue = pairs.get(f,{}), issues.get(f,{})
+            actual = cfg["repeat_db"] if pair else issue.get("observed",{}).get("attenuation_db")
+            writer.writerow([f,number(cfg["base_db"]),number(actual) if actual is not None else None,
+                             point["raw"],pair.get("repeat_raw",issue.get("repeat_raw")),pair.get("delta_db"),
+                             number(cfg["max_delta_db"]),pair.get("margin_db"),issue.get("reason","within"),
+                             ",".join(issue.get("fields",[]))])
 
 
 def main():
@@ -257,9 +278,10 @@ def main():
     parser.add_argument("profile", type=Path)
     parser.add_argument("--reserve-db", type=number, default=0)
     parser.add_argument("--attenuation-repeat", type=Path, help="Repeat at higher internal attenuation")
+    parser.add_argument("--attenuation-csv", type=Path, help="Write paired receiver readings and exceptions")
     parser.add_argument("--ambient", type=Path, help="DUT-off CSV acquired with the same settings")
     parser.add_argument("--ambient-headroom-db", type=number, help="Required background clearance below reserved limit")
-    parser.add_argument("--svg", type=Path, help="Plot sampled levels and background checks")
+    parser.add_argument("--svg", type=Path, help="Plot sampled levels, background and internal attenuation checks")
     parser.add_argument("--csv", type=Path, help="Write rated rows for check.py emi")
     a = parser.parse_args()
     if a.reserve_db < 0:
@@ -290,10 +312,19 @@ def main():
             if a.svg.suffix.lower() != ".svg":
                 parser.error("Expected .svg output")
             inputs.append(a.svg)
+        if a.attenuation_csv:
+            if not a.attenuation_repeat or a.attenuation_csv.suffix.lower() != ".csv":
+                parser.error("Use --attenuation-csv with a repeat sweep and .csv output")
+            inputs.append(a.attenuation_csv)
         if a.csv:
             inputs.append(a.csv)
         if len(set(p.resolve() for p in inputs)) != len(inputs):
             parser.error("Use separate input and output paths")
+        if a.attenuation_csv:
+            with tempfile.TemporaryDirectory(dir=a.attenuation_csv.parent) as temp:
+                output = Path(temp)/"paired.csv"
+                export_attenuation(output,report,points)
+                output.replace(a.attenuation_csv)
         if a.svg:
             from prescan_plot import svg
             drawing = svg(report, points, paired)

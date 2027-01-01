@@ -31,10 +31,12 @@ def svg(report, points, background):
         return bottom-(bottom-top)*(v/step-lo)/(hi-lo)
 
     navy, blue, green, orange, red, muted = "#16324a", "#185ac6", "#007861", "#b45a06", "#bb283f", "#49657b"
-    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="640" viewBox="0 0 1120 640" '
+    repeat = report.get("attenuation")
+    height = 980 if repeat else 640
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="{height}" viewBox="0 0 1120 {height}" '
            'font-family="Arial, sans-serif" role="img">',
            '<title>EMI pre-scan at recorded frequencies</title>',
-           '<rect width="1120" height="640" fill="white"/>']
+           f'<rect width="1120" height="{height}" fill="white"/>']
 
     def label(a, b, text, color=muted, size=15, anchor="start", weight=400):
         out.append(f'<text x="{a:.2f}" y="{b}" font-size="{size}" text-anchor="{anchor}" '
@@ -48,7 +50,7 @@ def svg(report, points, background):
     label(42, 75, f'{len(points)} of {len(hz)} powered samples evaluated   /   '
           f'{report["above_limit"]} above limit   /   {report["below_reserve"]} below reserve', size=17)
     state = "Below reserve" if report["below_reserve"] else "Within reserve"
-    if report["unrated"] or issues:
+    if report["unrated"] or issues or (repeat and repeat["issues"]):
         state = "Incomplete"
     color = red if report["below_reserve"] else orange if state == "Incomplete" else green
     worst = report["worst"]
@@ -135,4 +137,49 @@ def svg(report, points, background):
         label(a, 596, f"{text} {unit}" if text else "—", orange if text else muted, 16, weight=700)
     if not ambient:
         label(340, 584, "No background acquisition supplied", muted, 16)
+    if repeat:
+        cfg = report["profile"]["attenuation_check"]
+        tolerance = float(cfg["max_delta_db"])
+        pairs = repeat["pairs"]
+        failures = {p["hz"]:p["reason"] for p in repeat["issues"]}
+        base, high = float(cfg["base_db"]), float(cfg["repeat_db"])
+        label(42, 658, "Internal attenuation check", navy, 22, weight=700)
+        label(right, 658, f"{base:g} to {high:g} dB   /   allowed change ±{tolerance:g} dB", navy, 17, "end")
+        label(left, 690, "Repeat minus powered reading (dB)", weight=700)
+        label(right, 690, f"{len(pairs)} paired   /   {len(on)} evaluated   /   frequency ({unit})", anchor="end")
+        extent = max([1., tolerance, *(abs(p["delta_db"]) for p in pairs)])
+        zero = 793
+        def dy(value):
+            return zero-81*value/extent
+        out.append(f'<rect x="{left}" y="{dy(tolerance):.2f}" width="{right-left}" '
+                   f'height="{162*tolerance/extent:.2f}" fill="#dcf3ea"/>')
+        for tick in (-extent,0,extent):
+            line(left,dy(tick),right,dy(tick), muted if not tick else "#d8e3ed")
+            label(left-12,round(dy(tick)+5),f"{tick:.4g}",anchor="end")
+        last = -1000
+        for f in hz:
+            a = x(f)
+            if a-last >= 112 and (f == hz[-1] or right-a >= 112):
+                line(a,710,a,878,"#e2eaf0")
+                label(a,905,f"{f/divisor:.8g}",anchor="middle")
+                last = a
+        for pair in pairs:
+            f, delta = pair["hz"], pair["delta_db"]
+            a,b = x(f),dy(delta)
+            ink = red if pair["margin_db"] < 0 else green
+            line(a,zero,a,b,ink,2)
+            out.append(f'<circle class="attenuation" cx="{a:.2f}" cy="{b:.2f}" r="5" fill="{ink}">'
+                       f'<title>{f:.12g} Hz · {delta:+.4g} dB · margin {pair["margin_db"]:+.4g} dB</title></circle>')
+        for f, reason in failures.items():
+            if reason == "attenuation_shift":
+                continue
+            a = x(f)
+            marker = "M" if reason == "attenuation_missing" else "S"
+            out.append(f'<g class="{reason}"><title>{f:.12g} Hz · {reason}</title>')
+            label(a,736,marker,orange,17,"middle",700)
+            out.append("</g>")
+        reasons = list(failures.values())
+        label(42,952,f'Outside band · {reasons.count("attenuation_shift")}',red,16,weight=700)
+        label(371,952,f'M   Missing repeat · {reasons.count("attenuation_missing")}',orange,16,weight=700)
+        label(728,952,f'S   Settings mismatch · {reasons.count("attenuation_settings")}',orange,16,weight=700)
     return "\n".join(out + ["</svg>", ""])

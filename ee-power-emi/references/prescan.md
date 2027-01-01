@@ -120,11 +120,17 @@ python3 ee-sim-verify/scripts/retest.py reports/paired.json --out reports/paired
 [配置示例](../assets/attenuation.json) 要求两次扫描分别为 10 和 20 dB 内部衰减，允许变化 1 dB。这些都是演示值，需按现场重复性、噪底和测量不确定度确定。频率逐点精确配对，要求两次检波器和 RBW 符合配置，驻留时间一致且达到最小值。若同时使用关机背景，背景文件使用原扫衰减。以下命令从仓库根目录运行。
 
 ```sh
-python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/attenuation-base.csv ee-power-emi/assets/attenuation.json --attenuation-repeat ee-power-emi/assets/attenuation-repeat.csv --reserve-db 3
+python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/attenuation-base.csv ee-power-emi/assets/attenuation.json --attenuation-repeat ee-power-emi/assets/attenuation-repeat.csv --reserve-db 3 --svg attenuation.svg --attenuation-csv paired.csv
 python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/attenuation-project.json --out att
 python3 ee-sim-verify/scripts/retest.py att.json --out att.csv
 ```
 
 - 在 154 kHz，复扫读数减原扫读数为 −7 dB。保留原扫 49 dBµV 和扣除 3 dB 预留后的 −2 dB 裕量，复测表为两次采集各列一行。158 kHz 缺复扫数据，162 kHz 的衰减设置不对，各补一行。
-- 预扫遇到变化超预算、缺测或设置不符时返回 2，并输出 partial JSON。项目保留原扫超预算，返回 1，若只有证据不足则返回 3。复测 CSV 按项目 sweep 生成。预扫的普通校正 CSV 和曲线只反映原扫，衰减核对见 JSON 和工程报告。
+- 预扫遇到变化超预算、缺测或设置不符时返回 2，并输出 partial JSON。项目保留原扫超预算，返回 1，若只有证据不足则返回 3。复测 CSV 按项目 sweep 生成。普通校正 CSV 只反映原扫，双扫结果见 JSON、SVG 下图和 paired.csv。
 - 变化过大只能作为复查线索。先排查噪底升高、信号间歇性、自动增益变化和外部前放压缩，必要时增加衰减档位并复测。两次读数一致也无法排除外部链路失真或证明符合标准。
+
+![上图显示原扫余量，下图显示衰减复扫读数差与待复测点](../assets/attenuation.svg)
+
+下图频率与上图对齐。绿色区间表示允许的有符号读数差，正值表示提高内部衰减后显示读数升高。红点表示变化超预算。M 表示缺少复扫点，S 表示复扫设置不符。两个字母的高度没有数值含义。
+
+`--attenuation-csv` 按已评价的原扫频点输出。检查 `observed_repeat_att_db`、`status` 和 `fields`，缺测或设置不符时 `delta_db`、`margin_db` 留空。未获评价的原扫行另见 JSON 的 `unrated`。JSON 的 `attenuation.pairs` 保留有效配对，`attenuation.issues` 包含变化超预算和未能配对的点。密集频点可能在图上重叠，逐点查表时以 CSV 为准。

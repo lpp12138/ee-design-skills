@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="980" viewBox="0 0 1120 980" font-family="Arial, sans-serif" role="img">
+<title>EMI pre-scan at recorded frequencies</title>
+<rect width="1120" height="980" fill="white"/>
+<text x="42.00" y="45" font-size="29" text-anchor="start" font-weight="700" fill="#16324a">EMI pre-scan</text>
+<text x="42.00" y="75" font-size="17" text-anchor="start" font-weight="400" fill="#49657b">4 of 4 powered samples evaluated   /   0 above limit   /   1 below reserve</text>
+<text x="1070.00" y="42" font-size="23" text-anchor="end" font-weight="700" fill="#bb283f">Incomplete   /   -2.00 dB</text>
+<text x="1070.00" y="73" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">Worst powered margin after reserve</text>
+<path d="M44.00 111.00 L72.00 111.00" stroke="#185ac6" stroke-width="3" stroke-dasharray="none"/>
+<text x="80.00" y="116" font-size="15" text-anchor="start" font-weight="400" fill="#16324a">Powered</text>
+<path d="M245.00 111.00 L273.00 111.00" stroke="#16324a" stroke-width="3" stroke-dasharray="none"/>
+<text x="281.00" y="116" font-size="15" text-anchor="start" font-weight="400" fill="#16324a">Limit</text>
+<path d="M446.00 111.00 L474.00 111.00" stroke="#bb283f" stroke-width="3" stroke-dasharray="6 4"/>
+<text x="482.00" y="116" font-size="15" text-anchor="start" font-weight="400" fill="#16324a">Reserve (3 dB)</text>
+<text x="90.00" y="145" font-size="14" text-anchor="start" font-weight="700" fill="#49657b">dBµV</text>
+<path d="M90.00 462.00 L1060.00 462.00" stroke="#d8e3ed" stroke-width="1" stroke-dasharray="none"/>
+<text x="78.00" y="467" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">42</text>
+<path d="M90.00 401.60 L1060.00 401.60" stroke="#d8e3ed" stroke-width="1" stroke-dasharray="none"/>
+<text x="78.00" y="407" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">44</text>
+<path d="M90.00 341.20 L1060.00 341.20" stroke="#d8e3ed" stroke-width="1" stroke-dasharray="none"/>
+<text x="78.00" y="346" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">46</text>
+<path d="M90.00 280.80 L1060.00 280.80" stroke="#d8e3ed" stroke-width="1" stroke-dasharray="none"/>
+<text x="78.00" y="286" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">48</text>
+<path d="M90.00 220.40 L1060.00 220.40" stroke="#d8e3ed" stroke-width="1" stroke-dasharray="none"/>
+<text x="78.00" y="225" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">50</text>
+<path d="M90.00 160.00 L1060.00 160.00" stroke="#d8e3ed" stroke-width="1" stroke-dasharray="none"/>
+<text x="78.00" y="165" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">52</text>
+<path d="M90.00 160.00 L90.00 462.00" stroke="#e2eaf0" stroke-width="1" stroke-dasharray="none"/>
+<text x="90.00" y="490" font-size="15" text-anchor="middle" font-weight="400" fill="#49657b">150</text>
+<path d="M413.33 160.00 L413.33 462.00" stroke="#e2eaf0" stroke-width="1" stroke-dasharray="none"/>
+<text x="413.33" y="490" font-size="15" text-anchor="middle" font-weight="400" fill="#49657b">154</text>
+<path d="M736.67 160.00 L736.67 462.00" stroke="#e2eaf0" stroke-width="1" stroke-dasharray="none"/>
+<text x="736.67" y="490" font-size="15" text-anchor="middle" font-weight="400" fill="#49657b">158</text>
+<path d="M1060.00 160.00 L1060.00 462.00" stroke="#e2eaf0" stroke-width="1" stroke-dasharray="none"/>
+<text x="1060.00" y="490" font-size="15" text-anchor="middle" font-weight="400" fill="#49657b">162</text>
+<text x="1060.00" y="145" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">Frequency (kHz)  /  linear</text>
+<rect x="87.00" y="218.40" width="6" height="4" fill="#16324a"/>
+<path d="M90.00 220.40 L413.33 220.40" stroke="#16324a" stroke-width="2" stroke-dasharray="none"/>
+<rect x="410.33" y="218.40" width="6" height="4" fill="#16324a"/>
+<path d="M413.33 220.40 L736.67 220.40" stroke="#16324a" stroke-width="2" stroke-dasharray="none"/>
+<rect x="733.67" y="218.40" width="6" height="4" fill="#16324a"/>
+<path d="M736.67 220.40 L1060.00 220.40" stroke="#16324a" stroke-width="2" stroke-dasharray="none"/>
+<rect x="1057.00" y="218.40" width="6" height="4" fill="#16324a"/>
+<rect x="87.00" y="309.00" width="6" height="4" fill="#bb283f"/>
+<path d="M90.00 311.00 L413.33 311.00" stroke="#bb283f" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="410.33" y="309.00" width="6" height="4" fill="#bb283f"/>
+<path d="M413.33 311.00 L736.67 311.00" stroke="#bb283f" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="733.67" y="309.00" width="6" height="4" fill="#bb283f"/>
+<path d="M736.67 311.00 L1060.00 311.00" stroke="#bb283f" stroke-width="2" stroke-dasharray="6 4"/>
+<rect x="1057.00" y="309.00" width="6" height="4" fill="#bb283f"/>
+<path d="M90.00 401.60 L413.33 250.60" stroke="#185ac6" stroke-width="2" stroke-dasharray="none"/>
+<path d="M413.33 250.60 L736.67 371.40" stroke="#185ac6" stroke-width="2" stroke-dasharray="none"/>
+<path d="M736.67 371.40 L1060.00 431.80" stroke="#185ac6" stroke-width="2" stroke-dasharray="none"/>
+<circle class="powered" cx="90.00" cy="401.60" r="4" fill="white" stroke="#185ac6" stroke-width="3"><title>150000 Hz · 44.0000 · margin +3.000 dB</title></circle>
+<circle class="powered" cx="413.33" cy="250.60" r="4" fill="white" stroke="#bb283f" stroke-width="3"><title>154000 Hz · 49.0000 · margin -2.000 dB</title></circle>
+<circle class="powered" cx="736.67" cy="371.40" r="4" fill="white" stroke="#185ac6" stroke-width="3"><title>158000 Hz · 45.0000 · margin +2.000 dB</title></circle>
+<circle class="powered" cx="1060.00" cy="431.80" r="4" fill="white" stroke="#185ac6" stroke-width="3"><title>162000 Hz · 43.0000 · margin +4.000 dB</title></circle>
+<rect x="32" y="513" width="1056" height="104" rx="10" fill="#f0f5fa"/>
+<text x="54.00" y="542" font-size="17" text-anchor="start" font-weight="700" fill="#16324a">Review at recorded frequencies</text>
+<text x="54.00" y="570" font-size="15" text-anchor="start" font-weight="400" fill="#49657b">Powered unrated · 0</text>
+<text x="54.00" y="596" font-size="16" text-anchor="start" font-weight="700" fill="#49657b">—</text>
+<text x="340.00" y="584" font-size="16" text-anchor="start" font-weight="400" fill="#49657b">No background acquisition supplied</text>
+<text x="42.00" y="658" font-size="22" text-anchor="start" font-weight="700" fill="#16324a">Internal attenuation check</text>
+<text x="1060.00" y="658" font-size="17" text-anchor="end" font-weight="400" fill="#16324a">10 to 20 dB   /   allowed change ±1 dB</text>
+<text x="90.00" y="690" font-size="15" text-anchor="start" font-weight="700" fill="#49657b">Repeat minus powered reading (dB)</text>
+<text x="1060.00" y="690" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">2 paired   /   4 evaluated   /   frequency (kHz)</text>
+<rect x="90" y="781.43" width="970" height="23.14" fill="#dcf3ea"/>
+<path d="M90.00 874.00 L1060.00 874.00" stroke="#d8e3ed" stroke-width="1" stroke-dasharray="none"/>
+<text x="78.00" y="879" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">-7</text>
+<path d="M90.00 793.00 L1060.00 793.00" stroke="#49657b" stroke-width="1" stroke-dasharray="none"/>
+<text x="78.00" y="798" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">0</text>
+<path d="M90.00 712.00 L1060.00 712.00" stroke="#d8e3ed" stroke-width="1" stroke-dasharray="none"/>
+<text x="78.00" y="717" font-size="15" text-anchor="end" font-weight="400" fill="#49657b">7</text>
+<path d="M90.00 710.00 L90.00 878.00" stroke="#e2eaf0" stroke-width="1" stroke-dasharray="none"/>
+<text x="90.00" y="905" font-size="15" text-anchor="middle" font-weight="400" fill="#49657b">150</text>
+<path d="M413.33 710.00 L413.33 878.00" stroke="#e2eaf0" stroke-width="1" stroke-dasharray="none"/>
+<text x="413.33" y="905" font-size="15" text-anchor="middle" font-weight="400" fill="#49657b">154</text>
+<path d="M736.67 710.00 L736.67 878.00" stroke="#e2eaf0" stroke-width="1" stroke-dasharray="none"/>
+<text x="736.67" y="905" font-size="15" text-anchor="middle" font-weight="400" fill="#49657b">158</text>
+<path d="M1060.00 710.00 L1060.00 878.00" stroke="#e2eaf0" stroke-width="1" stroke-dasharray="none"/>
+<text x="1060.00" y="905" font-size="15" text-anchor="middle" font-weight="400" fill="#49657b">162</text>
+<path d="M90.00 793.00 L90.00 781.43" stroke="#007861" stroke-width="2" stroke-dasharray="none"/>
+<circle class="attenuation" cx="90.00" cy="781.43" r="5" fill="#007861"><title>150000 Hz · +1 dB · margin +0 dB</title></circle>
+<path d="M413.33 793.00 L413.33 874.00" stroke="#bb283f" stroke-width="2" stroke-dasharray="none"/>
+<circle class="attenuation" cx="413.33" cy="874.00" r="5" fill="#bb283f"><title>154000 Hz · -7 dB · margin -6 dB</title></circle>
+<g class="attenuation_missing"><title>158000 Hz · attenuation_missing</title>
+<text x="736.67" y="736" font-size="17" text-anchor="middle" font-weight="700" fill="#b45a06">M</text>
+</g>
+<g class="attenuation_settings"><title>162000 Hz · attenuation_settings</title>
+<text x="1060.00" y="736" font-size="17" text-anchor="middle" font-weight="700" fill="#b45a06">S</text>
+</g>
+<text x="42.00" y="952" font-size="16" text-anchor="start" font-weight="700" fill="#bb283f">Outside band · 1</text>
+<text x="371.00" y="952" font-size="16" text-anchor="start" font-weight="700" fill="#b45a06">M   Missing repeat · 1</text>
+<text x="728.00" y="952" font-size="16" text-anchor="start" font-weight="700" fill="#b45a06">S   Settings mismatch · 1</text>
+</svg>

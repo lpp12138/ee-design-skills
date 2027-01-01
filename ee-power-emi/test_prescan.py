@@ -237,3 +237,32 @@ class PreScanTests(unittest.TestCase):
         for update in (dict(base_db=-1),dict(repeat_db=10),dict(max_delta_db=-1),dict(column="Hz")):
             self.assertIsNone(self.attenuation(2,update=update))
         self.assertIsNone(self.attenuation(2,same=True))
+
+    def test_repeat_plot_and_evidence(self):
+        assets = ROOT/"assets"
+        with tempfile.TemporaryDirectory() as tmp:
+            plot, detail = Path(tmp,"chart.svg"),Path(tmp,"detail.csv")
+            cmd = [sys.executable, ROOT/"scripts/prescan.py",assets/"attenuation-base.csv",
+                   assets/"attenuation.json","--attenuation-repeat",assets/"attenuation-repeat.csv",
+                   "--reserve-db","3","--svg",plot,"--attenuation-csv",detail]
+            p = subprocess.run(cmd,capture_output=True,text=True)
+            self.assertEqual(p.returncode,2,p.stderr)
+            data = json.loads(p.stdout)["attenuation"]
+            self.assertEqual(plot.read_bytes(),(assets/"attenuation.svg").read_bytes())
+            tree = ElementTree.parse(plot)
+            markers = tree.findall('.//{*}circle[@class="attenuation"]')
+            self.assertEqual(len(markers),2)
+            self.assertLess(float(markers[0].get("cy")),float(markers[1].get("cy")))
+            self.assertIn("Incomplete",plot.read_text())
+            self.assertEqual(len(tree.findall('.//{*}g[@class="attenuation_missing"]')),1)
+            self.assertEqual(len(tree.findall('.//{*}g[@class="attenuation_settings"]')),1)
+            rows = list(csv.DictReader(detail.read_text().splitlines()))
+            self.assertEqual([r["status"] for r in rows],["within"]+[i["reason"] for i in data["issues"]])
+            self.assertEqual([r["delta_db"] for r in rows],["1.0","-7.0","",""])
+            self.assertEqual([r["observed_repeat_att_db"] for r in rows],["20.0","20.0","","10.0"])
+            self.assertEqual(rows[-1]["fields"],"attenuation_db")
+            before = detail.read_bytes()
+            conflict = subprocess.run(cmd+["--csv",detail],capture_output=True,text=True)
+            self.assertEqual(conflict.returncode,2)
+            self.assertFalse(conflict.stdout)
+            self.assertEqual(detail.read_bytes(),before)
