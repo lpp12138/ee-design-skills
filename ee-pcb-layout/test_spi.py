@@ -210,3 +210,58 @@ class SpiTests(unittest.TestCase):
             self.assertIn("超限 0 位",text)
             self.assertIn("序列数据不符",text)
             self.assertIn("首处差异在 D0 第 1 帧第 3 位，55 ns，预期 0，实测 1",text)
+
+    def plot(self, lines, code, args=(), **options):
+        from xml.etree import ElementTree
+        cfg = json.loads((ROOT/"assets/spi.json").read_text())
+        cfg.pop("expected_frames")
+        cfg.update(lanes=["D0","D1"])
+        cfg.update(options)
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp,"spi.csv").write_text("\n".join(lines)+"\n")
+            config = Path(tmp,"cfg.json")
+            original = json.dumps(cfg)
+            config.write_text(original)
+            output = Path(tmp,"trace.svg")
+            p = subprocess.run([sys.executable,ROOT/"scripts/spi.py",config,"--svg",output,*args],
+                               cwd=tmp,text=True,capture_output=True)
+            self.assertEqual(p.returncode,code,p.stderr or p.stdout)
+            self.assertNotIn("Traceback",p.stderr)
+            self.assertEqual(config.read_text(),original)
+            if code==2:
+                self.assertFalse(output.exists())
+                return
+            return ElementTree.parse(output).getroot(),json.loads(p.stdout)
+
+    def test_svg_auto_select_and_override(self):
+        lines = self.capture()
+        lines.extend(str(int(row.split(",")[0])+102)+","+row.split(",",1)[1]
+                     for row in self.capture()[1:])
+        plan = [{"D0":"1010"},{"D0":"0010"}]
+        svg,report = self.plot(lines,1,expected_frames=plan)
+        self.assertEqual(report,self.check(lines,1,expected_frames=plan))
+        self.assertIn("第 2 / 2 帧","".join(svg.itertext()))
+        self.assertIn("实测 1   预期 0","".join(svg.itertext()))
+        self.assertEqual(len(svg.findall("{*}circle")),8)
+        first,_ = self.plot(lines,1,["--frame","1"],expected_frames=plan)
+        self.assertIn("第 1 / 2 帧","".join(first.itertext()))
+        self.assertIn("整段记录   超限","".join(first.itertext()))
+        self.assertNotIn("实测 1   预期 0","".join(first.itertext()))
+
+    def test_svg_gap_and_missing_samples(self):
+        lines = self.capture()
+        svg,_ = self.plot(lines[:9]+lines[10:],3)
+        self.assertIn("sample_gap","".join(svg.itertext()))
+        self.assertFalse(svg.findall("{*}circle"))
+        self.assertEqual([p.get("d").count("M") for p in svg.findall("{*}path")],[2]*4)
+
+    def test_svg_margin_escaping_and_protection(self):
+        lines = self.capture(data=[13,29,49,69])
+        lines[0] = lines[0].replace("D0","D&<0>")
+        svg,_ = self.plot(lines,1,lanes=["D&<0>"],min_ns={"period":22})
+        text = "".join(svg.itertext())
+        self.assertIn("建立 -1.5 ns（D&<0> 第 1 位）",text)
+        self.assertIn("period",text)
+        self.assertIn("-2 ns",text)
+        for args in (["--frame","0"],["--frame","2"],["--svg","cfg.json"]):
+            self.plot(self.capture(),2,args)

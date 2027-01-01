@@ -74,7 +74,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 核对 SPI 接收时序
 
-[SPI 四种模式](ee-pcb-layout/references/spi.md) 按片选分帧，在接收端示波器记录中定位最差建立与保持裕量，并检查片选空闲时间、时钟脉宽和采样周期。可按预期位串和通配位核对多帧数据。[工程示例](ee-sim-verify/assets/spi.json) 的 1010 全部符合预期，第一位仍有 1.5 ns 建立时间缺口。
+[SPI 四种模式](ee-pcb-layout/references/spi.md) 按片选分帧，在接收端示波器记录中定位最差建立与保持裕量，并检查片选空闲时间、时钟脉宽和采样周期。可按预期位串和通配位核对多帧数据，用 `--svg` 查看采样窗口与违规位置。[工程示例](ee-sim-verify/assets/spi.json) 的 1010 全部符合预期，第一位仍有 1.5 ns 建立时间缺口。
 
 ## 比较 I²C 上拉预测与示波器边沿
 

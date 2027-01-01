@@ -106,7 +106,7 @@ def compare_frames(report, plan):
     return False
 
 
-def analyze(cfg, folder):
+def analyze(cfg, folder, traces=None):
     if not isinstance(cfg, dict):
         raise ValueError("Expected SPI configuration object")
     limits = timing_limits(cfg)
@@ -136,6 +136,8 @@ def analyze(cfg, folder):
     times = columns["time_ns"]
     if len(times)<2 or any(a>=b for a,b in zip(times,times[1:])):
         raise ValueError("Expected increasing time_ns samples")
+    if traces is not None:
+        traces.update(columns)
     criteria = {k:v for k,v in cfg.items() if k!="waveform"}
     timing = {k:dict(min_ns=v, checked=0, failed=0, worst=None) for k,v in limits.items()}
     report = dict(expectation=audit, timing=timing, timing_failed=0, criteria=criteria,file=cfg["waveform"],frames=[],issues=[],checked=0,failed=0,
@@ -222,9 +224,19 @@ def analyze(cfg, folder):
 if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config",type=Path)
+    parser.add_argument("--svg",type=Path,help="Create a new waveform SVG")
+    parser.add_argument("--frame",type=int,help="One-based frame to draw, defaults to a problem frame")
     args = parser.parse_args()
+    if args.frame is not None and args.svg is None:
+        parser.error("--frame requires --svg")
     try:
-        result = analyze(json.loads(args.config.read_text()),args.config.parent)
+        traces = {}
+        result = analyze(json.loads(args.config.read_text()),args.config.parent,traces)
+        if args.svg:
+            from spi_plot import svg
+            drawing = svg(result,traces,args.frame)
+            with args.svg.open("x",encoding="utf-8") as stream:
+                stream.write(drawing)
         print(json.dumps(result,indent=2,allow_nan=False))
     except (ValueError,KeyError,TypeError,OSError,ArithmeticError,csv.Error) as exc:
         parser.error(str(exc))
