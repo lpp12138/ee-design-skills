@@ -247,3 +247,27 @@ python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonic
 windows 中的 peaks 保留标称峰。possible_peaks 还包括在误差范围内可能达到门限、可能严格高于左右邻点的样点。minimum_gap_db 为中心样点下界减去较高邻点上界，等于零时仍需复核。候选样点只有在测频误差范围与目标预测区间相交时才影响该轨迹。缺失相邻点时标记 unbracketed。
 
 计算允许相邻点的误差向相反方向变化，对共同增益误差可能偏保守。检查范围限于实际采样点，无法排除样点之间的窄峰。未提供关机记录时仍需另查环境干扰。
+
+## 区分共同增益和逐点误差
+
+只有校准记录或重复测量能支持误差分解时才启用此模型。若只知道总上界，仍将总值填入 --level-bounds-db，保留原有保守判断。下列三项按绝对上界相加，避免把同一项重复计入。
+
+| 参数 | 误差在模型中如何变化 | 影响哪些检查 |
+|---|---|---|
+| --level-bounds-db | 拆分后剩余的逐点误差，不同频点可以反向变化 | 门限、峰位、对比度、漂移 |
+| --sweep-gain-db | 每条扫描各有一个常量，在该记录的所有频点相同 | 门限、对比度、漂移 |
+| --shared-gain-db | 所有扫描、所有频点共用同一个常量 | 绝对门限 |
+
+前两项按开机、第一次关机、第二次关机顺序提供，每份记录一个值。最后一项是单个非负值。启用增益项时必须明确填写逐点上界，未指定的增益项按零计算。频变校准误差不能直接作为跨频点共同增益。
+
+```sh
+python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonics-marginal.csv \
+  --max-order 10 --mix-order 3 --retest-padding-hz 1000 \
+  --max-step-hz 250 --threshold-dbuv 35 --error-hz 500 \
+  --level-bounds-db 0.25 --sweep-gain-db 0.5 --shared-gain-db 0.25 \
+  --draft gain-draft.csv
+```
+
+合成案例的开机总上界仍为 1 dB。490 kHz 峰和右侧样点相差 2 dB，最差差值为 2 − 2 × 0.25 = 1.5 dB，因此 Beat 可以追加。20 kHz 弱峰的绝对上界仍为 35 dBµV，IM3 仍需复核，命令预期退出码为 1。gain_budget 记录各项输入，on_level_bound_db 记录开机总上界。
+
+比较两次关机记录时，设逐点误差上界之和为 P，两条记录各自增益上界之和为 G。共同增益抵消。若标称逐点变化的最小值和最大值为 L、H，令 D 为两者绝对值中的较大者。最大绝对漂移的上界为 D + G + P，下界为 max(0, (H − L)/2 − P, D − G − P)。例如两个频点分别变化 −12 和 +12 dB，整条记录的增益偏移不能同时缩小这两处变化。仅有增益误差时，下界仍为 12 dB。

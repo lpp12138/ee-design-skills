@@ -280,3 +280,40 @@ class ReadbackTests(unittest.TestCase):
         sweep = ([0, 1, 4], [20, 34, 50])
         result = peak_bounds(sweep, (1, 1), 1, 35, 1)
         self.assertIn("unbracketed", result[1]["issues"])
+
+    def test_gain_split_preserves_threshold_but_changes_position(self):
+        cmd = [sys.executable, ROOT/"scripts/harmonic_readback.py", OBS, ROOT/"assets/harmonics-marginal.csv",
+               "--max-order", "10", "--mix-order", "3", "--retest-padding-hz", "1000",
+               "--max-step-hz", "250", "--threshold-dbuv", "35", "--error-hz", "500",
+               "--level-bounds-db", "0.25", "--sweep-gain-db", "0.5", "--shared-gain-db", "0.25"]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["on_level_bound_db"], 1)
+        self.assertEqual(result["gain_budget"]["sweep_db"], {"on": .5})
+        self.assertEqual(result["windows"][2]["possible_peaks"][0]["minimum_gap_db"], 1.5)
+        self.assertEqual([p["issues"] for p in result["proposals"]], [[], ["peak_threshold_uncertain"], []])
+
+    def test_shared_gain_cancels_between_sweeps(self):
+        before = read_sweeps(ROOT/"assets/harmonics-before.csv", self.report["states"])
+        after = read_sweeps(ROOT/"assets/harmonics-after.csv", self.report["states"])
+        result = review(self.report, self.sweep, 250, 35, 500, before, 500, 15, after, 13,
+                        bounds=[0, 0, 0], gains=[.25, .5, .25], shared=4)
+        pair = result["windows"][2]["peaks"][0]["background_pair"]
+        self.assertEqual(pair["before"]["contrast_range_db"], [15.25, 16.75])
+        self.assertEqual(pair["after"]["contrast_range_db"], [15.5, 16.5])
+        self.assertEqual(pair["drift"]["max_abs_range_db"], [12, 12.75])
+        self.assertEqual(pair["issues"], [])
+        self.assertEqual(result["background"]["minimum_contrast_db"], 15)
+
+    def test_drift_common_gain_extremes(self):
+        from scripts.harmonic_readback import drift_range
+        self.assertEqual(drift_range([0, 0], [-5, 8], 1, 3), (5.5, 12))
+        self.assertEqual(drift_range([0, 0], [3, 8], 1, 2), (5, 11))
+        self.assertEqual(drift_range([10], [9], 1, 3), (0, 5))
+
+    def test_gain_validation(self):
+        for settings in (dict(gains=[1]), dict(shared=1), dict(shared=-1, bounds=[1]),
+                         dict(gains=[-1], bounds=[1]), dict(gains=[1, 2], bounds=[1])):
+            with self.assertRaises(ValueError):
+                review(self.report, self.sweep, 250, 35, 500, **settings)

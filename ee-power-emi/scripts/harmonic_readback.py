@@ -36,17 +36,18 @@ def read_sweeps(path, states, original=None):
     return sweeps
 
 
-def peak_bounds(sweep, span, step, threshold, bound):
+def peak_bounds(sweep, span, step, threshold, bound, gain=0):
     """Bound every possible strict local maximum, including subthreshold rivals."""
     freq, levels = sweep
     lo, hi = span
     candidates = {}
+    absolute = bound+gain
     for i in range(bisect_left(freq, lo), bisect_right(freq, hi)):
         y = levels[i]
-        if y+bound < threshold:
+        if y+absolute < threshold:
             continue
         issues = []
-        if y-bound < threshold:
+        if y-absolute < threshold:
             issues.append("peak_threshold_uncertain")
         adjacent = [levels[j] for j in (i-1, i+1)
                     if 0 <= j < len(freq) and abs(freq[j]-freq[i]) <= step]
@@ -58,7 +59,7 @@ def peak_bounds(sweep, span, step, threshold, bound):
         if gap is not None and gap <= 2*bound:
             issues.append("peak_position_uncertain")
         candidates[freq[i]] = dict(hz=float(freq[i]), level_dbuv=float(y),
-                                   range_dbuv=outward(y-bound, y+bound),
+                                   range_dbuv=outward(y-absolute, y+absolute),
                                    nominal_peak=y >= threshold and len(adjacent) == 2 and gap > 0,
                                    minimum_gap_db=float(gap-2*bound) if gap is not None else None,
                                    issues=issues)
@@ -128,12 +129,24 @@ def check_background(sweep, peak, level, step, radius, minimum, contrast_error=N
     return result
 
 
-def paired_background(before, after, peak, level, step, radius, minimum, drift_limit, bounds=None):
+def drift_range(before, after, point_error, gain_error):
+    """A single gain difference moves all bin deltas together."""
+    changes = [b-a for a, b in zip(before, after)]
+    left, right = min(changes), max(changes)
+    worst = max(abs(left), abs(right))
+    # The optimal common shift centers the extremes, clipped to the allowed gain.
+    spread = Fraction(right-left)/2
+    low = max(0, max(spread, worst-gain_error)-point_error)
+    return low, worst+gain_error+point_error
+
+
+def paired_background(before, after, peak, level, step, radius, minimum, drift_limit,
+                      bounds=None, gains=(0, 0, 0)):
     """Check both off-state contrasts and pointwise changes at identical bins."""
     first = check_background(before, peak, level, step, radius, minimum,
-                             bounds[0]+bounds[1] if bounds is not None else None)
+                             bounds[0]+bounds[1]+gains[0]+gains[1] if bounds is not None else None)
     last = check_background(after, peak, level, step, radius, minimum,
-                            bounds[0]+bounds[2] if bounds is not None else None)
+                            bounds[0]+bounds[2]+gains[0]+gains[2] if bounds is not None else None)
     issues = {r["issue"] for r in (first, last) if r["issue"]}
     result = dict(before=first, after=last)
     if all("worst_dbuv" in r for r in (first, last)):
@@ -156,8 +169,7 @@ def paired_background(before, after, peak, level, step, radius, minimum, drift_l
                                    bins=len(f))
             low = high = abs(delta)
             if bounds is not None:
-                uncertainty = bounds[1]+bounds[2]
-                low, high = max(0, abs(delta)-uncertainty), abs(delta)+uncertainty
+                low, high = drift_range(a, b, bounds[1]+bounds[2], gains[1]+gains[2])
                 result["drift"].update(max_abs_range_db=outward(low, high),
                                        minimum_margin_db=float(drift_limit-high))
             if low <= drift_limit < high:
@@ -168,7 +180,7 @@ def paired_background(before, after, peak, level, step, radius, minimum, drift_l
 
 
 def review(report, sweeps, step, threshold, error, background=None, radius=None, minimum=None,
-           after=None, drift_limit=None, bounds=None):
+           after=None, drift_limit=None, bounds=None, gains=None, shared=0):
     if step <= 0 or error < 0:
         raise ValueError("Require positive maximum step and nonnegative frequency error")
     if background is None:
@@ -182,6 +194,12 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
     if bounds is not None:
         if len(bounds) != 1+int(background is not None)+int(after is not None) or any(x < 0 for x in bounds):
             raise ValueError("Supply one nonnegative dB bound per acquisition in on, before, after order")
+    count = 1+int(background is not None)+int(after is not None)
+    if shared < 0 or (gains is not None and (len(gains) != count or any(x < 0 for x in gains))):
+        raise ValueError("Require nonnegative common gain bounds, one sweep gain per acquisition")
+    if bounds is None and (gains is not None or shared):
+        raise ValueError("Supply --level-bounds-db for residual point errors when adding gain terms")
+    gains = gains if gains is not None else [0]*count
     plan = report["retest"]
     windows, tracks, owners = [], {}, {}
     for gap in plan["unresolved"]:
@@ -192,7 +210,7 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
         result = inspect_window(window, sweep, step, threshold)
         possible = {}
         if bounds is not None and not {"missing_span", "coarse_step"}.intersection(result["issues"]):
-            possible = peak_bounds(sweep, window["span_hz"], step, threshold, bounds[0])
+            possible = peak_bounds(sweep, window["span_hz"], step, threshold, bounds[0], gains[0]+shared)
             result["possible_peaks"] = list(possible.values())
         peaks = result.pop("peaks")
         checks = {}
@@ -201,12 +219,12 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
             point = dict(hz=float(f), level_dbuv=float(y))
             if after is not None:
                 pair = paired_background(background.get(state, ([], [])), after.get(state, ([], [])),
-                                         f, y, step, radius, minimum, drift_limit, bounds)
+                                         f, y, step, radius, minimum, drift_limit, bounds, gains)
                 point["background_pair"] = pair
                 checks[f] = pair["issues"]
             elif background is not None:
                 off = check_background(background.get(state, ([], [])), f, y, step, radius, minimum,
-                                       sum(bounds) if bounds is not None else None)
+                                       sum(bounds)+sum(gains) if bounds is not None else None)
                 point["background"] = off
                 checks[f] = [off["issue"]] if off["issue"] else []
             result["peaks"].append(point)
@@ -244,8 +262,14 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
             settings["level_bounds_db"] = dict(zip(("on", "before", "after"), map(float, bounds)))
         if after is not None:
             settings["max_drift_db"] = float(drift_limit)
+    gain_budget = None
+    if bounds is not None:
+        gain_budget = dict(shared_db=float(shared),
+                           sweep_db=dict(zip(("on", "before", "after"), map(float, gains))),
+                           point_db=dict(zip(("on", "before", "after"), map(float, bounds))))
     return dict(max_step_hz=float(step), threshold_dbuv=float(threshold), error_hz=float(error),
-                on_level_bound_db=float(bounds[0]) if bounds is not None else None, background=settings,
+                on_level_bound_db=float(bounds[0]+gains[0]+shared) if bounds is not None else None,
+                gain_budget=gain_budget, background=settings,
                 windows=windows, proposals=proposals)
 
 
@@ -264,6 +288,9 @@ def main():
     parser.add_argument("--min-contrast-db")
     parser.add_argument("--level-bounds-db", nargs="+", metavar="DB",
                         help="Absolute level error bounds for peak and background checks in on, before, after order")
+    parser.add_argument("--sweep-gain-db", nargs="+", metavar="DB",
+                        help="Additional constant gain bound per trace in on, before, after order")
+    parser.add_argument("--shared-gain-db", default="0", help="Additional gain bound common to all traces")
     parser.add_argument("--draft", type=Path)
     args = parser.parse_args()
     try:
@@ -283,7 +310,9 @@ def main():
                         value(args.background_radius_hz) if args.background_radius_hz is not None else None,
                         value(args.min_contrast_db) if args.min_contrast_db is not None else None, after,
                         value(args.max_background_drift_db) if args.max_background_drift_db is not None else None,
-                        [value(x) for x in args.level_bounds_db] if args.level_bounds_db else None)
+                        [value(x) for x in args.level_bounds_db] if args.level_bounds_db else None,
+                        [value(x) for x in args.sweep_gain_db] if args.sweep_gain_db else None,
+                        value(args.shared_gain_db))
         if args.draft:
             if args.draft.suffix.lower() != ".csv":
                 parser.error("Use a new .csv for the draft")
