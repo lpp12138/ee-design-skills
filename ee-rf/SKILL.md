@@ -17,7 +17,7 @@ description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈
 
 对无源连接器、线缆、滤波器和去嵌后的互连，按 [多端口无源性检查](references/passivity.md) 运行 scripts/passivity.py，比较逐端口功率、最坏相干激励与容差。按器件特性决定是否约束互易和无损。
 
-检查放大器时按 [双端口稳定性](references/stability.md) 运行 scripts/stability.py。核对偏置和线性区，检查带内外 K、|Δ|、双向 μ 与最差端接，已知两端失配范围时用 --source-max 与 --load-max 复核奇异端接，分开记录裕量不足和已观测到的振荡。
+检查放大器时按 [双端口稳定性](references/stability.md) 运行 scripts/stability.py。核对偏置和线性区，检查带内外 K、|Δ|、双向 μ 与最差端接，已知两端失配范围时用 --source-max 与 --load-max 复核奇异端接，按 source_boundary 和 load_boundary 分别读出固定对端时的匹配要求，禁止将两个临界值同时放宽，分开记录裕量不足和已观测到的振荡。
 
 有源端和负载端反射数据时按 [换能功率增益](references/transducer.md) 运行 scripts/transducer.py，记录参考面、源可用功率、端接增益变化和最低负载功率。
 

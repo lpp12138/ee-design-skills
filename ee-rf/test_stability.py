@@ -116,4 +116,44 @@ class StabilityTests(unittest.TestCase):
             p = subprocess.run([sys.executable,verify/"scripts/project.py",verify/"assets/bounded-stability.json",
                                 "--out","rf"],cwd=tmp,text=True,capture_output=True)
             self.assertEqual(p.returncode,1,p.stderr or p.stdout)
-            self.assertIn("受限范围未通过 0 点",Path(tmp,"rf.md").read_text())
+            report = Path(tmp,"rf.md").read_text()
+            self.assertIn("受限范围未通过 0 点",report)
+            self.assertIn("0.956695 dB",report)
+            self.assertIn("负载端全部被动反射范围",report)
+
+    def test_one_port_boundary_and_strict_crossing(self):
+        b = self.run_tool("--source-max",".8","--load-max",".9",code=1)["bounded"]
+        src = b["source_boundary"]
+        self.assertEqual(src["at_hz"],1e8)
+        self.assertAlmostEqual(src["critical_abs"],1/(.5+.45/.73))
+        self.assertAlmostEqual(src["critical_rl_db"],-20*math.log10(src["critical_abs"]))
+        self.assertAlmostEqual(src["radius_margin"],src["critical_abs"]-.8)
+        self.assertEqual(b["load_boundary"]["status"],"all_passive")
+        for shift, failed in [(-1e-7,[]),(0.,[1e8]),(1e-7,[1e8])]:
+            check = self.run_tool("--source-max",str(src["critical_abs"]+shift),"--load-max",".9",code=1)
+            self.assertEqual(check["bounded"]["failed_hz"],failed)
+
+    def test_boundary_witness_complex_and_opposite_ports(self):
+        data = "1 .35 .3 4 -2 .2 .13 -.25 .35\n"
+        b = self.run_tool("--source-max",".8","--load-max",".95",data=data,code=1)["bounded"]
+        a,z,p = .35+.3j,-.25+.35j,(4-2j)*(.2+.13j)
+        for key,limit,x,y in [("source_boundary",.95,a,z),("load_boundary",.8,z,a)]:
+            edge = b[key]
+            self.assertEqual(edge["status"],"strict")
+            v,f = complex(*edge["variable_ri"]),complex(*edge["fixed_ri"])
+            self.assertAlmostEqual(abs(v),edge["critical_abs"])
+            self.assertAlmostEqual(abs(f),limit)
+            self.assertLess(abs((1-x*v)*(1-y*f)-p*v*f),1e-12)
+
+    def test_boundary_matched_impossible_and_unit_edge(self):
+        data = "1 0 0 2 0 .1 0 2 0\n2 1 0 2 0 0 0 0 0\n"
+        r = self.run_tool("--source-max",".25","--load-max",".5",data=data,code=1)
+        edge = r["bounded"]["source_boundary"]
+        self.assertEqual(edge["status"],"blocked")
+        self.assertEqual(edge["critical_abs"],0)
+        self.assertIsNone(edge["critical_rl_db"])
+        self.assertEqual(edge["fixed_ri"],[.5,0])
+        other = r["points"][1]["bounded"]["source_boundary"]
+        self.assertEqual(other["status"],"strict")
+        self.assertEqual(other["critical_abs"],1)
+        self.assertEqual(other["critical_rl_db"],0)

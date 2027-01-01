@@ -53,6 +53,32 @@ def sample(freq, s, minimum):
                 input=response(a, b, product), output=response(b, a, product))
 
 
+def boundary(a, b, product, fixed, current, mapped):
+    """First singular radius at this port, holding the opposite disk fixed."""
+    if abs(fixed*b) >= 1:
+        return dict(status="blocked", critical_abs=0., critical_rl_db=None,
+                    variable_ri=[0.,0.], fixed_ri=[(1/b).real,(1/b).imag])
+    peak = mapped["max_abs"]
+    if peak < 1:
+        return dict(status="all_passive", critical_abs=None, critical_rl_db=None)
+    opposite = (cmath.rect(fixed,math.radians(mapped["termination_deg"]))
+                if mapped["termination_deg"] is not None else 0j)
+    variable = 1/(a+product*opposite/(1-b*opposite))
+    critical = 1/peak
+    return dict(status="strict", critical_abs=critical, critical_rl_db=20*math.log10(peak),
+                radius_margin=critical-current, variable_ri=[variable.real,variable.imag],
+                fixed_ri=[opposite.real,opposite.imag])
+
+
+def limiting_boundary(rows, key):
+    candidates = ((r["hz"],r["bounded"][key]) for r in rows)
+    limiting = min(((hz,b) for hz,b in candidates if b["critical_abs"] is not None),
+                   key=lambda item:item[1]["critical_abs"],default=None)
+    if limiting is None:
+        return dict(status="all_passive",critical_abs=None,critical_rl_db=None,at_hz=None)
+    return dict(limiting[1],at_hz=limiting[0])
+
+
 def bounded(s, source, load):
     """Check the terminated denominator over two origin-centered reflection disks."""
     a, rev, fwd, b = map(complex, s.flat)
@@ -63,17 +89,14 @@ def bounded(s, source, load):
     rin = source*pin["max_abs"] if pin else None
     rout = load*pout["max_abs"] if pout else None
     result = dict(input=pin, output=pout, source_loop_max=rin, load_loop_max=rout,
+                  source_boundary=boundary(a,b,product,load,source,pin),
+                  load_boundary=boundary(b,a,product,source,load,pout),
                   passed=False, singular_pair=None)
-    if abs(load*b) >= 1:
-        gs, gl = 0j, 1/b
-    elif abs(source*a) >= 1:
-        gs, gl = 1/a, 0j
-    elif rin >= 1:
-        gl = cmath.rect(load,math.radians(pin["termination_deg"] or 0))
-        gs = 1/(a+product*gl/(1-b*gl))
-    elif rout >= 1:
-        gs = cmath.rect(source,math.radians(pout["termination_deg"] or 0))
-        gl = 1/(b+product*gs/(1-a*gs))
+    src, dst = result["source_boundary"], result["load_boundary"]
+    if src["critical_abs"] is not None and source >= src["critical_abs"]:
+        gs, gl = complex(*src["variable_ri"]), complex(*src["fixed_ri"])
+    elif dst["critical_abs"] is not None and load >= dst["critical_abs"]:
+        gl, gs = complex(*dst["variable_ri"]), complex(*dst["fixed_ri"])
     else:
         result["passed"] = True
         return result
@@ -111,6 +134,8 @@ def analyze(args):
     if args.source_max is not None:
         unsafe = [r["hz"] for r in rows if not r["bounded"]["passed"]]
         report["bounded"] = dict(source_max=args.source_max,load_max=args.load_max,
+                                 source_boundary=limiting_boundary(rows,"source_boundary"),
+                                 load_boundary=limiting_boundary(rows,"load_boundary"),
                                  failed_hz=unsafe, violations=len(unsafe))
     return report
 

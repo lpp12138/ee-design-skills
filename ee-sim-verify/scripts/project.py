@@ -518,6 +518,17 @@ def markdown(report):
                         f'，受限范围未通过 {bound["violations"]} 点，不替代无条件判据')
             if bound["failed_hz"]:
                 details += f'，首处 {frequency_label(bound["failed_hz"][0])} Hz'
+            for key, label in (("source_boundary","源端"),("load_boundary","负载端")):
+                edge = bound[key]
+                details += f'<br>固定对端范围时，{label}'
+                if edge["status"] == "all_passive":
+                    details += "全部被动反射范围内未检出奇异组合"
+                elif edge["status"] == "blocked":
+                    details += f'即使完全匹配仍有风险（{frequency_label(edge["at_hz"])} Hz）'
+                else:
+                    details += (f'反射幅度需严格小于临界值（约 {edge["critical_abs"]:.7g}），'
+                                f'回波损耗需高于约 {edge["critical_rl_db"]:.6g} dB'
+                                f'（{frequency_label(edge["at_hz"])} Hz）')
         if spec.get("tool") == "return_path" and row.get("data", {}).get("detour_requested"):
             for name, net in row["data"]["nets"].items():
                 if net.get("gaps"):
