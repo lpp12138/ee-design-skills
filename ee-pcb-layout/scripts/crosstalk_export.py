@@ -16,22 +16,31 @@ def numbered(report):
         yield f"S{i}", section
 
 
+def site_name(site):
+    return f'{site["reference"]}.{site["number"]}' if "reference" in site else "Via"
+
+
 def table(path, report):
     def safe(value):
         return "'"+value if value.lstrip().startswith(("=", "+", "-", "@")) else value
 
     with path.open("w", newline="", encoding="utf-8") as stream:
         write = csv.writer(stream).writerow
+        near = report["proximity"] or {}
+        extra = (["site_id", "site_name", "center_x_mm", "center_y_mm", "exclusive_mm"]
+                 if "pads" in near or "vias" in near else [])
         write(["id", "kind", "layer", "victim", "neighbors_json", "length_mm", "limit_mm", "over",
                "x1_mm", "y1_mm", "x2_mm", "y2_mm", "min_gap_mm", "neighbor_x1_mm", "neighbor_y1_mm",
-               "neighbor_x2_mm", "neighbor_y2_mm", "angle_deg", "incomplete"])
-        def emit(key, kind, item, limit, names):
+               "neighbor_x2_mm", "neighbor_y2_mm", "angle_deg", "incomplete"] + extra)
+        def emit(key, kind, item, limit, names, site=None):
+            details = ([site["id"], safe(site_name(site)), *site["center_mm"], item["exclusive_mm"]]
+                       if site else [""]*len(extra))
             a, b = item["victim_mm"]
             c, d = item.get("aggressor_mm", [(None, None)]*2)
             write([key, kind, safe(item["layer"]), safe(report["victim"]),
                    json.dumps(names, ensure_ascii=False) if names else "", item["length_mm"], limit,
                    item["over"] if limit is not None else "", *a, *b, item.get("min_gap_mm"), *c, *d,
-                   item.get("angle_deg"), report["incomplete"]])
+                   item.get("angle_deg"), report["incomplete"]] + details)
         for key, section in numbered(report):
             emit(key, "section", section, None, section["aggressors"])
         for i, run in enumerate(report["runs"], 1):
@@ -42,6 +51,10 @@ def table(path, report):
             near = report["proximity"]
             for i, row in enumerate(near["sections"], 1):
                 emit(f"N{i}", "near", row, None, row["aggressors"])
+            for kind in ("pad", "via"):
+                for site in near.get(kind+"s", []):
+                    for hit in site["hits"]:
+                        emit(hit["id"], kind+"_hit", hit, None, [site["net"]], site)
             emit("NEAR", "near_union", dict(layer="", victim_mm=[(None, None)]*2,
                  length_mm=near["length_mm"], over=near["over"]), near["limit_mm"], None)
         emit("ALL", "union", dict(layer="", victim_mm=[(None, None)]*2, length_mm=report["exposed_mm"],
@@ -76,7 +89,9 @@ def plot(path, board, report):
         out.append(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="8" fill="{color}"/>')
 
     label(32, 42, "Parallel exposure   /   "+short(victim, 32), 24, bold=True)
-    status = f'{report["violations"]} violations' if report["violations"] else "No violations found"
+    violations = report["violations"]
+    status = ("No violations found" if not violations else
+              "1 violation" if violations == 1 else f"{violations} violations")
     if report["incomplete"]:
         status += "   •   INCOMPLETE"
     label(1086, 41, status, 16, red if report["violations"] or report["incomplete"] else muted, True, "end")
@@ -115,7 +130,15 @@ def plot(path, board, report):
     for pad in (report["proximity"] or {}).get("pads", []):
         for layer in pad["layers"]:
             pad_layers[layer].append(pad)
+    by_layer = defaultdict(list)
+    for key in ("pads", "vias"):
+        for site in (report["proximity"] or {}).get(key, []):
+            for hit in site["hits"]:
+                by_layer[hit["layer"]].append((site, hit))
     for layer, tracks in sorted(layers.items()):
+        active_ids = {site["id"] for site, _ in by_layer[layer]}
+        def fill(site):
+            return "#7642b8" if site["id"] in active_ids else "#527787"
         label(32, top+22, short(layer, 28), 18, bold=True)
         label(1086, top+22, "Board coordinates in mm   /   +Y down", 14, muted, anchor="end")
         box(32, top+36, 1054, 252, "#f2f6f9")
@@ -145,13 +168,13 @@ def plot(path, board, report):
             angle, r = -pad["angle_deg"], pad["corner_mm"]*scale
             title = f'Pad / {pad["reference"]}.{pad["number"]} / {pad["net"]}'
             out.append(f'<rect x="{x-w/2:.4f}" y="{y-h/2:.4f}" width="{w:.4f}" height="{h:.4f}" '
-                       f'rx="{r:.4f}" fill="#527787" transform="rotate({angle:g} {x:.4f} {y:.4f})">'
-                       f'<title>{escape(title)}</title></rect>')
+                       f'rx="{r:.4f}" fill="{fill(pad)}" transform="rotate({angle:g} {x:.4f} {y:.4f})">'
+                       f'<title>{escape(title)} / {pad["id"]}</title></rect>')
         for via in via_layers[layer]:
             x, y = xy(via["center_mm"])
             radius = max(2, via["diameter_mm"]*scale/2)
-            out.append(f'<circle cx="{x:.3f}" cy="{y:.3f}" r="{radius:.3f}" fill="#527787">'
-                       f'<title>Via / {escape(via["net"])}</title></circle>')
+            out.append(f'<circle cx="{x:.3f}" cy="{y:.3f}" r="{radius:.3f}" fill="{fill(via)}">'
+                       f'<title>Via / {escape(via["net"])} / {via["id"]}</title></circle>')
         for key, row in sections[layer]:
             a, b = row["victim_mm"]
             line(a, b, 6, red if len(row["aggressors"]) > 1 else orange,
@@ -184,6 +207,20 @@ def plot(path, board, report):
             label(480, top, coords, 14)
             label(948, top, f'{row["length_mm"]:.6g} mm', 15, color, True)
             top += 32
+        if by_layer[layer]:
+            top += 8
+            for x, title in [(40, "ID"), (123, "Land / net"), (410, "Land center (mm)"),
+                             (700, "Covered"), (875, "Exclusive")]:
+                label(x, top, title, 14, muted, True)
+            top += 28
+            for site, hit in by_layer[layer]:
+                label(40, top, hit["id"], 14, fill(site), True)
+                label(123, top, short(site_name(site)+" / "+site["net"], 26))
+                x, y = site["center_mm"]
+                label(410, top, f"({x:.7g}, {y:.7g})", 14)
+                label(700, top, f'{hit["length_mm"]:.6g} mm')
+                label(875, top, f'{hit["exclusive_mm"]:.6g} mm', 15, fill(site), True)
+                top += 28
         top += 12
     geometry = "Straight segments + neighbor via disks" if any(via_layers.values()) else "Straight segments only"
     if any(pad_layers.values()):

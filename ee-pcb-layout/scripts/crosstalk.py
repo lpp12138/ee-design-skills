@@ -125,6 +125,34 @@ def angled_intervals(groups, layer, victim, direction, clearance, angle, overlap
                         overlaps[net, left, (s, t, right)].append((lo, hi, gap))
 
 
+def site_hits(layer, u, v, by_site, sites):
+    """Measure the length lost if one land alone vanished, retaining every other source."""
+    lines = defaultdict(lambda: defaultdict(list))
+    unit = math.hypot(u, v)*1e6
+    for (offset, key), pieces in by_site.items():
+        for a, b, _ in merge(pieces):
+            hit = None
+            if key:
+                hit = dict(layer=layer, length_mm=(b-a)/unit, exclusive_mm=0.,
+                           victim_mm=[locate(u, v, offset, t) for t in (a, b)])
+                sites[key]["hits"].append(hit)
+            lines[offset][a].append((key, True, hit))
+            lines[offset][b].append((key, False, hit))
+    for events in lines.values():
+        active = {}
+        previous = None
+        for pos in sorted(events):
+            if len(active) == 1 and None not in active:
+                hit = next(iter(active.values()))
+                hit["exclusive_mm"] += (pos-previous)/unit
+            for key, entering, hit in events[pos]:
+                if entering:
+                    active[key] = hit
+                else:
+                    del active[key]
+            previous = pos
+
+
 def source_vias(board, names, aggressors):
     stack = [entry[1] for entry in field(board, "layers") if str(entry[1]).endswith(".Cu")]
     for item in children(board, "via"):
@@ -243,8 +271,20 @@ def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_
     if max_near is not None:
         from trace_proximity import proximity as intervals
         near = []
-        for layer, (u, v), spans in intervals(groups, victim, clearance, vias, pads):
+        sites = {}
+        for prefix, items in (("V", vias), ("D", pads)):
+            for index, item in enumerate(items, 1):
+                item.update(id=f"{prefix}{index}", hits=[])
+                sites[item["id"]] = item
+        for layer, (u, v), spans, by_site in intervals(groups, victim, clearance, vias, pads):
+            site_hits(layer, u, v, by_site, sites)
             near.extend(exposure(layer, u, v, spans, defaultdict(list)))
+        for item in sites.values():
+            item["hits"].sort(key=lambda h: (h["layer"], h["victim_mm"]))
+            for index, hit in enumerate(item["hits"], 1):
+                hit["id"] = f'{item["id"]}.{index}'
+            for metric in ("length_mm", "exclusive_mm"):
+                item[metric] = math.fsum(h[metric] for h in item["hits"])
         near.sort(key=lambda s: (s["layer"], s["victim_mm"]))
         length = math.fsum(s["length_mm"] for s in near)
         proximity = dict(sections=near, length_mm=length, limit_mm=max_near, over=length > max_near+1e-9)

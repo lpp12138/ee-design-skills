@@ -113,7 +113,7 @@ def proximity(groups, victim, gap, vias=(), pads=()):
     for via in vias:
         center = tuple(round(x*1e6) for x in via["center_mm"])
         for layer in via["layers"]:
-            sources[layer].append((via["net"], (center, center), via["diameter_mm"], None))
+            sources[layer].append((via["net"], (center, center), via["diameter_mm"], via))
     for pad in pads:
         center = tuple(round(x*1e6) for x in pad["center_mm"])
         for layer in pad["layers"]:
@@ -124,15 +124,19 @@ def proximity(groups, victim, gap, vias=(), pads=()):
         if victim not in nets or layer not in trees:
             continue
         overlaps = defaultdict(list)
+        by_site = defaultdict(list)
         for span in nets[victim]:
             window = bounds(endpoints(direction, span), (gap+span[3]/2)*1e6+1)
             for index in trees[layer].query(window):
-                net, ends, width, pad = sources[layer][index]
-                if pad:
-                    interval = pad_interval(direction, span, pad, gap)
+                net, ends, width, site = sources[layer][index]
+                if site and "shape" in site:
+                    interval = pad_interval(direction, span, site, gap)
                 else:
                     radius = (2*Fraction(str(gap))+Fraction(str(span[3]))+Fraction(str(width)))*500000
                     interval = capsule(direction, span, ends, radius)
                 if interval:
                     overlaps[net, span[0], None].append(interval)
-        yield layer, direction, overlaps
+                    if vias or pads:
+                        # All track sources share a key. Any of them prevents exclusive coverage.
+                        by_site[span[0], site["id"] if site else None].append(interval)
+        yield layer, direction, overlaps, by_site

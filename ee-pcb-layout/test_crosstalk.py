@@ -270,13 +270,15 @@ class ViaProximityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             svg = Path(tmp)/"plot.svg"
             result = self.solve(pcb, 1, options=self.flags+["--svg", svg])
-            self.assertEqual(svg.read_text().count("Via / CLK"), 2)
+            self.assertEqual(svg.read_text().count("<title>Via / CLK"), 2)
         self.assertEqual(result["missing_straight_nets"], ["CLK"])
         self.assertFalse(result["incomplete"])
         self.assertEqual(result["exposed_mm"], 0)
         near = result["proximity"]
         self.assertEqual(near["length_mm"], 4)
         self.assertEqual([s["layer"] for s in near["sections"]], ["F.Cu", "In1.Cu"])
+        self.assertEqual(near["vias"][0]["exclusive_mm"], 4)
+        self.assertEqual([h["id"] for h in near["vias"][0]["hits"]], ["V1.1", "V1.2"])
         self.assertEqual(near["vias"][0]["layers"], ["F.Cu", "In1.Cu"])
         self.assertEqual(near["sections"][0]["victim_mm"], [[4, 0], [6, 0]])
 
@@ -364,3 +366,56 @@ class PadProximityTests(unittest.TestCase):
                     self.footprint(extra="(padstack (mode custom))"), self.footprint(size="-1 2"),
                     self.footprint(layers="In9.Cu")]:
             self.solve(board(self.stack, self.trace, pad), 2, options=self.flags)
+
+    def test_placement_attribution_map(self):
+        text = (ROOT/"assets/placement.kicad_pcb").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            svg = Path(tmp)/"map.svg"
+            proc = subprocess.run(["uv", "run", ROOT/"scripts/crosstalk.py", ROOT/"assets/placement.kicad_pcb",
+                                   "--victim", "TX", "--aggressor", "RX", "--gap-below-mm", "2",
+                                   "--max-parallel-mm", "1", "--max-near-mm", ".5", "--include-pads",
+                                   "--include-vias", "--svg", svg], cwd=tmp, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            self.assertEqual(svg.read_text(), (ROOT/"assets/crosstalk-lands.svg").read_text())
+            self.assertEqual((ROOT/"assets/placement.kicad_pcb").read_text(), text)
+            near = json.loads(proc.stdout)["proximity"]
+            self.assertEqual(near["pads"][0]["exclusive_mm"], .4)
+            self.assertEqual(near["vias"][0]["hits"], [])
+
+    def test_site_attribution_exports(self):
+        import csv
+        from xml.etree import ElementTree
+        pcb = board(self.stack, self.trace, self.footprint().replace("X&1", "=A1"),
+                    ViaProximityTests.via.replace("5 0", "6 0"),
+                    segment("CLK", "4 -1", "4 1"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path, svg = Path(tmp)/"details.csv", Path(tmp)/"layout.svg"
+            result = self.solve(pcb, options=self.flags+["--include-vias", "--csv", path, "--svg", svg])
+            with path.open() as stream:
+                rows = list(csv.DictReader(stream))
+            labels = [e.text for e in ElementTree.parse(svg).findall(".//{*}text")]
+            self.assertTrue({"D1.1", "V1.1", "Exclusive"} <= set(labels))
+        near = result["proximity"]
+        # Track [3.3,4.7], pad [3.4,6.6], via [5,7].
+        self.assertAlmostEqual(near["length_mm"], 3.7)
+        pad, via = near["pads"][0], near["vias"][0]
+        self.assertAlmostEqual(pad["exclusive_mm"], .3)
+        self.assertAlmostEqual(via["exclusive_mm"], .4)
+        self.assertAlmostEqual(pad["length_mm"], 3.2)
+        self.assertEqual(via["length_mm"], 2)
+        self.assertEqual(rows[1]["site_name"], "'=A1.A")
+        self.assertEqual(rows[2]["site_id"], "V1")
+        self.assertAlmostEqual(float(rows[2]["exclusive_mm"]), .4)
+        self.assertEqual([r["kind"] for r in rows], ["near", "pad_hit", "via_hit", "near_union", "union"])
+
+    def test_shared_and_remote_sites(self):
+        via = ViaProximityTests.via
+        pcb = board(self.stack, self.trace, segment("SENSE", "3 0", "5 0"),
+                    via, via.replace("CLK", "DATA"), self.footprint(y=8))
+        near = self.solve(pcb, nets=("CLK", "DATA"), options=self.flags+["--include-vias"])["proximity"]
+        self.assertEqual(near["length_mm"], 2)
+        self.assertEqual(near["pads"][0]["hits"], [])
+        for site in near["vias"]:
+            self.assertEqual(len(site["hits"]), 1)
+            self.assertEqual(site["length_mm"], 2)
+            self.assertEqual(site["exclusive_mm"], 0)

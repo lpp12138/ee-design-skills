@@ -149,9 +149,12 @@ def check_board(directory, name):
         near = solve("crosstalk", *options)["proximity"]
         before = json.loads(run(directory, "uv", "run", PCB/"scripts/crosstalk.py",
                                 original, *options, expected=1))["proximity"]
-        ok = (ok and near["sections"] == before["sections"] and abs(near["length_mm"]-.6) < 1e-9
+        land = next(p for p in near["pads"] if p["reference"] == "R1")
+        ok = (ok and abs(land["exclusive_mm"]-.4) < 1e-9 and land["number"] == "2"
+              and near["sections"] == before["sections"] and abs(near["length_mm"]-.6) < 1e-9
               and {p["reference"] for p in near["pads"]} == {"R1", "U2"})
-        metrics = dict(pad_near_mm=near["length_mm"], lead_ps=delays["lead"]["total_ps"], post_ps=delays["post"]["total_ps"],
+        metrics = dict(pad_near_mm=near["length_mm"], exclusive_mm=land["exclusive_mm"],
+                       lead_ps=delays["lead"]["total_ps"], post_ps=delays["post"]["total_ps"],
                        margin_v=margin, same_after_save=result==original_result)
     elif name == "bridge":
         result = solve("bridge", PCB/"assets/bridge.json", "--drc", report, expected=0)
