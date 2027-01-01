@@ -82,6 +82,25 @@ def resistance_cases(nominal, driver):
                    source_low_ohm=actual+driver["driver_low_ohm"])
 
 
+def feed_positions(feed, numeric):
+    fields = {"length_mm", "z0_ohm", "ps_per_mm", "installed_mm", "positions_mm"}
+    if not isinstance(feed, dict) or set(feed) != fields:
+        raise ValueError("Expected feed length_mm, z0_ohm, ps_per_mm, installed_mm and positions_mm")
+    total = numeric(feed["length_mm"])
+    speed = numeric(feed["ps_per_mm"])
+    impedance = numeric(feed["z0_ohm"])
+    installed = numeric(feed["installed_mm"], True)
+    values = feed["positions_mm"]
+    if not isinstance(values, list) or not values:
+        raise ValueError("Expected a nonempty array of feed positions")
+    positions = {numeric(v, True) for v in values}
+    if len(positions) != len(values) or max(positions | {installed}) > total:
+        raise ValueError("Positions must be distinct distances within the feed")
+    return [dict(position_mm=x, feed_mm=total, feed_z0_ohm=impedance,
+                 lead_ps=x*speed, post_ps=(total-x)*speed)
+            for x in sorted(positions | {installed})]
+
+
 def sweep(cfg, run, spec, folder, simulate, save):
     def numeric(x, zero=False):
         if type(x) not in (float, int) or not math.isfinite(x) or x < 0 or (not zero and x == 0):
@@ -105,6 +124,10 @@ def sweep(cfg, run, spec, folder, simulate, save):
     if series_mode:
         required.update(driver_keys)
     optional = {"setup_ps", "hold_ps", "jitter_peak_ps"}
+    positions = [{}]
+    if series_mode and "feed" in spec:
+        required.add("feed")
+        positions = feed_positions(spec["feed"], numeric)
     fall_keys = {"fall_ps", "aggressor_low_max_v"}
     if not isinstance(spec, dict) or not required <= set(spec) <= required | optional | fall_keys:
         raise ValueError("Specify either source_ohm or series_ohm with driver_high_ohm, driver_low_ohm and tolerance_pct, plus timing and thresholds")
@@ -139,11 +162,13 @@ def sweep(cfg, run, spec, folder, simulate, save):
         raise ValueError("Sampling window outside observation interval")
     cases, candidates = [], []
     baseline = None
-    for resistance in resistors:
+    for resistance, position in product(resistors, positions):
         group = []
         common = [[0, stop]]
         corners = resistance_cases(resistance, driver)
         for corner, (edge, duration) in product(corners, edges):
+            if position:
+                corner = dict(corner, **position)
             falling = edge == "fall"
             case = dict(cfg, source_ohm=resistance if not corner else corner["source_high_ohm"])
             case[edge+"_ps"] = duration
@@ -166,6 +191,8 @@ def sweep(cfg, run, spec, folder, simulate, save):
             item[axis_name] = resistance
             if corner:
                 item.update(corner)
+            if position:
+                item.update(pin_min_v=report["pin_min_v"], pin_max_v=report["pin_max_v"])
             for port in ("next", "fext"):
                 for metric in ("peak_mv", "margin_mv", "total_over_ps", "over_at_end"):
                     item[port+"_"+metric] = report[port][metric]
@@ -174,7 +201,8 @@ def sweep(cfg, run, spec, folder, simulate, save):
             item["worst_margin_mv"] = min(margins.values())
             item["passed"] = item["worst_margin_mv"] >= 0
             nominal = not corner or corner["actual_series_ohm"] == resistance
-            if nominal and not falling and resistance == installed and duration == cfg["rise_ps"]:
+            original = not position or position["position_mm"] == spec["feed"]["installed_mm"]
+            if original and nominal and not falling and resistance == installed and duration == cfg["rise_ps"]:
                 baseline = item
             cases.append(item)
             group.append(item)
@@ -189,11 +217,11 @@ def sweep(cfg, run, spec, folder, simulate, save):
                 save(folder/key, report, deck, wave)
         worst = min(group, key=lambda row: row["worst_margin_mv"])
         noise_ok = all(min(row["next_margin_mv"], row["fext_margin_mv"]) >= 0 for row in group)
-        candidates.append(dict({axis_name: resistance}, worst_case=worst["id"],
+        candidates.append(dict({axis_name: resistance}, **position, worst_case=worst["id"],
                                noise_passed=noise_ok, common_signal_centers_ps=common,
                                worst_margin_mv=worst["worst_margin_mv"], limiting_check=worst["limiting_check"],
                                passed=all(row["passed"] for row in group)))
-    candidates.sort(key=lambda row: (-row["worst_margin_mv"], row[axis_name]))
+    candidates.sort(key=lambda row: (-row["worst_margin_mv"], row[axis_name], row.get("position_mm", 0)))
     if folder:
         with (folder/"cases.csv").open("w", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(cases[0]))
@@ -204,9 +232,13 @@ def sweep(cfg, run, spec, folder, simulate, save):
     settings[axis_name] = resistors
     if falls:
         settings["fall_ps"] = falls
+    extra = {}
+    if "feed" in spec:
+        settings["feed"] = dict(spec["feed"], positions_mm=[p["position_mm"] for p in positions])
+        extra["selected_position_mm"] = candidates[0]["position_mm"] if passed else None
     selected = "selected_series_ohm" if series_mode else "selected_ohm"
     return dict(run=run, model_source=cfg["model_source"], baseline_case=baseline["id"],
                 sweep=settings, cases=cases, candidates=candidates,
                 next_limit_mv=cfg["next_limit_mv"], fext_limit_mv=cfg["fext_limit_mv"],
-                selection_axis=axis_name, **{selected: candidates[0][axis_name] if passed else None},
+                selection_axis=axis_name, **extra, **{selected: candidates[0][axis_name] if passed else None},
                 sampled_status="within" if passed else "over")

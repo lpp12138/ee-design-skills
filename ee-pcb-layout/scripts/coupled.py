@@ -85,7 +85,8 @@ def drive_network(cfg, driver):
         return f'Rdrive drive an {positive(cfg["source_ohm"])}'
     high, low = driver["driver_high_ohm"], driver["driver_low_ohm"]
     series = driver["actual_series_ohm"]
-    pin = "pin" if series else "an"
+    before, after = feed_delays(driver)
+    pin = "pin" if series or before or after else "an"
     # Interpolate the driver resistance with the commanded source voltage.
     # This preserves the loaded high state before a falling edge.
     if high == low:
@@ -93,7 +94,25 @@ def drive_network(cfg, driver):
     else:
         slope = (high-low)/positive(cfg["drive_v"])
         source = f"Bdrive drive {pin} I=V(drive,{pin})/({low}+({slope})*V(drive))"
-    return source+(f"\nRseries pin an {series}" if series else "")
+    network = [source]
+    if before:
+        network.append(f'Tlead pin 0 pre 0 Z0={driver["feed_z0_ohm"]} TD={before*1e-12}')
+        pin = "pre"
+    if series:
+        load = "post" if after else "an"
+        network.append(f"Rseries {pin} {load} {series}")
+        pin = load
+    if after:
+        network.append(f'Tpost {pin} 0 an 0 Z0={driver["feed_z0_ohm"]} TD={after*1e-12}')
+    return "\n".join(network)
+
+
+def feed_delays(driver):
+    if not driver or "position_mm" not in driver:
+        return 0, 0
+    before, after = driver["lead_ps"], driver["post_ps"]
+    # Avoid an artificial junction on an uninterrupted zero-ohm link.
+    return (before, after) if driver["actual_series_ohm"] else (0, before+after)
 
 
 def simulate(cfg, run, edge="rise", driver=None):
@@ -103,8 +122,13 @@ def simulate(cfg, run, edge="rise", driver=None):
     drive = positive(cfg["drive_v"])
     initial, final = (drive, 0) if edge == "fall" else (0, drive)
     step = min(positive(cfg["step_ps"]), duration/32, even/32, odd/32)
-    if stop < duration+2*max(even, odd) or (duration+stop)/step > 500000:
+    before, after = feed_delays(driver)
+    for delay in (before, after):
+        if delay:
+            step = min(step, delay/16)
+    if stop < duration+2*(max(even, odd)+before+after) or (duration+stop)/step > 500000:
         raise ValueError("Observe at least an edge plus a round trip and at most 500000 steps")
+    pin_probe = " v(pin)" if driver and "position_mm" in driver else ""
     lead = duration
     deck = f"""Symmetric lossless even and odd mode lines
 Vstep drive 0 PWL(0 {initial} {lead*1e-12} {initial} {(lead+duration)*1e-12} {final})
@@ -120,7 +144,7 @@ Todd on 0 of 0 Z0={positive(cfg["odd_ohm"])} TD={odd*1e-12}
 set numdgt=16
 set wr_singlescale
 tran {step*1e-12} {(lead+stop)*1e-12} 0 {step*1e-12}
-wrdata wave.dat v(an) v(af) v(bn) v(bf)
+wrdata wave.dat v(an) v(af) v(bn) v(bf){pin_probe}
 quit
 .endc
 .end
@@ -134,8 +158,10 @@ quit
             raise ValueError("ngspice failed: "+proc.stderr[-500:])
         rows = []
         for line in (path/"wave.dat").read_text().splitlines():
-            t, an, af, bn, bf = map(float, line.split())
-            row = (t*1e12-lead, an, af, bn*1000, bf*1000)
+            t, an, af, bn, bf, *extra = map(float, line.split())
+            if len(extra) != int(bool(pin_probe)):
+                raise ValueError("Unexpected transient columns")
+            row = (t*1e12-lead, an, af, bn*1000, bf*1000, *extra)
             if not all(map(math.isfinite, row)) or (rows and not 0 < row[0]-rows[-1][0] <= step*1.01):
                 raise ValueError("Invalid transient data")
             rows.append(row)
@@ -149,6 +175,9 @@ quit
         model.update(driver)
     report = dict(run=run, edge=edge, model_source=cfg["model_source"], model=model, even_ps=even, odd_ps=odd,
                   step_ps=step, observe_ps=stop)
+    if pin_probe:
+        report["pin_min_v"] = min(row[5] for row in rows)
+        report["pin_max_v"] = max(row[5] for row in rows)
     for key, column in (("next", 3), ("fext", 4)):
         limit = positive(cfg[key+"_limit_mv"])
         peak = max(rows, key=lambda r: abs(r[column]))
@@ -179,7 +208,10 @@ def save(folder, result, circuit, wave):
                 writer.writerow(dict(port=port, **event))
     with (folder/"wave.csv").open("w", newline="") as f:
         writer = csv.writer(f)
-        writer.writerow(["time_ps","aggressor_near_v","aggressor_far_v","next_mv","fext_mv"])
+        columns = ["time_ps","aggressor_near_v","aggressor_far_v","next_mv","fext_mv"]
+        if "pin_min_v" in result:
+            columns.append("driver_pin_v")
+        writer.writerow(columns)
         writer.writerows(wave)
 
 

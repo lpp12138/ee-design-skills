@@ -306,3 +306,31 @@ uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/crosstalk.kicad_pcb
 - 可在基础配置副本中把 FEXT 预算设为 25 mV，观察 47 Ω 标称值的远端峰值约为 −24.66 mV，44.65 Ω 时约为 −25.21 mV。若只测标称值，会漏掉这个超限点。
 
 三个离散取值无法证明整个公差区间都合格。临界方案应加密阻值扫描，并用实际器件模型复核非线性、钳位、封装和工艺角。模型仍假设电阻紧贴驱动器，若电阻与驱动端相隔较远，还需计入该段传输线。
+
+### 比较串联电阻的位置
+
+若驱动器和耦合区之间还有一段走线，在外加电阻扫描中添加 `feed`。把这段未耦合的走线拆成电阻前后两段，保持总长度、阻抗、单位长度延时及接收采样时刻不变。改变电阻位置时，每段的传播延时和反射到达时刻随之改变。
+
+```sh
+uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/crosstalk.kicad_pcb \
+  ee-pcb-layout/assets/coupled.json --sweep ee-pcb-layout/assets/coupled-placement.json \
+  --out pair-placement
+```
+
+[位置扫描示例](../assets/coupled-placement.json)把 12 mm 的 50 Ω 走线接到耦合区之前。每毫米延时 6 ps，合计 72 ps。这些参数由使用者提供，示例用于比较假想方案。KiCad 文件仅用来定位 13.2 mm 耦合段，不会自动提取这段附加走线或修改原板。
+
+- `length_mm` 是驱动引脚至耦合区入口的总走线长度。实际项目应沿走线测量，不能把已计入耦合区的长度再算一遍。`z0_ohm` 和 `ps_per_mm` 适用于电阻两侧同一截面。
+- `installed_mm` 和 `positions_mm` 均从驱动引脚沿走线量到电阻。原板位置自动入选。0 表示紧靠驱动器，总长度对应耦合区入口。零欧姆短接用一条完整传输线，避免人为增加中间节点。
+- `lead_ps` 与 `post_ps` 是电阻前后延时。每个位置和标称阻值组合要通过全部电阻公差与边沿工况。入选结果同时返回 `selected_position_mm` 和 `selected_series_ohm`。无合格组合时两者均为 null。
+- wave.csv 中 `driver_pin_v` 为驱动器输出电阻之后的引脚电压，`aggressor_near_v` 为耦合区入口电压。cases.csv 中 `pin_min_v` 和 `pin_max_v` 用于检查反射，未参与自动选型。请另按器件规格核对过冲、欠冲及允许持续时间。
+
+在标称 47 Ω、60 ps 上升沿工况中，按距驱动器的位置比较如下。
+
+| 位置 | 引脚最高电压 | NEXT 峰值 | FEXT 峰值 |
+|---:|---:|---:|---:|
+| 0 mm | 0.8304 V | +43.17 mV | −24.80 mV |
+| 4 mm | 0.8409 V | +47.60 mV | −29.46 mV |
+| 8 mm | 0.8444 V | +49.05 mV | −29.46 mV |
+| 12 mm | 0.8429 V | +48.92 mV | −29.36 mV |
+
+本例共 96 个工况，没有组合满足所有预算，退出 1。4 mm 和 8 mm 的远端峰值相近，近端峰值却相差约 1.45 mV。比较时应查看两端和引脚波形。该模型未包含附加走线与其他导体的耦合、焊盘寄生及过孔不连续。

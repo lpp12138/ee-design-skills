@@ -70,6 +70,10 @@ def plot(path, report, rows):
     label(36, 74, f'{run["layer"][:20]}    /    {run["length_mm"]:.5g} mm parallel    /    '
           f'{run["gap_mm"]:.5g} mm gap    /    {report["model"][edge+"_ps"]:g} ps {edge}    /    '
           f'{report["even_ps"]:.5g} ps even    /    {report["odd_ps"]:.5g} ps odd', 16, mute)
+    model = report["model"]
+    if "position_mm" in model:
+        label(1084, 74, f'{model["actual_series_ohm"]:.5g} Ω at {model["position_mm"]:.5g}'
+              f' / {model["feed_mm"]:.5g} mm', 15, ink, "end", True)
     left, right = rows[0][0], rows[-1][0]
 
     def x(t):

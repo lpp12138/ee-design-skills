@@ -253,6 +253,51 @@ class CoupledTests(unittest.TestCase):
             for key in ("next_peak_mv", "fext_peak_mv", "signal_margin_mv"):
                 self.assertAlmostEqual(a[key], b[key], delta=.02)
 
+    def test_feed_placement_keeps_total_and_tracks_pin(self):
+        spec = json.loads((ROOT/"assets/coupled-placement.json").read_text())
+        spec.update(tolerance_pct=0, rise_ps=[60], fall_ps=[75])
+        result = self.run_case(out=True, sweep=spec)
+        self.assertEqual(result["sweep"]["feed"]["positions_mm"], [0, 4, 8, 12])
+        self.assertEqual(len(result["cases"]), 16)
+        self.assertEqual(result["baseline_case"], "case-003")
+        self.assertIsNone(result["selected_position_mm"])
+        for item in result["cases"]:
+            folder = self.path/"sim"/item["id"]
+            deck = (folder/"pair.cir").read_text()
+            self.assertEqual(item["lead_ps"]+item["post_ps"], 72)
+            self.assertEqual("Tlead" in deck, item["position_mm"] != 0)
+            self.assertEqual("Tpost" in deck, item["position_mm"] != 12)
+            with (folder/"wave.csv").open() as f:
+                pin = [float(r["driver_pin_v"]) for r in csv.DictReader(f)]
+            self.assertEqual(item["pin_max_v"], max(pin))
+            self.assertEqual(item["pin_min_v"], min(pin))
+        near, middle = result["cases"][8], result["cases"][10]
+        self.assertGreater(abs(middle["fext_peak_mv"])-abs(near["fext_peak_mv"]), 4)
+        self.cfg.update(fext_limit_mv=26)
+        selected = self.run_case(0, sweep=spec)
+        self.assertEqual((selected["selected_series_ohm"], selected["selected_position_mm"]), (47, 0))
+
+    def test_zero_link_position_independent_and_matched_delay(self):
+        self.cfg.update(even_ohm=50, odd_ohm=50, even_ps_per_mm=6)
+        spec = dict(series_ohm=[0], driver_high_ohm=50, driver_low_ohm=50, tolerance_pct=5,
+                    rise_ps=[60], aggressor_sample_ps=181.2, aggressor_min_v=.2,
+                    feed=dict(length_mm=12, z0_ohm=50, ps_per_mm=6, installed_mm=4, positions_mm=[0,12]))
+        result = self.run_case(0, sweep=spec, out=True)
+        self.assertEqual(len(result["cases"]), 3)
+        for case in result["cases"]:
+            # 72 ps of feed plus 79.2 ps coupled flight, halfway through the 60 ps ramp.
+            self.assertAlmostEqual(case["aggressor_far_v"], .25, delta=.0005)
+            deck = (self.path/"sim"/case["id"]/"pair.cir").read_text()
+            self.assertNotIn("Tlead", deck)
+            self.assertNotIn("Rseries", deck)
+            self.assertEqual(case["pin_max_v"], result["cases"][0]["pin_max_v"])
+
+    def test_invalid_feed_rejected(self):
+        spec = json.loads((ROOT/"assets/coupled-placement.json").read_text())
+        for patch in [dict(installed_mm=13), dict(positions_mm=[-1]), dict(positions_mm=[0,0]),
+                      dict(ps_per_mm=0), dict(z0_ohm=True), dict(ps_per_mm=100)]:
+            self.run_case(2, sweep=dict(spec, feed=dict(spec["feed"], **patch)))
+
     def test_invalid_termination_settings(self):
         spec = json.loads((ROOT/"assets/coupled-series.json").read_text())
         for patch in (dict(tolerance_pct=-1), dict(tolerance_pct=100), dict(driver_high_ohm=51),
