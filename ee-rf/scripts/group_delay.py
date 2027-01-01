@@ -77,6 +77,34 @@ def compare(net, f, phase, weak, a):
     return rows
 
 
+def band_indices(freq, band):
+    if band is None:
+        return 0, len(freq)-1
+    if not all(map(math.isfinite, band)) or not 0 <= band[0] < band[1]:
+        raise ValueError("Expected finite 0 <= low < high in Hz")
+    edges = []
+    for x in band:
+        matches = [i for i, y in enumerate(freq) if abs(x-y) <= 4*math.ulp(x)]
+        if len(matches) != 1:
+            raise ValueError(f"Band edge {x} Hz must match one native frequency")
+        edges.append(matches[0])
+    if edges[0] >= edges[1]:
+        raise ValueError("Band needs two distinct frequency samples")
+    return edges
+
+
+def classify(lower, upper, spec_min, spec_max):
+    if lower > spec_max or upper < spec_min:
+        return "over"
+    if lower >= spec_min and upper <= spec_max:
+        return "within"
+    return "uncertain"
+
+
+def combined(statuses):
+    return next(s for s in ("over", "uncertain", "within", "measured") if s in statuses)
+
+
 def analyze(a):
     if not all(math.isfinite(x) for x in (a.bound_ns, a.floor_db, a.phase_error_deg)):
         raise ValueError("Expected finite limits")
@@ -84,14 +112,21 @@ def analyze(a):
         raise ValueError("Need positive delay bound and aperture, nonnegative phase error")
     if a.max_ripple_ns is not None and not (0 <= a.max_ripple_ns < math.inf):
         raise ValueError("Expected finite nonnegative ripple limit")
+    if a.delay_range_ns is not None:
+        lo, hi = a.delay_range_ns
+        if not (math.isfinite(lo) and math.isfinite(hi) and lo <= hi):
+            raise ValueError("Expected finite minimum <= maximum delay in ns")
     nets, z0 = load([a.file, a.rescan] if a.rescan else [a.file], [])
     net = nets[0]
     error = 2 * a.phase_error_deg
     f = net.f.tolist()
+    first, last = band_indices(f, a.band_hz)
+    f = f[first:last+1]
     n = a.intervals
     if len(f) <= n:
         raise ValueError("Aperture needs more frequency samples")
     phase, weak = samples(net, a)
+    phase, weak = phase[first:last+1], weak[first:last+1]
     diagnostics = None
     if a.rescan:
         diagnostics = compare(nets[1], f, phase, weak, a)
@@ -125,6 +160,16 @@ def analyze(a):
                   floor_db=a.floor_db, phase_error_deg=a.phase_error_deg,
                   max_ripple_ns=a.max_ripple_ns, rejected_steps=rejected,
                   windows=windows, ripple_ns=None, status="incomplete")
+    result["band"] = dict(lo_hz=f[0], hi_hz=f[-1], points=len(f),
+                          excluded_below=first, excluded_above=len(net.f)-last-1)
+    result["delay_range_ns"] = a.delay_range_ns
+    if a.delay_range_ns is not None:
+        for w in windows:
+            delay, err = w["delay_ns"], w["error_ns"]
+            w["delay_status"] = classify(delay-err, delay+err, *a.delay_range_ns)
+            w["margin_ns"] = min(delay-lo, hi-delay) - err
+        if windows:
+            result["worst_delay_window"] = min(windows, key=lambda w: w["margin_ns"])
     if diagnostics is not None:
         result["rescan_steps"] = diagnostics
         result["delay_source"] = "rescan_at_original_aperture"
@@ -139,16 +184,13 @@ def analyze(a):
     high = max(windows, key=lambda w: w["delay_ns"])
     ripple = high["delay_ns"] - low["delay_ns"]
     margin = 2 * max(w["error_ns"] for w in windows)
-    status = "measured"
-    if a.max_ripple_ns is not None:
-        if ripple - margin > a.max_ripple_ns:
-            status = "over"
-        elif ripple + margin <= a.max_ripple_ns:
-            status = "within"
-        else:
-            status = "uncertain"
-    result.update(status=status, ripple_ns=ripple, min_delay=low, max_delay=high,
-                  ripple_range_ns=[max(0., ripple - margin), ripple + margin])
+    bounds = [max(0., ripple-margin), ripple+margin]
+    ripple_status = ("measured" if a.max_ripple_ns is None else
+                     classify(*bounds, 0, a.max_ripple_ns))
+    delay_status = combined({w.get("delay_status", "measured") for w in windows})
+    result.update(status=combined([delay_status, ripple_status]), ripple_ns=ripple,
+                  min_delay=low, max_delay=high, ripple_range_ns=bounds,
+                  delay_status=delay_status, ripple_status=ripple_status)
     return result
 
 
@@ -161,6 +203,10 @@ def main():
     p.add_argument("--bound-ns", type=float, required=True, help="Independent absolute delay bound")
     p.add_argument("--phase-error-deg", type=float, required=True, help="Per-point phase error bound")
     p.add_argument("--floor-db", type=float, required=True, help="Minimum usable transmission")
+    p.add_argument("--band-hz", type=float, nargs=2, metavar=("LOW", "HIGH"),
+                   help="Restrict aperture endpoints to this sampled frequency band")
+    p.add_argument("--delay-range-ns", type=float, nargs=2, metavar=("MIN", "MAX"),
+                   help="Allowed signed group delay range at each window")
     p.add_argument("--max-ripple-ns", type=float)
     try:
         result = analyze(p.parse_args())

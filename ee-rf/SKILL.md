@@ -21,7 +21,7 @@ description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈
 
 有源端和负载端反射数据时按 [换能功率增益](references/transducer.md) 运行 scripts/transducer.py，记录参考面、源可用功率、端接增益变化和最低负载功率。
 
-检查传输相位和波形失真时，按 [群时延与扫频孔径](references/group_delay.md) 运行 scripts/group_delay.py。要求独立的时延上界、幅度下限和相位误差界。报告方向、孔径、峰峰值范围与无效频段。怀疑相位混叠时用 --rescan 对照包含原频点的加密扫描，保持相同孔径。
+检查传输相位和波形失真时，按 [群时延与扫频孔径](references/group_delay.md) 运行 scripts/group_delay.py。要求独立的时延上界、幅度下限和相位误差界。用 --band-hz 指定通带实测边界，分别检查 --delay-range-ns 时延范围与 --max-ripple-ns 峰峰值上限。报告方向、孔径、最差窗口、峰峰值范围与无效频段。怀疑相位混叠时用 --rescan 对照包含原频点的加密扫描，保持相同孔径。
 
 评估连接器、馈线和滤波器的组合损耗时，按 [双端口级联与失配](references/cascade.md) 运行 scripts/cascade.py。核对端口方向、测量面、阻抗和频点，分别报告插损、两端回波损耗与失配修正，区分采样与插值。
 

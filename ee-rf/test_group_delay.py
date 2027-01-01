@@ -1,3 +1,4 @@
+import math
 import json
 from pathlib import Path
 import subprocess
@@ -132,3 +133,81 @@ class DelayTests(unittest.TestCase):
         for data in [DEMO.read_text(), scan.replace("1010 ", "1011 "), scan.replace("R 50", "R 75")]:
             self.check_trace(dense=data, code=2)
         self.check_trace("--rescan", RESCAN, "--phase-error-deg", "45", code=2)
+
+    def test_passband_excludes_stopband_only(self):
+        trace = DEMO.read_text().replace("0.8 -150", "0 -150").replace("0.8 66", "0 66")
+        r = self.check_trace("--band-hz", "1010e6", "1030e6", "--delay-range-ns", "7", "13",
+                             "--max-ripple-ns", "6", data=trace)
+        self.assertEqual(r["status"], "within")
+        self.assertEqual(r["band"]["excluded_above"], 1)
+        self.assertEqual(r["band"]["excluded_below"], 1)
+        self.assertEqual(len(r["windows"]), 2)
+        self.assertAlmostEqual(r["worst_delay_window"]["margin_ns"], 4/9)
+        bad = self.check_trace("--band-hz", "1000e6", "1030e6", data=trace, code=1)
+        self.assertEqual(bad["status"], "incomplete")
+
+    def test_rescan_band_only_and_offset(self):
+        dense = "\n".join(line for line in RESCAN.read_text().splitlines()
+                          if line.startswith(("!", "#")) or 1010 <= float(line.split()[0]) <= 1030)
+        r = self.check_trace("--bound-ns", "120", "--band-hz", "1010e6", "1030e6",
+                             "--delay-range-ns", "7", "13", "--max-ripple-ns", "6",
+                             dense=dense, code=1)
+        self.assertEqual(r["status"], "over")
+        self.assertEqual(r["ripple_status"], "within")
+        self.assertEqual(r["delay_status"], "over")
+        self.assertEqual(r["worst_delay_window"]["center_hz"], 1015e6)
+
+    def test_uncertain_lower_limit(self):
+        r = self.check_trace("--delay-range-ns", "8", "15", code=1)
+        self.assertEqual(r["status"], "uncertain")
+        self.assertEqual(r["worst_delay_window"]["center_hz"], 1025e6)
+        self.assertAlmostEqual(r["worst_delay_window"]["margin_ns"], -5/9)
+
+    def test_lower_violation_beats_ripple_uncertainty(self):
+        r = self.check_trace("--delay-range-ns", "9", "15", "--max-ripple-ns", "5", code=1)
+        self.assertEqual(r["ripple_status"], "uncertain")
+        self.assertEqual(r["status"], "over")
+
+    def test_signed_negative_range(self):
+        trace = DEMO.read_text()
+        for phase in ("18", "36", "54", "72"):
+            trace = trace.replace("0.5 -" + phase, "0.5 " + phase)
+        r = self.check_trace("--trace", "S12", "--delay-range-ns", "-6", "-4", data=trace)
+        self.assertEqual(r["delay_status"], "within")
+        self.assertAlmostEqual(r["max_delay"]["delay_ns"], -5)
+
+    def test_bad_bands_and_limits(self):
+        for pair in [("1001e6", "1040e6"), ("1000e6", "1050e6"), ("1010e6", "1000e6"),
+                     ("-1", "1040e6"), ("nan", "1040e6"), ("1000e6", "1000e6")]:
+            self.check_trace("--band-hz", *pair, code=2)
+        for pair in [("2", "1"), ("1", "inf"), ("nan", "3")]:
+            self.check_trace("--delay-range-ns", *pair, code=2)
+
+    def test_band_cannot_borrow_outside_samples(self):
+        r = self.check_trace("--band-hz", "1010e6", "1030e6", "--intervals", "2",
+                             "--delay-range-ns", "7", "13", code=1)
+        self.assertEqual(r["status"], "incomplete")
+        self.assertEqual(len(r["windows"]), 1)
+
+    def test_loaded_line_against_ngspice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["ngspice", "-n", "-b", ROOT / "assets/delay-line.cir"],
+                           cwd=tmp, check=True, capture_output=True)
+            rows = ["# Hz S RI R 50"]
+            for line in (Path(tmp) / "resp.dat").read_text().splitlines():
+                f, ar, ai, _, br, bi, _, cr, ci, _, dr, di = map(float, line.split())
+                rows.append(f"{f} {ar-1} {ai} {br} {bi} {cr} {ci} {dr-1} {di}")
+        # Matched source and load give the capacitor a 25 ohm Thevenin resistance.
+        def lag(hz):
+            return math.atan(math.tau * hz * 25 * 100e-12)
+
+        for trace in ("S21", "S12"):
+            r = self.check_trace("--trace", trace, "--band-hz", "10e6", "80e6",
+                                 "--phase-error-deg", "0.001", "--delay-range-ns", "10", "13",
+                                 "--max-ripple-ns", "2", data="\n".join(rows))
+            self.assertEqual(r["status"], "within")
+            self.assertEqual(len(r["windows"]), 70)
+            for w in r["windows"]:
+                delta = lag(w["hi_hz"]) - lag(w["lo_hz"])
+                expected = 10 + delta * 1e9 / (math.tau * w["aperture_hz"])
+                self.assertAlmostEqual(w["delay_ns"], expected, places=6)

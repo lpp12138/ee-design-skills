@@ -1,6 +1,6 @@
 # 群时延与扫频孔径
 
-滤波器通带的幅度合格时，还可检查传输相位是否近似线性。先校准到指定参考面，记录夹具、端口延伸和去嵌设置，选取通带内连续的原始扫频点。S21 对应端口 1 到 2，反向用 `--trace S12`。要求双端口共用恒定正实数参考阻抗。
+滤波器通带的幅度合格时，还可检查传输相位是否近似线性。先校准到指定参考面，记录夹具、端口延伸和去嵌设置，用 `--band-hz` 选取通带内连续的原始扫频点。S21 对应端口 1 到 2，反向用 `--trace S12`。要求双端口共用恒定正实数参考阻抗。
 
 在 ee-rf 目录运行合成示例。
 
@@ -18,13 +18,13 @@ uv run scripts/group_delay.py assets/delay.s2p --bound-ns 20 --floor-db -50 --ph
 
 ## 判读
 
-退出码 0 对应 measured（未给峰峰值上限）或 within（整个范围满足上限）。退出码 1 还包括 over（范围下界超限）、incomplete（存在被拒绝的间隔或不足两个窗口）、mixed_aperture（窗口频宽不一致）。后两种保留可用窗口，省略全带峰峰值。输入错误返回 2。范围只覆盖给定相位误差引起的采样窗口变化，不能排除点间尖峰、错误参考面或上界假设失效。
+退出码 0 对应 measured（未给时延范围和峰峰值上限）或 within（整个范围满足上限）。退出码 1 还包括 over（范围下界超限）、incomplete（存在被拒绝的间隔或不足两个窗口）、mixed_aperture（窗口频宽不一致）。后两种保留可用窗口，省略全带峰峰值。输入错误返回 2。范围只覆盖给定相位误差引起的采样窗口变化，不能排除点间尖峰、错误参考面或上界假设失效。
 
 厂商参考见 [Keysight FieldFox 群时延测量](https://helpfiles.keysight.com/csg/FieldFoxOnlineSupplementalHelp/Concepts/Group_Delay_Format.htm)，重点核对孔径、噪声和相邻点相位变化。示例数据和判定逻辑由本仓库提供。
 
 ## 用更密的扫频复核相位圈数
 
-保持 DUT、方向、功率、校准、参考面和接线不变，增加点数。两次扫描用相同参考阻抗。第二次必须包含第一次的每个频点（换算到 Hz 后精确匹配），每个原始间隔内至少增加一点。两次均需满足所填的幅度和相位误差假设。不要从原始数据插值生成复测文件，插值无法恢复缺失的相位圈数。
+保持 DUT、方向、功率、校准、参考面和接线不变，增加点数。两次扫描用相同参考阻抗。第二次必须包含第一次在分析频带内的每个频点（换算到 Hz 后精确匹配），每个原始间隔内至少增加一点。两次均需满足所填的幅度和相位误差假设。不要从原始数据插值生成复测文件，插值无法恢复缺失的相位圈数。
 
 ```sh
 uv run scripts/group_delay.py assets/delay.s2p --rescan assets/delay-rescan.s2p --bound-ns 120 --floor-db -50 --phase-error-deg 1
@@ -35,3 +35,20 @@ uv run scripts/group_delay.py assets/delay.s2p --rescan assets/delay-rescan.s2p 
 - `rescan_steps` 记录原步进风险 original_issue 和复测相位增量 rescan_delta_deg。extra_phase_turns 为复测增量相对原始主值差的有符号整圈数，本例每段为 −1。符号对应相位变化方向。
 - 共同频点的相位差按 360° 折返。超过两倍单点误差时报告 phase_drift。比较涉及四个端点读数，因此单点误差必须小于 45°，保证四项误差之和小于半圈。内部出现幅度不足或步进仍过大时，查看 failed_lo_hz 和 failed_hi_hz。
 - 输出时延完全取自复测，窗口端点取自原始网格。若需要观察更窄的变化，单独把复测文件作为主输入。共同频点相位一致不能证明接线未变，也不能排除两次扫描同时混叠。独立上界和实验记录仍然必要。
+
+## 同时检查通带内的时延与波动
+
+```sh
+uv run scripts/group_delay.py assets/delay.s2p --band-hz 1010e6 1030e6 --bound-ns 20 --floor-db -50 --phase-error-deg 1 --delay-range-ns 7 13 --max-ripple-ns 6
+```
+
+两个窗口中心分别为 1015 MHz 和 1025 MHz，估计时延为 12 和 8 ns，计入端点误差后最小裕量约 0.444 ns。峰峰值上界约 5.11 ns，两项均满足示例要求。再加上 `--rescan assets/delay-rescan.s2p` 并把 `--bound-ns` 改为 120，峰峰值仍合格，两个窗口的时延却达到 112 和 108 ns，退出码为 1。
+
+- `--band-hz LOW HIGH` 指定包含两端的采样区间，默认使用全文件。每个边界必须对应唯一实测点，只容许四个浮点间距的舍入差。缺失时返回输入错误，不向内缩窄频带。band 记录实际边界和两端排除的点数。窗口两端都必须位于区间内，窗口中心覆盖范围比采样区间窄，不能声称已测得边界处的局部时延。
+- `--delay-range-ns MIN MAX` 是允许的有符号时延区间。`--bound-ns` 是排查混叠用的物理上界，必须覆盖可能超规格的器件。不能直接把验收上限当作物理上界。
+- delay_status 和 ripple_status 分别对应时延范围和峰峰值。任一窗口误差区间完全落在允许范围之外时，时延项为 over，低于下限也计入。跨越边界时为 uncertain。margin_ns 取到上下限的较小余量再减去误差，负值可能表示无法确定。worst_delay_window 给出最小裕量位置。
+- 有效且孔径一致时，总体状态按 over、uncertain、within、measured 的顺序取首个出现的结果。只提供一项限值时，另一项仅报告测量值。少于两个有效窗口或存在被拒绝的步进时，仍按 incomplete 处理。
+
+## 用 ngspice 交叉验证
+
+[传输线测试电路](../assets/delay-line.cir) 在 10 ns 理想传输线的端口 2 并联 100 pF，源和负载各为 50 Ω。运行 `python3 -m unittest test_group_delay.DelayTests.test_loaded_line_against_ngspice`，在临时目录内正反向激励，生成双端口数据并逐窗口复算。匹配传输线与负载对电容呈现 25 Ω 并联等效电阻。取 θ(f) = atan(2π f × 2.5 ns)，每个窗口的理论时延为 10 ns + [θ(f₂) − θ(f₁)] / [2π(f₂ − f₁)]。在 10–80 MHz 之间使用 1 MHz 孔径，双向峰峰值均约 1.457 ns。这项验证只覆盖理想电路。

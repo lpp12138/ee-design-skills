@@ -1,0 +1,19 @@
+Matched 10 ns line with a 100 pF shunt at port 2
+* Drive separate forward and reverse copies with unit incident waves.
+Vf src 0 dc 0 ac 2
+R1 src a 50
+T1 a 0 b 0 z0=50 td=10n
+C1 b 0 100p
+R2 b 0 50
+Vr rev 0 dc 0 ac 2
+R3 rev d 50
+C2 d 0 100p
+T2 c 0 d 0 z0=50 td=10n
+R4 c 0 50
+.control
+set numdgt=16
+ac lin 200 1Meg 200Meg
+wrdata resp.dat v(a) v(b) v(c) v(d)
+quit
+.endc
+.end
