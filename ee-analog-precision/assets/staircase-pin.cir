@@ -1,0 +1,13 @@
+* Synthetic RC driver, two setpoints, switch at 3 and 9 ms.
+Vstep src 0 PWL(0 1.6498 3m 1.6498 3.00001m 1.6502 9m 1.6502 9.00001m 1.6498)
+Rseries src pin 10k
+Cfilter pin 0 100n
+.control
+set wr_vecnames
+set wr_singlescale
+set numdgt=15
+tran 5u 12m 0 5u
+wrdata pin.dat v(pin)
+quit
+.endc
+.end

@@ -184,3 +184,27 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/staircase-clock.js
 [采集计划](../assets/staircase-clock.json) 对 12 位 ADC 中点设置双向各两阶，均有 8 次读数。示例要求至少等待 2 ms、阶内周期 100 ± 5 µs。上扫第二阶只等了 1.8 ms，下扫第二阶在 11.3 至 11.5 ms 间隔了 200 µs。共检查 28 个间隔，排除两阶后无法确定方向差，预期项目退出 3。
 
 在三列 CSV 上指定 --period-tolerance-s 会得到 missing_timestamps 和证据不足。省略该选项且只提供三列时，保留原有数值判定，报告注明未核对时序。五列记录要求显式提供计划和周期容差。等待达标只表明留出的时间达到计划，仍需验证模拟输入实际建立到要求精度。
+
+### 复核采样前的引脚电压
+
+按 [TI 的 SAR 输入驱动算例](https://www.ti.com/lit/an/sbaa256b/sbaa256b.pdf#page=2) 区分采集时间、外部 RC 和采样开关的动态负载。同步采集 ADC 引脚电压和采样事件，核对探头电容、测量带宽、触发延迟与时基。额外的探头负载可能改变被测电路。引脚电压无法直接证明内部采样电容已经建立，需结合[多路复用建立模型](mux.md)或器件模型复算。
+
+从 ee-analog-precision 目录运行。用临时目录接收 ngspice 输出，避免覆盖已有波形。末条命令预期退出 1。
+
+```sh
+model="$PWD/assets/staircase-pin.cir"
+out="$(mktemp -d)"
+(cd "$out" && ngspice -b "$model")
+python3 scripts/staircase.py assets/staircase-pin.csv --plan assets/staircase-clock.json \
+  --setpoint-tolerance-v 0.00005 --period-tolerance-s 0.000005 \
+  --max-step-v 0.0005 --max-hysteresis-v 0.0005 --input-error-v 0.00001 \
+  --pin-waveform "$out/pin.dat" --pin-window-s 0.00005 \
+  --settling-band-v 0.00004 --pin-max-gap-s 0.000006
+```
+
+[合成阶梯记录](../assets/staircase-pin.csv)每阶等待 2 ms，采样周期 100 µs。[一阶 RC 网表](../assets/staircase-pin.cir) 用 10 kΩ 和 100 nF 驱动引脚，时间常数 1 ms。在 0.4 mV 阶跃后的第一个 50 µs 检查窗口，窗口起点距阶跃 1.95 ms。理想瞬时阶跃的残差约为 400 × exp(−1.95) = 56.91 µV。两次跳变共 8 个窗口超出 ±40 µV。保持其他参数不变，将副本中的电容改为 47 nF，32 个窗口都满足示例要求。电容取值仅用于验证一阶模型，实际设计还要复核反冲、噪声和驱动稳定性。
+
+- --pin-waveform 接受首行 time_s,pin_v 的 CSV 或以 time 和 v(pin) 为列名的 ngspice 单时间轴输出，单位 s、V。时间严格递增，与 step_s 和 sample_s 共用时间原点。input_v 作为该阶独立测得的稳定参考电压，勿用同一段瞬态的均值替代。
+- --pin-window-s 指定每次采样前的闭区间长度。工具检查区间内所有原始点及左右边界。只在相邻间隔不超过 --pin-max-gap-s 时线性插值边界。窗口早于该阶开始、波形没有覆盖完整窗口或间隔过大时记录 pin_coverage。减小仿真步长或提高采样率，核实未捕获的窄尖峰。
+- --settling-band-v 约束窗口内相对 input_v 的绝对偏差。出现 pin_outside_band 时保留最差时刻和偏差。已观测越界返回 1，即使同时有覆盖缺口。存在越界或缺测的电压阶不参与方向差投票，方向差超限列表 failed 与引脚越界数 plan_audit.pin.outside_windows 分开记录。
+- 对有效阶，每个转换端点的电压误差界限为 input-error-v 加 settling-band-v。本例为 10 + 40 = 50 µV，方向差区间向两侧各扩展 100 µV。前者应纳入参考电压和波形测量的误差预算，避免重复计入已给出的建立误差带。对单独引脚判据，需预先按测量不确定度留出余量。工具不会自动校正探头误差。

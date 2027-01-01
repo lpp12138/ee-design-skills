@@ -518,11 +518,15 @@ def markdown(report):
             details += f"<br>接收机设置不符 {rejected} 点"
         if spec.get("tool") == "staircase" and "data" in row:
             data = row["data"]
-            details += f'<br>超限 {len(data["failed"])} 处，待复测 {len(data["unconfirmed"])} 处'
+            details += f'<br>方向差超限 {len(data["failed"])} 处，待复测 {len(data["unconfirmed"])} 处'
             if data.get("plan_audit"):
                 audit = data["plan_audit"]
                 accepted = sum(audit["accepted_steps"].values())
                 details += f'<br>符合计划 {accepted}/{2*len(audit["criteria"]["levels_v"])} 阶，偏差记录 {len(audit["issues"])} 条'
+                if audit.get("pin"):
+                    pin = audit["pin"]
+                    details += (f'<br>引脚窗口 {pin["windows"]} 个，越界 {pin["outside_windows"]} 个，'
+                                f'覆盖不足 {pin["incomplete_windows"]} 个')
                 timing = audit.get("timing")
                 if timing is None:
                     details += "<br>未核对采集时序"

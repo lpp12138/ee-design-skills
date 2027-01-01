@@ -170,7 +170,14 @@ def levels(path, low, high, minimum, confidence=None, transitions=1, stats=None,
     if not any(sweeps.values()):
         raise ValueError("No ADC records")
     if audit is not None:
-        audit_steps(sweeps, audit, audit_clock(records, audit))
+        rejected = audit_clock(records, audit)
+        settings = audit.pop("pin_settings")
+        if settings:
+            from staircase_pin import check
+            audit["pin"], excluded = check(records, settings, audit["issues"])
+            if rejected is not None:
+                rejected.update(excluded)
+        audit_steps(sweeps, audit, rejected)
         tests = audit["comparisons"]
     else:
         tests = 2*transitions*sum(map(len, sweeps.values()))
@@ -239,6 +246,8 @@ def analyze(args, audit=None):
         raise ValueError("Expected confidence strictly between 0 and 1")
     stats = {}
     sweeps = levels(args.file, low, high, args.min_samples, confidence, last-first+1, stats, audit)
+    pin = audit.get("pin") if audit else None
+    error_bound = args.input_error_v + (voltage(args.settling_band_v) if pin else 0)
     results, failed, unknown = {}, [], []
     worst = None
     for code in range(first, last+1):
@@ -248,8 +257,8 @@ def analyze(args, audit=None):
                    min_abs_v=None, max_abs_v=None)
         results[code] = row
         if a and b:
-            lo = a[0]-b[1]-2*args.input_error_v
-            hi = a[1]-b[0]+2*args.input_error_v
+            lo = a[0]-b[1]-2*error_bound
+            hi = a[1]-b[0]+2*error_bound
             minimum = max(Decimal(0), lo, -hi)
             maximum = max(abs(lo), abs(hi))
             if minimum > args.max_hysteresis_v:
@@ -270,17 +279,27 @@ def analyze(args, audit=None):
         candidates[direction] = ([k for k in range(max(first-1, min(seen)+1), min(last+1, max(seen)))
                                   if k not in seen] if seen else [])
     incomplete = bool(unknown or (audit and audit["issues"]))
+    over = failed or (pin and pin["outside_windows"])
     return dict(plan_audit=audit, statistics=stats or None, unseen_internal_codes=candidates,
                 criteria=dict(bits=args.bits, signed=args.signed, transitions=[first,last],
                               min_samples=args.min_samples, max_step_v=float(args.max_step_v),
-                              input_error_v=float(args.input_error_v), max_hysteresis_v=float(args.max_hysteresis_v)),
+                              error_bound_v=float(error_bound), input_error_v=float(args.input_error_v), max_hysteresis_v=float(args.max_hysteresis_v)),
                 sparse_steps={d:s[3] for d,s in sweeps.items()}, transitions=results,
                 worst_code=worst[1] if worst else None, max_abs_v=float(worst[0]) if worst else None,
                 failed=failed, unconfirmed=unknown, incomplete=incomplete,
-                sampled_status="over" if failed else "unconfirmed" if incomplete else "within")
+                sampled_status="over" if over else "unconfirmed" if incomplete else "within")
 
 
 def bind_plan(args):
+    pin_settings = None
+    pin_options = [args.pin_waveform, args.pin_window_s, args.settling_band_v, args.pin_max_gap_s]
+    if any(value is not None for value in pin_options):
+        if any(value is None for value in pin_options) or args.period_tolerance_s is None:
+            raise ValueError("Pin checks require waveform, window, settling band, gap and timing checks")
+        duration, limit, gap = map(voltage, pin_options[1:])
+        if duration <= 0 or gap <= 0 or limit < 0:
+            raise ValueError("Expected positive pin window and gap and nonnegative settling band")
+        pin_settings = (args.pin_waveform, duration, limit, gap)
     if args.plan is None:
         if args.period_tolerance_s is not None:
             raise ValueError("--period-tolerance-s requires --plan")
@@ -305,7 +324,7 @@ def bind_plan(args):
     args.transitions = cfg["transitions"]
     args.confidence = str(cfg["confidence"])
     args.min_samples = cfg["min_samples"]
-    return dict(criteria=cfg, comparisons=design["comparisons"], accepted_steps={}, issues=[],
+    return dict(pin_settings=pin_settings, criteria=cfg, comparisons=design["comparisons"], accepted_steps={}, issues=[],
                 samples_per_step=design["selected"]["samples_per_step"],
                 required_votes=design["selected"]["required_votes"],
                 setpoint_tolerance_v=args.setpoint_tolerance_v, period_tolerance_s=args.period_tolerance_s)
@@ -316,6 +335,10 @@ def main():
     p.add_argument("file", type=Path)
     p.add_argument("--plan", type=Path, help="Fixed staircase plan configuration or planner JSON result")
     p.add_argument("--setpoint-tolerance-v", help="Maximum allowed difference between measured and programmed voltage")
+    p.add_argument("--pin-waveform", type=Path, help="Synchronized time_s,pin_v trace or ngspice wrdata")
+    p.add_argument("--pin-window-s", help="Time before each sample required to be in band")
+    p.add_argument("--settling-band-v", help="Maximum absolute deviation from each step voltage")
+    p.add_argument("--pin-max-gap-s", help="Maximum waveform interval allowed for interpolation")
     p.add_argument("--period-tolerance-s", help="Require timestamps and check absolute period error in seconds")
     p.add_argument("--bits", type=int)
     p.add_argument("--signed", action="store_true")
