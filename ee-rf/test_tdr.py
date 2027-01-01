@@ -160,3 +160,53 @@ class TdrTests(unittest.TestCase):
                 self.assertGreater(float(point["dc_max_ohm"]), 50)
         self.assertIsNone(r["dc_sensitivity"]["passing_gamma"])
         self.assertEqual(r["sampled_status"], "over")
+
+    def test_segment_boundaries_and_csv(self):
+        r = self.measure("--path-csv", ROOT/"assets/tdr-path.csv", "--zero-error-ps", "20",
+                         "--tolerance-ohm", "5", "--csv", "path.csv", code=1)
+        w = r["worst"]
+        self.assertEqual(w["location"]["segments"], ["inner"])
+        self.assertAlmostEqual(w["location"]["min_mm"],
+                               90+((w["ns"]-.02)*149.896229-90/.58)*.54)
+        edge = r["excursions"][0]["start_location"]
+        self.assertEqual(edge["status"], "boundary")
+        self.assertEqual(edge["segments"], ["launch", "inner"])
+        self.assertAlmostEqual(edge["min_mm"], 83.09966, places=4)
+        with (self.base/"path.csv").open() as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(rows[0]["distance_min_mm"], "")
+        row = max(rows, key=lambda x: float(x["apparent_ohm"]))
+        self.assertAlmostEqual(float(row["distance_max_mm"]), w["location"]["max_mm"])
+
+    def test_no_extrapolation_beyond_path(self):
+        path = self.base/"short.csv"
+        path.write_text("segment,length_mm,vf_min,vf_max\nlead,10,0.5,0.6\n")
+        r = self.measure("--path-csv", path)
+        self.assertIsNone(r["worst"]["mm"])
+        loc = r["worst"]["location"]
+        self.assertEqual(loc["flags"], ["past_end"])
+        self.assertEqual(loc["segments"], [])
+        self.assertIsNone(loc["min_mm"])
+        self.assertIsNone(loc["max_mm"])
+
+    def test_uniform_bounds_and_clipping(self):
+        r = self.measure("--vf",".6","--zero-error-ps","50","--tolerance-ohm","5",
+                         start=1.3, stop=1.6, code=1)
+        edge = r["excursions"][0]["start_location"]
+        self.assertEqual(edge["status"], "gate_clipped")
+        self.assertAlmostEqual(edge["max_mm"]-edge["min_mm"], .1*149.896229*.6)
+        self.assertAlmostEqual(edge["mm"], (edge["min_mm"]+edge["max_mm"])/2)
+
+    def test_path_validation_and_source_protection(self):
+        path = self.base/"spec.csv"
+        header = "segment,length_mm,vf_min,vf_max\n"
+        for body in ("", "x,0,.5,.6", "x,1,.7,.6", "x,1,.5,nan", "x,1,.5,1.1",
+                     "x,1,.5,.6\nx,2,.4,.5", ",1,.5,.6"):
+            path.write_text(header+body)
+            self.measure("--path-csv", path, code=2)
+        path.write_text(header+"a,1,.5,.6")
+        self.measure("--path-csv", path, "--csv", path, code=2)
+        self.assertEqual(path.read_text(), header+"a,1,.5,.6")
+        self.measure("--path-csv", path, "--vf", ".6", code=2)
+        self.measure("--zero-error-ps", "1", code=2)
+        self.measure("--zero-error-ps", "-1", "--vf", ".6", code=2)

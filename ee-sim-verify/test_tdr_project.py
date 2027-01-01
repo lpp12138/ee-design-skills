@@ -83,3 +83,22 @@ class TdrProjectTests(unittest.TestCase):
         row = self.run_checks(checks, 1)["DC"]
         self.assertEqual(row["status"], "outside")
         self.assertIn("无直流取值可使全窗满足", self.report)
+
+    def test_changed_path_under_same_name(self):
+        path = self.tmp/"board.csv"
+        original = (RF/"tdr-path.csv").read_text()
+        path.write_text(original)
+        checks = [dict(id="LINE", tool="tdr", args=[str(RF/"step.s1p"), "--start-ns","0",
+                       "--stop-ns","4", "--path-csv", str(path), "--zero-error-ps", "20",
+                       "--tolerance-ohm", "40"], metrics=[dict(path="worst.mm",unit="mm")])]
+        self.run_checks(checks, 0)
+        self.assertIn("候选段 inner", self.report)
+        (self.tmp/"report.json").rename(self.tmp/"old.json")
+        path.write_text(original.replace("90,0.58", "80,0.58"))
+        self.run_checks(checks, 0)
+        p = subprocess.run([sys.executable, ROOT/"scripts/compare.py", "old.json", "report.json",
+                            "--out", "diff"], cwd=self.tmp, text=True, capture_output=True)
+        self.assertEqual(p.returncode, 3, p.stderr)
+        row = json.loads((self.tmp/"diff.json").read_text())["results"][0]
+        self.assertEqual(row["changes"], ["distance_model"])
+        self.assertNotIn("value_delta", row["metrics"][0])

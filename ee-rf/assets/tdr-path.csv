@@ -1,0 +1,4 @@
+segment,length_mm,vf_min,vf_max
+launch,90,0.58,0.62
+inner,85,0.54,0.58
+tail,220,0.60,0.64

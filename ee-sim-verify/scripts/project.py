@@ -608,6 +608,17 @@ def markdown(report):
             else:
                 details += (f'<br>频率步进 {frequency_label(data["df_hz"])} Hz，'
                             f'最大偏差位置 {data["worst"]["ns"]:.6g} ns')
+            if data.get("distance_model"):
+                loc = data["worst"]["location"]
+                names = "、".join(map(cell, loc["segments"]))
+                if loc["flags"]:
+                    details += "<br>最大偏差位置范围超出参考面或路径边界"
+                else:
+                    details += f'<br>最大偏差位置 {loc["min_mm"]:.6g} 至 {loc["max_mm"]:.6g} mm'
+                if names:
+                    details += f'，候选段 {names}'
+                if "dc_sensitivity" in data:
+                    details += "（按直流区间中点）"
             if "dc_sensitivity" in data:
                 dc = data["dc_sensitivity"]
                 details += (f'<br>直流反射系数 {dc["gamma"][0]:.6g} 至 {dc["gamma"][1]:.6g}，'

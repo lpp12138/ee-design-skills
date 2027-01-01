@@ -83,3 +83,20 @@ uv run scripts/tdr.py assets/dc-gap.s1p --start-ns 0 --stop-ns 4 \
 - 交集覆盖完整输入区间时返回 0，无交集返回 1，仅部分满足返回 3。没有容差时保留未评级状态。若端点导致时间门内反射超出开区间 (−1,1)，返回 2，停止换算。
 - JSON 的 minimum、maximum、worst、margin_ohm 和 excursions 描述中点曲线。sampled_status 反映整体判断。dc_sensitivity 中的 passing_gamma 是全窗可行区间，空值表示无解。worst_margin_ohm 按包络最差点计算，负值也可能意味着需要复测。
 - CSV 附加 dc_min_ohm 和 dc_max_ohm。SVG 实线表示中点，蓝色阴影表示包络。此分析不覆盖交流测量误差、夹具误差和带宽截断偏差。
+
+## 分段估算反射位置
+
+若参考面到异常处经过不同介质或不同层，按所选端口的传播顺序填写[路径表](../assets/tdr-path.csv)。segment 是不重复的段名，length_mm 是沿走线量得的长度，vf_min 和 vf_max 是该段速度因子上下界，满足 0 < 下界 ≤ 上界 ≤ 1。反向观察时从另一端重新排列并核对参考面。均匀线也可以沿用 --vf。两种模式互斥。
+
+```sh
+uv run scripts/tdr.py assets/step.s1p --start-ns 0 --stop-ns 4 \
+  --path-csv assets/tdr-path.csv --zero-error-ps 20 --tolerance-ohm 5 --csv path.csv
+```
+
+--zero-error-ps 是往返时间零点的最大绝对误差，单位 ps，默认按零处理。对每段计算往返时间 Δt(ns) = length_mm / (149.896229 × vf)，累加得到各段末端的到达时间。分别用全部下界和全部上界建立最慢、最快两条路径。在最慢路径上查 t − δt 的距离，在最快路径上查 t + δt 的距离。标称距离用每段速度因子的中点计算。
+
+合成例子的超限起点约在 0.976 ns，可能位置为 83.10–92.38 mm，跨越 launch 和 inner 的边界。最大偏差约在 1.089 ns，范围为 92.78–102.27 mm，仅对应 inner。两者分别描述阈值交点和最差采样点。示例路径用于演示定位，不能凭这两个时刻认定物理缺陷。
+
+- JSON 的 worst.location、minimum.location、maximum.location 及各超限区间的 start_location 和 stop_location 给出范围与候选段。boundary 表示涉及多个段。gate_clipped 表示时间门截断，该位置只代表门边采样点。
+- 若范围越过参考面或路径终点，越界的一侧返回空值，flags 标明 before_reference 或 past_end。CSV 的 distance_min_mm 和 distance_max_mm 采用相同规则。分段路径的 SVG 仅画时间轴。
+- 位置估算不改变阻抗判定。若同时提供 --dc-range，位置基于直流中点曲线。估计范围只覆盖给定速度和时间零点误差，不含带宽、色散、窗函数和采样造成的偏移。跨版报告会比较路径内容，路径变化时停止计算改善量。

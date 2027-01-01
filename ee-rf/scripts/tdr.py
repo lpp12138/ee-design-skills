@@ -13,6 +13,7 @@ import numpy as np
 import skrf
 
 from cascade import interpolated
+from tdr_path import PathModel
 
 
 def reflection(a):
@@ -139,6 +140,9 @@ def analyze(a):
         raise ValueError("Velocity factor must be in (0,1]")
     if a.tolerance_ohm is not None and not 0 <= a.tolerance_ohm < np.inf:
         raise ValueError("Expected finite nonnegative tolerance")
+    path_model = None
+    if a.path_csv or a.zero_error_ps is not None:
+        path_model = PathModel(a.path_csv, a.vf, a.zero_error_ps or 0.)
     marked = sorted(interpolated(a.file, frequencies))
     if marked:
         # Every transform sample depends on the complete spectrum.
@@ -178,9 +182,23 @@ def analyze(a):
         report["excursions"] = excursions(x, y, z, target, a.tolerance_ohm, z0, a.vf)
         report.update(margin_ohm=float(a.tolerance_ohm-dev[worst]),
                       violations=int(outside.sum()), sampled_status="over" if outside.any() else "within")
+    if path_model:
+        report["distance_model"] = dict(segments=path_model.segments, vf=a.vf,
+                                        zero_error_ps=a.zero_error_ps or 0.)
+        for key in ("minimum", "maximum", "worst"):
+            sample = report[key]
+            sample["location"] = path_model.locate(sample["ns"])
+            sample["mm"] = sample["location"]["mm"]
+        for region in report.get("excursions", []):
+            for edge in ("start", "stop"):
+                location = path_model.locate(region[edge+"_ns"])
+                if region[edge+"_clipped"]:
+                    location["status"] = "gate_clipped"
+                region[edge+"_location"] = location
+                region[edge+"_mm"] = location["mm"]
     envelope = dc_envelope(net, gate, y, report, a.dc_range) if a.dc_range is not None else None
     for path, suffix in ((a.csv, ".csv"), (a.svg, ".svg")):
-        if path and (path.suffix.lower() != suffix or path.resolve() == a.file.resolve()):
+        if path and (path.suffix.lower() != suffix or path.resolve() in {src.resolve() for src in (a.file, a.path_csv) if src}):
             raise ValueError(f"Choose a separate {suffix} output")
     for path in (a.csv, a.svg):
         if not path:
@@ -193,6 +211,9 @@ def analyze(a):
                     writer = csv.writer(stream)
                     header = ["time_ns", "rho", "apparent_ohm", "distance_mm"]
                     columns = [x, y, z, distance if distance is not None else [""]*len(x)]
+                    if path_model:
+                        header.extend(["distance_min_mm", "distance_max_mm"])
+                        columns[3:] = path_model.columns(x)
                     if envelope is not None:
                         header.extend(["dc_min_ohm", "dc_max_ohm"])
                         columns.extend(envelope)
@@ -219,7 +240,10 @@ def main():
     p.add_argument("--stop-ns", type=float, required=True)
     p.add_argument("--target-ohm", type=float, help="Defaults to port reference")
     p.add_argument("--tolerance-ohm", type=float, help="Allowed absolute deviation")
-    p.add_argument("--vf", type=float, help="Propagation velocity / c")
+    mapping = p.add_mutually_exclusive_group()
+    mapping.add_argument("--vf", type=float, help="Propagation velocity / c")
+    mapping.add_argument("--path-csv", type=Path, help="Ordered segments with length and VF bounds")
+    p.add_argument("--zero-error-ps", type=float, help="Absolute round-trip time-zero error bound")
     p.add_argument("--csv", type=Path)
     p.add_argument("--svg", type=Path)
     args = p.parse_args()
@@ -227,7 +251,7 @@ def main():
         result = analyze(args)
         print(json.dumps(result, indent=2, allow_nan=False, ensure_ascii=False))
         return {"unconfirmed": 3, "over": 1}.get(result["sampled_status"], 0)
-    except (OSError, ValueError, TypeError, IndexError, NotImplementedError, ArithmeticError) as exc:
+    except (OSError, ValueError, TypeError, KeyError, IndexError, NotImplementedError, ArithmeticError) as exc:
         p.error(str(exc))
 
 
