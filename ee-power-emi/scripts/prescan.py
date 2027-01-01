@@ -170,11 +170,49 @@ def analyze(path, cfg, reserve):
     return report, points
 
 
+def check_ambient(report, points, path, headroom):
+    """Keep the powered trace intact and test background against the reserved limit."""
+    cfg = report["profile"]
+    rows = {f: (raw, actual, issues) for f, raw, actual, issues in read_sweep(path, cfg)}
+    if not rows:
+        raise ValueError("No ambient samples")
+    valid = [f for f, (_, _, issues) in rows.items() if not issues]
+    problems = []
+    worst = None
+    for point in points:
+        f = point["hz"]
+        if f not in rows:
+            problems.append(dict(hz=f, reason="ambient_missing"))
+            continue
+        raw, actual, issues = rows[f]
+        mismatch = [k for k, value in actual.items() if value != point["observed"][k]]
+        if issues or mismatch:
+            problems.append(dict(hz=f, reason="ambient_settings", observed=actual,
+                                 expected=point["observed"], fields=sorted(set(issues + mismatch))))
+            continue
+        level = number(raw + point["correction_db"])
+        threshold = point["limit"] - report["reserve_db"] - headroom
+        item = dict(hz=f, level=level, raw=raw, threshold=threshold,
+                    margin_db=threshold-level, on_level=point["level"],
+                    on_minus_off_db=point["raw"]-raw)
+        if worst is None or item["margin_db"] < worst["margin_db"]:
+            worst = item
+        if item["margin_db"] < 0:
+            problems.append(dict(item, reason="ambient_high"))
+    report["ambient"] = dict(file=path.name, source_path=str(path), headroom_db=headroom,
+                             valid_hz=valid, worst=worst, issues=problems,
+                             receiver_checked="receiver" in cfg)
+    if problems:
+        report["sampled_status"] = "partial"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sweep", type=Path)
     parser.add_argument("profile", type=Path)
     parser.add_argument("--reserve-db", type=number, default=0)
+    parser.add_argument("--ambient", type=Path, help="DUT-off CSV acquired with the same settings")
+    parser.add_argument("--ambient-headroom-db", type=number, help="Required background clearance below reserved limit")
     parser.add_argument("--csv", type=Path, help="Write rated rows for check.py emi")
     a = parser.parse_args()
     if a.reserve_db < 0:
@@ -183,8 +221,16 @@ def main():
         cfg = json.loads(a.profile.read_text(encoding="utf-8-sig"))
         report, points = analyze(a.sweep, cfg, a.reserve_db)
         report["source_path"] = str(a.sweep)
+        inputs = [a.sweep, a.profile]
+        if (a.ambient is None) != (a.ambient_headroom_db is None):
+            parser.error("Specify --ambient and --ambient-headroom-db together")
+        if a.ambient:
+            if a.ambient_headroom_db < 0 or a.ambient.samefile(a.sweep):
+                parser.error("Use a separate ambient acquisition and nonnegative headroom")
+            inputs.append(a.ambient)
+            check_ambient(report, points, a.ambient, a.ambient_headroom_db)
         if a.csv:
-            if a.csv.resolve() in (a.sweep.resolve(), a.profile.resolve()):
+            if any(a.csv.resolve() == path.resolve() for path in inputs):
                 parser.error("Output would overwrite an input file")
             with tempfile.TemporaryDirectory(dir=a.csv.parent) as temp:
                 output = Path(temp) / "points.csv"
@@ -194,7 +240,7 @@ def main():
         print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
     except (TypeError, ValueError, OSError, KeyError, AttributeError, csv.Error) as exc:
         parser.error(str(exc))
-    return 2 if report["unrated"] else int(bool(report["below_reserve"]))
+    return 2 if report["sampled_status"] == "partial" else int(bool(report["below_reserve"]))
 
 
 def export_rows(path, cfg, points):

@@ -1,0 +1,15 @@
+{
+  "title": "开机关机配对预扫（合成数据）",
+  "checks": [{
+    "id": "EMI-PAIR", "name": "背景余量与设备开机谱", "tool": "prescan",
+    "args": ["../../ee-power-emi/assets/dut-on.csv", "../../ee-power-emi/assets/receiver.json",
+             "--ambient", "../../ee-power-emi/assets/dut-off.csv", "--ambient-headroom-db", "6", "--reserve-db", "3"],
+    "sweep": {"required_hz": [150000, 166000], "max_gap_hz": 4000},
+    "source": "示例 50 dBµV，预留 3 dB，背景再低 6 dB",
+    "evidence": "合成接收机开机关机记录",
+    "metrics": [
+      {"path": "worst.remaining_db", "unit": "dB", "label": "开机剩余裕量"},
+      {"path": "ambient.worst.margin_db", "unit": "dB", "label": "背景余量"}
+    ]
+  }]
+}

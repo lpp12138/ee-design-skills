@@ -12,7 +12,9 @@ from sweep import hz_decimal, missing_targets
 def separate(row):
     grid = row["coverage"]
     tool, data = row["spec"]["tool"], row["data"]
-    if tool == "cascade":
+    if tool == "prescan" and "ambient" in data:
+        stages = {"input": data, "ambient": data["ambient"]}
+    elif tool == "cascade":
         stages = {str(i): stage for i, stage in enumerate(data["stages"], 1)}
     elif tool in ("deembed", "transducer", "feed", "osl") or (tool=="match_loss" and "inputs" in data):
         stages = data["inputs"]
@@ -69,6 +71,8 @@ def additions(rows):
     rejected = {point["hz"] for point in unrated if point.get("receiver_issues")}
     # A recorded point awaiting a calibration table needs no new acquisition.
     anchors.update(point["hz"] for point in unrated)
+    ambient = {p["hz"] for row in rows if row["spec"].get("tool") == "prescan"
+               for p in row["data"].get("ambient", {}).get("issues", [])}
     required, limits = set(), []
     for row in rows:
         rule = row["spec"].get("sweep", {})
@@ -84,6 +88,8 @@ def additions(rows):
             yield from fill_gap(previous, f, limit)
         if f in rejected:
             yield f, "receiver_settings"
+        elif f in ambient:
+            yield f, "ambient"
         elif f in required:
             yield f, "required"
         elif len(rows) > 1:
@@ -134,16 +140,30 @@ def write_plan(paths, stream):
         if rows[0]["spec"]["tool"] == "prescan":
             for present, row in zip(seen, rows):
                 present.update(p["hz"] for p in row["data"]["unrated"] if not p.get("receiver_issues"))
+        paired = []
+        for row in rows:
+            background = row["data"].get("ambient", {}) if row["spec"]["tool"] == "prescan" else {}
+            paired.append((set(background.get("valid_hz", [])),
+                           {p["hz"]: p["reason"] for p in background.get("issues", [])}))
         counts[key] = 0
         for f, reason in additions(rows):
             if f is None:
                 unresolved[key] = reason
                 continue
-            for path, inputs, present in zip(paths, stages, seen):
+            for path, inputs, present, (off, issues) in zip(paths, stages, seen, paired):
                 for stage, (file, source, interpolated) in inputs.items():
-                    if f in present and f not in interpolated:
+                    why = reason
+                    if stage == "ambient" and "input" in inputs:
+                        if f in off and f not in issues:
+                            continue
+                        why = issues.get(f, "ambient_missing")
+                    elif issues.get(f) == "ambient_high":
+                        why = "ambient_high"
+                    elif f in present and f not in interpolated:
                         continue
-                    writer.writerow([key, str(path), stage, file, f, reason, source])
+                    elif reason == "ambient":
+                        why = "align"
+                    writer.writerow([key, str(path), stage, file, f, why, source])
                     counts[key] += 1
     summary = dict(requests=sum(counts.values()), by_check=counts, unresolved=unresolved)
     if calibration_issues:

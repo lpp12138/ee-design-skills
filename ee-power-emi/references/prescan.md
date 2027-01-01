@@ -73,3 +73,36 @@ python3 ee-sim-verify/scripts/retest.py reports/input-a.json --out reports/input
 | 178 kHz | required | 补上界端点 |
 
 项目的 sweep.required_hz 指定必须直接测量的频率，max_gap_hz 检查相邻间距。单独运行 prescan.py 仅检查已有行。缺修正数据或限值时，复测计划以 missing_correction_or_limit 提示先补资料，已有且设置正确的点无需仅为此重采。若不合格设置和校准缺失同时出现，两件事都要处理。完成复测后用新前缀重新运行项目。compare.py 核对报告内保存的完整预扫配置，修改同一路径下的判据也会提示 prescan_profile 变化。
+
+## 对照开机谱与关机背景
+
+参见 [Tektronix 汽车 EMI 预扫笔记图 6](https://download.tek.com/document/Automotive%20EMI-EMC_App-Note_37W-61461-0.pdf#page=5)。在相同布置和接收机设置下，先关机采集环境与测量系统背景，再开机采集总读数。记录两次时间、线束、天线、端接和仪器设置。关机改变端接或干扰随时间变化时，应在受控环境再做对照。
+
+从 ee-power-emi 目录运行。两个文件共用配置和校准链，背景余量由项目自行约定。示例采用合成数据，预期直接运行返回 2 和 partial。
+
+```sh
+python3 scripts/prescan.py assets/dut-on.csv assets/receiver.json --reserve-db 3 \
+  --ambient assets/dut-off.csv --ambient-headroom-db 6
+```
+
+- 按 Hz 精确配对已评级开机点，不插值背景。若提供 receiver，关机记录需满足配置，同时检波器、RBW 和驻留时间与开机记录相同。两次扫描即便都满足最短驻留时间，实际时长不同也要复核。缺少 receiver 时 ambient.receiver_checked 为 false，需人工核对。
+- 背景门限等于当前频点限值减项目预留，再减要求的背景余量。背景读数等于门限时通过。示例门限 50 − 3 − 6 = 41 dBµV。154 kHz 开机 51 dBµV，保留开机剩余裕量 −4 dB。关机 49 dBµV，高出背景门限 8 dB。on_minus_off_db 的 2 dB 只表示两次读数差，无法单凭它计算设备自身发射或确定来源。
+- ambient.worst 只比较设置一致且有同频背景的点。ambient.issues 另列背景过高、缺测与设置不符。存在任一问题即标记 partial。above_limit、below_reserve、worst、retest 和 --csv 仍保留开机结果。导出的开机 CSV 不含背景判定，必须同时保留 JSON。
+- 背景充足也无法证明某个峰来自设备。可改变设备工作模式、在屏蔽环境重测、用近场探头定位并检查变化是否跟随设备。预扫用于筛查，不能替代正式合规测试。
+
+### 从项目生成配对复测表
+
+从仓库根目录运行[合成项目](../../ee-sim-verify/assets/ambient-project.json)。项目报告保留开机超限与背景证据不足，返回 1。生成清单返回 0。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/ambient-project.json --out reports/paired
+python3 ee-sim-verify/scripts/retest.py reports/paired.json --out reports/paired-points.csv
+```
+
+| 频点 | 原因 | 补测对象 |
+| --- | --- | --- |
+| 154 kHz | ambient_high | 改善环境后重测 input 和 ambient |
+| 158 kHz | ambient_missing | 缺失的 ambient |
+| 162 kHz | ambient_settings | 将 ambient 的驻留时间从 10 ms 改为与开机一致的 12 ms 后复测 |
+
+清单共四行。补采时确认原开机记录仍可与新背景比较，否则重新成对采集。对新增扫描频点，清单按两份文件各自的可用频点选择补采对象。若仅有背景问题且开机裕量满足，项目返回 3，待补齐后再判定。

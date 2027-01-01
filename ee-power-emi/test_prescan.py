@@ -73,6 +73,47 @@ class PreScanTests(unittest.TestCase):
         self.assertEqual(r["worst"]["margin_db"], 0)
         self.assertEqual(r["sampled_status"], "within")
 
+    def ambient(self, off, code, *extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            on, background, cfg = [Path(tmp, name) for name in ("on.csv", "off.csv", "profile.json")]
+            on.write_text(SAMPLE)
+            background.write_text(off)
+            cfg.write_text(json.dumps(self.cfg))
+            proc = subprocess.run([sys.executable, ROOT/"scripts/prescan.py", on, cfg,
+                                   "--reserve-db", "3", "--ambient", background,
+                                   "--ambient-headroom-db", "6", *extra],
+                                  cwd=tmp, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, code, proc.stderr)
+            self.assertEqual(background.read_text(), off)
+            self.assertEqual(on.read_text(), SAMPLE)
+            return json.loads(proc.stdout) if proc.stdout else None
+
+    def test_background_correction_and_limit(self):
+        off = SAMPLE.replace("75,40", "75,33").replace("60,50", "60,38").replace("120,38", "120,32")
+        result = self.ambient(off, 1)
+        worst = result["ambient"]["worst"]
+        self.assertEqual(worst["hz"], 60e6)
+        self.assertEqual(worst["level"], 35)
+        self.assertEqual(worst["margin_db"], 0)
+        self.assertEqual(worst["on_minus_off_db"], 12)
+        self.assertFalse(result["ambient"]["receiver_checked"])
+        self.assertEqual(result["ambient"]["issues"], [])
+        self.assertEqual(result["worst"]["level"], 47)
+        self.assertEqual(result["above_limit"], 1)
+
+    def test_background_cannot_hide_excess(self):
+        result = self.ambient(SAMPLE.replace("60,50", "60,54").replace("45,44\n", ""), 2)
+        self.assertEqual(result["sampled_status"], "partial")
+        self.assertEqual(result["above_limit"], 1)
+        self.assertEqual(result["ambient"]["worst"]["on_minus_off_db"], -4)
+        self.assertEqual(result["ambient"]["issues"][0], {"hz": 45e6, "reason": "ambient_missing"})
+        self.assertEqual(result["retest"][0]["peak"]["remaining_db"], -6)
+
+    def test_background_output_protection(self):
+        self.assertIsNone(self.ambient(SAMPLE, 2, "--csv", "off.csv"))
+        self.assertIsNone(self.ambient(SAMPLE, 2, "--ambient", "on.csv"))
+        self.assertIsNone(self.ambient(SAMPLE, 2, "--ambient-headroom-db", "-1"))
+
     def test_receiver_settings(self):
         self.cfg = json.loads((ROOT/"assets/receiver.json").read_text())
         data = (ROOT/"assets/receiver.csv").read_text()

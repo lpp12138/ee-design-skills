@@ -480,6 +480,13 @@ def markdown(report):
             details = f'输入 {spec["input_from"]}<br>' + details
         if row.get("missing_coverage_from"):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
+        if spec.get("tool") == "prescan" and row.get("data", {}).get("ambient"):
+            ambient = row["data"]["ambient"]
+            issues = Counter(p["reason"] for p in ambient["issues"])
+            details += (f'<br>背景余量不足 {issues["ambient_high"]} 点，'
+                        f'缺测 {issues["ambient_missing"]} 点，设置不符 {issues["ambient_settings"]} 点')
+            if not ambient["receiver_checked"]:
+                details += "（未核对逐点设置）"
         if spec.get("tool") == "prescan" and row.get("data", {}).get("receiver_rejected"):
             rejected = row["data"]["receiver_rejected"]
             details += f"<br>接收机设置不符 {rejected} 点"

@@ -86,6 +86,43 @@ class RetestTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(path.read_bytes(), original)
 
+    def test_ambient_pair_retest(self):
+        assets = ROOT.parent/"ee-power-emi/assets"
+        plan = json.loads((ROOT/"assets/ambient-project.json").read_text())
+        args = plan["checks"][0]["args"]
+        for i in (0, 1, 3):
+            args[i] = Path(args[i]).name
+            (self.tmp/args[i]).write_bytes((assets/args[i]).read_bytes())
+        (self.tmp/"plan.json").write_text(json.dumps(plan))
+
+        def run(code):
+            proc = subprocess.run([sys.executable, ROOT/"scripts/project.py", "plan.json",
+                                   "--out", "pair"], cwd=self.tmp, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, code, proc.stderr)
+            return json.loads((self.tmp/"pair.json").read_text())["results"][0]
+
+        result = run(1)
+        self.assertTrue(result["incomplete"])
+        self.assertEqual(result["data"]["ambient"]["worst"]["margin_db"], -8)
+        self.assertIn("背景余量不足 1 点", (self.tmp/"pair.md").read_text())
+        _, rows = self.generate("pair.json")
+        self.assertEqual([(r["file"], float(r["hz"]), r["reason"]) for r in rows], [
+            ("dut-on.csv", 154000, "ambient_high"), ("dut-off.csv", 154000, "ambient_high"),
+            ("dut-off.csv", 158000, "ambient_missing"), ("dut-off.csv", 162000, "ambient_settings")])
+        on, off = self.tmp/args[0], self.tmp/args[3]
+        on.write_text(on.read_text().replace("154000,51", "154000,45"))
+        self.assertEqual(run(3)["status"], "incomplete")
+        off.write_text(off.read_text().replace("154000,49", "154000,30")
+                       .replace("162000,31,PK,9000,10", "158000,30,PK,9000,12\n162000,31,PK,9000,12"))
+        self.assertEqual(run(0)["status"], "within")
+        self.assertEqual(self.generate("pair.json")[1], [])
+        on.write_text(on.read_text().replace("158000,45,PK,9000,12\n", ""))
+        run(3)
+        self.assertEqual([r["file"] for r in self.generate("pair.json")[1]], ["dut-on.csv"])
+        off.write_text(off.read_text().replace("158000,30,PK,9000,12\n", ""))
+        run(3)
+        self.assertEqual([r["file"] for r in self.generate("pair.json")[1]], ["dut-on.csv", "dut-off.csv"])
+
     def test_receiver_retest_and_replay(self):
         assets = ROOT.parent/"ee-power-emi/assets"
         plan = json.loads((ROOT/"assets/receiver-project.json").read_text())
