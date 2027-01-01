@@ -45,6 +45,7 @@ class PairModelTests(unittest.TestCase):
         for i, line in enumerate(sweep):
             f, cr, ci, dr, di = map(float, line.split())
             vals = list(map(float, " ".join(data[4*i:4*i+4]).split()))
+            self.assertEqual(vals[0], 1e9+i*1e8)
             self.assertAlmostEqual(vals[0], f, delta=.01)
             s = [complex(r, j) for r, j in zip(vals[1::2], vals[2::2])]
             self.assertLess(abs((s[8]-s[13])/2-complex(cr, ci)), 1e-8)

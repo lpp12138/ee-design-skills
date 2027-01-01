@@ -54,9 +54,10 @@ def db(value):
 
 
 def frequencies(a):
+    step = (a.stop_hz-a.start_hz)/(a.points-1)
     for i in range(a.points):
         yield (a.stop_hz if i == a.points-1 else
-               a.start_hz + (a.stop_hz-a.start_hz)*(i/(a.points-1)))
+               a.start_hz + step*i)
 
 
 def phase(theta, k):

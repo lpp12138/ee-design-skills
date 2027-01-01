@@ -546,6 +546,10 @@ def markdown(report):
         if spec.get("tool") == "skew" and "model_case" in row.get("data", {}):
             data = row["data"]
             details += f'<br>样板 {cell(data["sample"])}，导出组合 {cell(data["model_case"])}'
+        if spec.get("tool") == "skew" and "comparison" in row.get("data", {}):
+            diff = row["data"]["comparison"]
+            details += (f'<br>外部对照 {cell(diff["file"])}，覆盖 {diff["compared"]}/{diff["requested"]} 点'
+                        f'，复数误差超限 {diff["violations"]} 点')
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
         if spec.get("tool") == "stability" and row.get("data",{}).get("coverage"):

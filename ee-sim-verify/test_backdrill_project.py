@@ -76,3 +76,17 @@ class ProjectChain(unittest.TestCase):
         rows = self.execute(2)
         self.assertTrue(all(r["status"] == "error" for r in rows.values()))
         self.assertNotIn("export_s4p", rows["MODEL"])
+
+    def test_external_comparison_on_generated_model(self):
+        rows = self.execute()
+        external = self.tmp/"external.s4p"
+        external.write_text(rows["MODEL"]["export_s4p"])
+        self.check["args"].extend(["--compare", str(external), "--compare-ports", "1", "2", "3", "4",
+                                   "--max-vector-error", ".01"])
+        result = self.execute()["READBACK"]["data"]
+        self.assertEqual(result["comparison"]["compared"], 291)
+        self.assertIn("外部对照 external.s4p，覆盖 291/291 点", self.summary)
+        self.check["args"][-6:-2] = ["2", "1", "4", "3"]
+        result = self.execute(1)["READBACK"]["data"]
+        self.assertGreater(result["comparison"]["violations"], 0)
+        self.assertEqual(result["readback_delta_db"], 0)

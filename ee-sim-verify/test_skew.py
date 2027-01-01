@@ -72,3 +72,60 @@ class SkewTests(unittest.TestCase):
         self.solve(args=["--lo","4.9e9"],code=2)
         self.solve(bound=0,code=2)
         self.solve(args=["--trim-ps","nan"],code=2)
+
+    def compare(self, path, extra=(), code=0, tolerance=.001, ports="1234"):
+        return self.solve(limit=0, code=code, args=["--compare", path, "--compare-ports", *ports,
+                          "--max-vector-error", str(tolerance), *extra])
+
+    def test_same_magnitude_reversed_mode(self):
+        same = self.compare(MODEL)["comparison"]
+        self.assertEqual(same["compared"], 11)
+        self.assertTrue(all(v["max_error"] == 0 for v in same["parameters"].values()))
+        swapped = self.compare(MODEL, code=1, ports="2143")["comparison"]
+        terms = swapped["parameters"]
+        self.assertEqual(terms["SDD21"]["max_error"], 0)
+        self.assertGreater(terms["SCD21"]["max_error"], .6)
+        self.assertEqual(terms["SCD21"]["primary_ri"], [-v for v in terms["SCD21"]["external_ri"]])
+
+    def test_union_grid_interpolation_and_no_extrapolation(self):
+        lines = MODEL.read_text().splitlines()
+        src = self.tmp/"partial.s4p"
+        src.write_text("\n".join(lines[:6]+lines[10:-4])+"\n")
+        d = self.compare(src, code=3)["comparison"]
+        self.assertEqual(d["external_missing_hz"], [5e8, 5e9])
+        d = self.compare(src, ["--interp-gap-hz", "1e9"], code=1)["comparison"]
+        self.assertEqual(d["external_missing_hz"], [5e9])
+        self.assertEqual(d["external_interpolated_hz"], [5e8])
+        self.assertEqual(d["failed_hz"], [5e8])
+        self.assertGreater(d["trace"][1]["errors"]["SDD21"], .001)
+        self.assertTrue(d["incomplete"])
+        d = self.compare(src, ["--interp-gap-hz", "999999999"], code=3)["comparison"]
+        self.assertEqual(d["external_interpolated_hz"], [])
+        d = self.compare(src, ["--hi", "4.5e9", "--lo", "1e9"])["comparison"]
+        self.assertEqual(d["compared"], 8)
+
+    def test_external_only_samples_and_empty_intersection(self):
+        src = self.tmp/"offset.s4p"
+        lines = MODEL.read_text().splitlines()
+        for i in range(2, len(lines), 4):
+            f, rest = lines[i].split(" ", 1)
+            lines[i] = str(float(f)+.25)+" "+rest
+        src.write_text("\n".join(lines)+"\n")
+        d = self.compare(src, code=3)["comparison"]
+        self.assertEqual(d["compared"], 0)
+        self.assertEqual(d["trace"], [])
+        self.assertIsNone(d["parameters"]["SDD21"])
+        self.assertEqual(len(d["primary_missing_hz"]), 10)
+        d = self.compare(src, ["--interp-gap-hz", "5e8"], tolerance=1, code=3)["comparison"]
+        self.assertEqual(d["external_missing_hz"], [0])
+        self.assertEqual(len(d["primary_interpolated_hz"]), 10)
+        self.assertEqual(len(d["external_interpolated_hz"]), 10)
+
+    def test_comparison_rejects_mismatch_and_invalid_options(self):
+        src = self.tmp/"75.s4p"
+        src.write_text(MODEL.read_text().replace("R 50", "R 75"))
+        self.compare(src, code=2)
+        self.compare(MODEL, ports="1124", code=2)
+        self.compare(MODEL, tolerance=-.1, code=2)
+        self.compare(MODEL, ["--interp-gap-hz", "nan"], code=2)
+        self.solve(args=["--compare", MODEL], code=2)

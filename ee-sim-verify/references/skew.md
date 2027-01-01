@@ -75,3 +75,22 @@ uv run ee-sim-verify/scripts/skew.py ee-sim-verify/assets/skew.s4p \
 ```sh
 python3 -B -m unittest discover -s ee-sim-verify -p test_skew.py
 ```
+
+## 对照外部四端口文件
+
+用 --compare 指定独立仿真或仪器导出的单端 S4P。先核对校准、夹具去嵌、参考面和两端针脚，确认两文件使用同一固定实数参考阻抗。两组端口均按近正、近负、远正、远负排列。工具不自动推断极性，也不消除两组数据的电长度差。
+
+在仓库根目录运行以下自检。故意把同一文件的正负腿在两端同时调换，模拟极性标注错误。示例放宽主文件的模式转换门限，单独观察对照结果。命令按预期退出 1。
+
+```sh
+uv run ee-sim-verify/scripts/skew.py ee-sim-verify/assets/skew.s4p \
+  --ports 1 2 3 4 --bound-ps 100 --max-scd-db 0 \
+  --compare ee-sim-verify/assets/skew.s4p --compare-ports 2 1 4 3 \
+  --max-vector-error 0.01 --trace
+```
+
+SDD21 保持不变，SCD21 复数值变号，单看 dB 幅度发现不了这个错误。比较量为 |S主 − S外部|，使用线性无量纲数值。SDD21、SCD21、SDD11、SDD22 共用门限。任一项超限即记录该频率，同一频率只计一次。comparison.parameters 按参数给出最大误差、相应频率、两组实虚部及按点等权的均方根误差。--trace 另列有效点的逐项误差。主文件的模式转换超限和对照误差分别保留在顶层与 comparison 内。
+
+默认比较主文件频带内两文件频率并集，加入指定的 --lo 与 --hi 边界。只有两个文件都精确覆盖的频点才能直接比较。明确给出 --interp-gap-hz 时才允许在指定跨度内对实部、虚部分别线性插值，禁止外推。报告分别列出各文件缺测和已插值的频率。跨越快速相位变化或谐振的插值可能失真，应优先补测。仅有缺测退出 3，已有明确超限退出 1 并保留 incomplete。
+
+在[背钻项目计划](project.md#从背钻切片复跑四端口回读)的 READBACK 参数中追加 --compare、--compare-ports 和 --max-vector-error 即可与外部文件对照。readback_delta_db 检查模型自身的导出一致性，comparison 检查外部数据与该固定长度模型的差异。两者判据相互独立，需根据项目测量不确定度设定外部误差门限。
