@@ -4,6 +4,7 @@ import csv
 import json
 import math
 import statistics
+import sys
 from decimal import Decimal, InvalidOperation
 from fractions import Fraction
 from pathlib import Path
@@ -170,23 +171,51 @@ def reset_timing(out, sense, hold, limit):
                                         observed_over=margin<0)
 
 
+def pin_widths(out, audit, a):
+    measured = audit["measured"]
+    for name,value,sign in (("min",a.min_pin_s,1),("max",a.max_pin_s,-1)):
+        if value is None:
+            continue
+        limit = Fraction(value)
+        partial = bool(out["gaps"] or measured["clipped"] or not measured["count"])
+        worst = None
+        for i,event in enumerate(measured["events"]):
+            clipped = event["clipped_start"] or event["clipped_end"]
+            if clipped and sign==1:
+                continue
+            margin = sign*(event["duration_s"]-limit)
+            if worst is None or margin<worst["margin_s"]:
+                worst = dict(index=i,margin_s=margin,lower_bound=clipped,
+                             duration_s=event["duration_s"],start_s=event["start_s"])
+        failed = worst is not None and worst["margin_s"]<0
+        audit.setdefault("widths",{})[name] = dict(limit_s=limit,worst=worst,
+            status="outside" if failed else "unconfirmed" if partial else "within")
+        out["checks"][name+"_pin_s"] = dict(limit=limit,observed_over=failed,
+                                            margin=None if partial else worst["margin_s"])
+        out["incomplete"] |= partial
+
+
 def check_pin(out, pin, a):
     """Compare ordered edges only when both complete pulse counts agree."""
     level = a.reset_threshold_v
     direction = -1 if a.reset_active == "low" else 1
     measured = excursions(pin,level,direction,a.max_gap_s)
-    predicted = out["reset"]
-    tol = Fraction(a.reset_tolerance_s)
+    predicted = out.get("reset")
+    tol = None if a.reset_tolerance_s is None else Fraction(a.reset_tolerance_s)
     audit = out["reset_pin"] = dict(column=a.reset_col, active=a.reset_active,
         threshold_v=level, tolerance_s=tol, status="unconfirmed", measured=measured,
         edges=[], worst=None)
-    check = out["checks"]["reset_edges"] = dict(limit=tol,margin=None,observed_over=False)
     for i,(t,v) in enumerate(pin):
         if v == level and (i==0 or i==len(pin)-1 or
                 not (pin[i-1][1]<level<pin[i+1][1] or pin[i-1][1]>level>pin[i+1][1])):
             audit.update(reason="ambiguous_threshold",at_s=t)
             out["incomplete"] = True
             return
+    pin_widths(out,audit,a)
+    if tol is None:
+        audit["status"] = "width_only"
+        return
+    check = out["checks"]["reset_edges"] = dict(limit=tol,margin=None,observed_over=False)
     if predicted["status"] != "modeled" or measured["clipped"] or out["gaps"]:
         audit["reason"] = "incomplete_capture"
         out["incomplete"] = True
@@ -303,15 +332,33 @@ def main():
     p.add_argument("--target-v", type=finite, required=True)
     for key in ("start-s", "end-s", "band-mv", "hold-s", "max-settle-s", "max-pkpk-mv",
                 "max-gap-s", "max-time-ac-rms-mv", "below-v", "above-v", "max-below-s", "max-above-s",
-                "below-release-v", "above-release-v", "sense-delay-s", "reset-hold-s", "max-reset-s"):
+                "below-release-v", "above-release-v", "sense-delay-s", "reset-hold-s", "max-reset-s",
+                "min-pin-s", "max-pin-s"):
         p.add_argument("--"+key, type=finite)
-    a = p.parse_args()
-    options = (a.reset_col,a.reset_active,a.reset_threshold_v,a.reset_tolerance_s)
-    if any(v is not None for v in options):
-        if any(v is None for v in options) or a.sense_delay_s is None:
-            p.error("Pin comparison requires reset timing, column, polarity, threshold and tolerance")
-        if not a.reset_col.strip() or a.reset_tolerance_s<0 or a.max_gap_s is None:
-            p.error("Specify a RESET column, nonnegative edge tolerance and --max-gap-s")
+    # Older argparse releases treat a separate negative exponent value as a flag.
+    argv = []
+    for token in sys.argv[1:]:
+        if argv and argv[-1].startswith("--") and "=" not in argv[-1] and token.startswith("-"):
+            try:
+                finite(token)
+            except ValueError:
+                pass
+            else:
+                argv[-1] += "=" + token
+                continue
+        argv.append(token)
+    a = p.parse_args(argv)
+    options = (a.reset_col,a.reset_active,a.reset_threshold_v)
+    limits = (a.min_pin_s,a.max_pin_s,a.reset_tolerance_s)
+    if any(v is not None for v in options+limits):
+        if any(v is None for v in options) or not a.reset_col.strip() or a.max_gap_s is None:
+            p.error("Specify a RESET column, polarity, threshold and --max-gap-s")
+        if all(v is None for v in limits) or any(v is not None and v<0 for v in limits):
+            p.error("Specify nonnegative pulse width limits or edge tolerance")
+        if a.reset_tolerance_s is not None and a.sense_delay_s is None:
+            p.error("Edge comparison requires reset timing")
+        if a.min_pin_s is not None and a.max_pin_s is not None and a.min_pin_s>a.max_pin_s:
+            p.error("Minimum pulse duration exceeds maximum")
     if (a.band_mv is None) != (a.hold_s is None) or (a.max_settle_s is not None and a.band_mv is None):
         p.error("Settling analysis requires both --band-mv and --hold-s")
     if (a.max_below_s is not None and a.below_v is None) or (a.max_above_s is not None and a.above_v is None):

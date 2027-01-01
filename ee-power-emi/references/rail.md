@@ -95,3 +95,16 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/rail-pin.json --ou
 - 仅在记录完整、交越明确且脉冲数量相同时按时间顺序逐一比较。JSON 的 `reset_pin.edges` 中 `index` 从 0 开始，`delta_s` 等于观测时间减预测时间，正值表示偏晚。示例中生效沿均为 1.5 µs，释放沿预测 5.1 µs，观测 5.5 µs，偏晚 0.4 µs，超出容差 0.2 µs。
 - 数量不一致返回 1，`count_delta` 为观测数减预测数，不推断具体哪次漏触发或多触发。双方都无脉冲时 `both_idle` 表示数量一致，没有验证任何边沿。数量相同也不能排除漏触发和额外触发彼此抵消。
 - 断档、截断或门限停留等歧义会暂停边沿核对，原始分段值仅供排查。结合 `reset_pin.status` 和整个报告的 `incomplete` 判读。原有 `--max-reset-s` 仍限制模型脉冲时长。若还需要约束引脚脉宽，在工程配置中给 `reset_pin.measured.longest_s` 设置上限。
+
+## 每个 RESET 脉冲的最短和最长宽度
+
+在同一份同步采集文件中，可以只测引脚有效电平宽度，不启用复位模型。以下第一条命令预期通过，第二条工程示例收紧上限并同时检查模型边沿，预期超限。
+
+```sh
+python3 ee-power-emi/scripts/rail.py ee-power-emi/assets/rail-pin.csv --target-v 3.3 --max-gap-s 1e-6 --reset-col RESET_N --reset-active low --reset-threshold-v 1.65 --min-pin-s 3e-6 --max-pin-s 4e-6
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/rail-width.json --out rail-width
+```
+
+- `--min-pin-s` 和 `--max-pin-s` 可单独或同时指定，边界相等通过。检查每一段引脚有效电平。JSON 的 `reset_pin.widths.min` 和 `max` 分别报告最差段、起点和裕量。`--max-reset-s` 继续约束模型预测时长。
+- 示例中生效沿偏差为零，释放沿偏晚 0.4 µs，均在 ±0.5 µs 内。观测低脉宽为 4 µs，超出工程示例上限 0.2 µs。边沿和脉宽分别判定。
+- 未观察到任何脉冲时，无法验证宽度。截断段只可用来证明超过上限，不能用来证明短于下限。其余完整段的明确违规仍然保留。门限交越有歧义时暂停整条记录的脉宽验收。

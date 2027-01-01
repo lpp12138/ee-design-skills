@@ -1,0 +1,14 @@
+{
+  "title":"RESET 脉宽与边沿独立验收（合成数据）",
+  "checks":[{
+    "id":"PWR-WIDTH",
+    "name":"欠压监控器 RESET_N",
+    "tool":"rail",
+    "args":["../../ee-power-emi/assets/rail-pin.csv","--target-v","3.3","--max-gap-s","1e-6",
+            "--below-v","3.28","--sense-delay-s","1e-6","--reset-hold-s","1.5e-6",
+            "--reset-col","RESET_N","--reset-active","low","--reset-threshold-v","1.65",
+            "--reset-tolerance-s","5e-7","--min-pin-s","3e-6","--max-pin-s","3.8e-6"],
+    "source":"演示限值，边沿 ±0.5 µs，低电平宽度 3 至 3.8 µs",
+    "evidence":"合成直线波形，RESET_N 低有效，按 1.65 V 交越测量"
+  }]
+}
