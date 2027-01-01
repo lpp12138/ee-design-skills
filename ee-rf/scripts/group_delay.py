@@ -1,0 +1,106 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["numpy", "scikit-rf"]
+# ///
+"""Estimate transmission group delay over native S2P intervals and bound ripple."""
+import argparse
+import json
+import math
+
+import numpy as np
+
+from cascade import load
+
+
+def analyze(a):
+    if not all(math.isfinite(x) for x in (a.bound_ns, a.floor_db, a.phase_error_deg)):
+        raise ValueError("Expected finite limits")
+    if a.bound_ns <= 0 or a.phase_error_deg < 0 or a.intervals < 1:
+        raise ValueError("Need positive delay bound and aperture, nonnegative phase error")
+    if a.max_ripple_ns is not None and not (0 <= a.max_ripple_ns < math.inf):
+        raise ValueError("Expected finite nonnegative ripple limit")
+    (net,), z0 = load([a.file], [])
+    f = net.f.tolist()
+    n = a.intervals
+    if len(f) <= n:
+        raise ValueError("Aperture needs more frequency samples")
+    s = net.s[:, 1, 0] if a.trace == "S21" else net.s[:, 0, 1]
+    weak = [not abs(x) or 20 * math.log10(abs(x)) < a.floor_db for x in s.tolist()]
+    phase = np.angle(s, deg=True).tolist()
+    error = 2 * a.phase_error_deg
+    rejected = []
+    windows = []
+    # Accumulate phase only within contiguous runs of usable adjacent steps.
+    cumulative = [0.]
+    start = 0
+    for i in range(1, len(f)):
+        step = f[i] - f[i-1]
+        delta = math.remainder(phase[i] - phase[i-1], 360)
+        budget = step * 3.6e-7 * a.bound_ns + error
+        reason = None
+        if weak[i-1] or weak[i]:
+            reason = "low_magnitude"
+        elif budget >= 180 - 1e-10:
+            reason = "ambiguous_step"
+        elif abs(delta) > budget + 1e-10:
+            reason = "inconsistent_bound"
+        if reason:
+            rejected.append(dict(lo_hz=f[i-1], hi_hz=f[i], reason=reason))
+            start = i
+            cumulative.append(0.)
+            continue
+        cumulative.append(cumulative[-1] + delta)
+        if i - start < n:
+            continue
+        width = f[i] - f[i-n]
+        scale = 1e9 / 360 / width
+        delay = (cumulative[i-n] - cumulative[i]) * scale
+        windows.append(dict(lo_hz=f[i-n], hi_hz=f[i], center_hz=f[i-n] + width/2,
+                            aperture_hz=width, delay_ns=delay, error_ns=error * scale))
+    result = dict(trace=a.trace, z0_ohm=z0, intervals=n, bound_ns=a.bound_ns,
+                  floor_db=a.floor_db, phase_error_deg=a.phase_error_deg,
+                  max_ripple_ns=a.max_ripple_ns, rejected_steps=rejected,
+                  windows=windows, ripple_ns=None, status="incomplete")
+    if rejected or len(windows) < 2:
+        return result
+    # Different apertures smooth different features. Do not compare them.
+    if any(not math.isclose(w["aperture_hz"], windows[0]["aperture_hz"], rel_tol=1e-9)
+           for w in windows):
+        result["status"] = "mixed_aperture"
+        return result
+    low = min(windows, key=lambda w: w["delay_ns"])
+    high = max(windows, key=lambda w: w["delay_ns"])
+    ripple = high["delay_ns"] - low["delay_ns"]
+    margin = 2 * max(w["error_ns"] for w in windows)
+    status = "measured"
+    if a.max_ripple_ns is not None:
+        if ripple - margin > a.max_ripple_ns:
+            status = "over"
+        elif ripple + margin <= a.max_ripple_ns:
+            status = "within"
+        else:
+            status = "uncertain"
+    result.update(status=status, ripple_ns=ripple, min_delay=low, max_delay=high,
+                  ripple_range_ns=[max(0., ripple - margin), ripple + margin])
+    return result
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("file")
+    p.add_argument("--trace", choices=["S21", "S12"], default="S21")
+    p.add_argument("--intervals", type=int, default=1, help="Adjacent steps per aperture")
+    p.add_argument("--bound-ns", type=float, required=True, help="Independent absolute delay bound")
+    p.add_argument("--phase-error-deg", type=float, required=True, help="Per-point phase error bound")
+    p.add_argument("--floor-db", type=float, required=True, help="Minimum usable transmission")
+    p.add_argument("--max-ripple-ns", type=float)
+    try:
+        result = analyze(p.parse_args())
+        print(json.dumps(result, allow_nan=False, indent=2))
+        return int(result["status"] not in ("within", "measured"))
+    except (OSError, ValueError, TypeError, IndexError, KeyError, ArithmeticError) as exc:
+        p.error(str(exc))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

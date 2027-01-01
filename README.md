@@ -148,6 +148,8 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [多端口无源性检查](ee-rf/references/passivity.md) 给出最坏相干激励的端口幅相。复算 scikit-rf 公开阶梯微带线数据时，发现 4 个逐端口检查遗漏的轻微超限点。
 
+[双端口群时延](ee-rf/references/group_delay.md) 从 S21 或 S12 的相位估计时延，检查扫频步进、低幅度频点和相位误差。示例演示为什么测得 4 ns 波动仍无法确认满足 5 ns 上限。
+
 [馈线与滤波器示例](ee-rf/references/cascade.md) 读取多个双端口 Touchstone 文件，保留接口反射的相位。合成样例中逐段相加得到 4.44 dB，级联后在 2.45 GHz 达到 5.42 dB，超过示例 5 dB 预算。可导出组合网络继续分析。
 
 [匹配裕量与测量误差](ee-rf/references/match_bounds.md) 将馈点复反射误差范围与元件公差组合起来，区分确定超限和仍需复测的方案。

@@ -1,6 +1,6 @@
 ---
 name: ee-rf
-description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 SigMF 二进制录制与复数 I/Q 采样、I/Q 幅相失配、镜像抑制 IRR、Welch 功率谱、发射信道功率、邻道泄漏比 ACLR、占用带宽 OBW、VNA 单端口校准、单端四端口串扰 NEXT/FEXT、时域串扰尖峰、动态串扰过阈偏移、探头负载与接收器噪声裕量、Touchstone 多端口无源性、互易性、S11、TDR 时域反射与阻抗异常定位、接收机双音互调、压缩余量、级联噪声系数与灵敏度、放大器小信号稳定性、换能功率增益、S2P 双端口级联插损、回波损耗、天线馈点去嵌、夹具去嵌入与 2xThru、Smith 圆图、匹配元件损耗与公差，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题、openEMS 偶极子全波仿真。
+description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈线，分析 SigMF 二进制录制与复数 I/Q 采样、I/Q 幅相失配、镜像抑制 IRR、Welch 功率谱、发射信道功率、邻道泄漏比 ACLR、占用带宽 OBW、VNA 单端口校准、单端四端口串扰 NEXT/FEXT、时域串扰尖峰、动态串扰过阈偏移、探头负载与接收器噪声裕量、Touchstone 多端口无源性、互易性、S11、TDR 时域反射与阻抗异常定位、接收机双音互调、压缩余量、级联噪声系数与灵敏度、放大器小信号稳定性、换能功率增益、S2P 双端口级联插损、S21/S12 群时延、回波损耗、天线馈点去嵌、夹具去嵌入与 2xThru、Smith 圆图、匹配元件损耗与公差，制定 OTA 测试或排查装机后无线距离下降。适用于 Wi-Fi、BLE、Sub-GHz 等射频板级问题、openEMS 偶极子全波仿真。
 ---
 
 # 射频布局、匹配与验证
@@ -20,6 +20,8 @@ description: 设计或审查无线收发芯片、模组、PCB 天线和射频馈
 检查放大器时按 [双端口稳定性](references/stability.md) 运行 scripts/stability.py。按项目最大频率间隔设置 --max-gap-hz 核对两端和中间缺口，按 coverage.proposed_hz 补测。核对偏置和线性区，检查带内外 K、|Δ|、双向 μ 与最差端接，已知两端失配范围时用 --source-max 与 --load-max 复核奇异端接，按 source_boundary 和 load_boundary 分别读出固定对端时的匹配要求，用 --svg 查看两端失配范围，黄色边界格按实际数值复算，两端同步变化时读 bounded.joint，不可同时套用单端临界值，分开记录裕量不足和已观测到的振荡。
 
 有源端和负载端反射数据时按 [换能功率增益](references/transducer.md) 运行 scripts/transducer.py，记录参考面、源可用功率、端接增益变化和最低负载功率。
+
+检查传输相位和波形失真时，按 [群时延与扫频孔径](references/group_delay.md) 运行 scripts/group_delay.py。要求独立的时延上界、幅度下限和相位误差界。报告方向、孔径、峰峰值范围与无效频段。
 
 评估连接器、馈线和滤波器的组合损耗时，按 [双端口级联与失配](references/cascade.md) 运行 scripts/cascade.py。核对端口方向、测量面、阻抗和频点，分别报告插损、两端回波损耗与失配修正，区分采样与插值。
 
