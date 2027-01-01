@@ -1,0 +1,165 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["sexpdata", "shapely>=2"]
+# ///
+"""Step response of a selected uniform KiCad parallel run using two lossless ngspice modes."""
+import argparse
+import csv
+import json
+import math
+from pathlib import Path
+import subprocess
+import tempfile
+
+import sexpdata
+from crosstalk import analyze
+from kicad_routes import children, field
+from return_path import attr, net_name
+
+
+def positive(x):
+    if type(x) not in (int, float) or not 0 < x < math.inf:
+        raise ValueError("Expected positive finite numeric parameters")
+    return float(x)
+
+
+def select(board, cfg):
+    victim, aggressor = cfg["victim"], cfg["aggressor"]
+    gap, width = positive(cfg["gap_mm"]), positive(cfg["width_mm"])
+    data = analyze(board, victim, [aggressor], gap+1e-6, 0)
+    if data["incomplete"]:
+        raise ValueError("Missing straight traces or selected nets contain unsupported arcs")
+    matches = []
+    for run in data["runs"]:
+        if run["layer"] != cfg["layer"] or abs(run["min_gap_mm"]-gap) > 1e-9:
+            continue
+        for i in (0, 1):
+            if all(math.dist(run[k+"_mm"][i], cfg[k+"_near_mm"]) < 1e-7 for k in ("victim", "aggressor")):
+                matches.append((run, i))
+    if len(matches) != 1:
+        raise ValueError("Expected one parallel run matching layer, gap and both near endpoints")
+    run, i = matches[0]
+    result = dict(layer=run["layer"], length_mm=run["length_mm"], gap_mm=gap, width_mm=width,
+                  victim=victim, aggressor=aggressor)
+    names = {n[1]: n[2] for n in children(board, "net") if len(n) >= 3}
+    for name in ("victim", "aggressor"):
+        ends = run[name+"_mm"]
+        result[name+"_near_mm"], result[name+"_far_mm"] = ends[i], ends[1-i]
+        # Check every constituent segment, including width changes inside a merged run.
+        # Projected ends can be fractional nanometres on diagonal runs.
+        a, b = ends
+        length = run["length_mm"]
+        u, v = [(y-x)/length for x, y in zip(a, b)]
+        found = False
+        for track in children(board, "segment"):
+            if net_name(track, names) != cfg[name] or attr(track, "layer") != cfg["layer"]:
+                continue
+            offsets = [(x-a[0], y-a[1]) for x, y in (field(track, k) for k in ("start", "end"))]
+            if any(abs(u*y-v*x) > 1e-9 for x, y in offsets):
+                continue
+            start, end = sorted(u*x+v*y for x, y in offsets)
+            if max(0, start) < min(length, end)-1e-9:
+                found = True
+                if abs(float(attr(track, "width"))-width) > 1e-9:
+                    raise ValueError("Model requires equal uniform widths")
+        if not found:
+            raise ValueError("Cannot verify trace widths")
+    return result
+
+
+def convert(side):
+    # Ve=(Va+Vb)/2, Vo=(Va-Vb)/2. Ia=Ie+Io, Ib=Ie-Io.
+    # SPICE senses current into the voltage source, opposite to current into the line.
+    return f"""Eadd{side} h{side} 0 b{side} 0 0.5
+Eeven{side} e{side} h{side} a{side} 0 0.5
+Eodd{side} o{side} 0 a{side} b{side} 0.5
+Fae{side} a{side} 0 Eeven{side} -1
+Fao{side} a{side} 0 Eodd{side} -1
+Fbe{side} b{side} 0 Eeven{side} -1
+Fbo{side} b{side} 0 Eodd{side} 1"""
+
+
+def simulate(cfg, run):
+    length = run["length_mm"]
+    even, odd = [positive(cfg[m+"_ps_per_mm"])*length for m in ("even", "odd")]
+    rise, stop = positive(cfg["rise_ps"]), positive(cfg["observe_ps"])
+    step = min(positive(cfg["step_ps"]), rise/32, even/32, odd/32)
+    if stop < rise+2*max(even, odd) or (rise+stop)/step > 500000:
+        raise ValueError("Observe at least a rise plus a round trip and at most 500000 steps")
+    lead = rise
+    deck = f"""Symmetric lossless even and odd mode lines
+Vstep drive 0 PWL(0 0 {lead*1e-12} 0 {(lead+rise)*1e-12} {positive(cfg["drive_v"])})
+Rdrive drive an {positive(cfg["source_ohm"])}
+Rload af 0 {positive(cfg["aggressor_far_ohm"])}
+Rnear bn 0 {positive(cfg["victim_near_ohm"])}
+Rfar bf 0 {positive(cfg["victim_far_ohm"])}
+{convert("n")}
+{convert("f")}
+Teven en 0 ef 0 Z0={positive(cfg["even_ohm"])} TD={even*1e-12}
+Todd on 0 of 0 Z0={positive(cfg["odd_ohm"])} TD={odd*1e-12}
+.control
+set numdgt=16
+set wr_singlescale
+tran {step*1e-12} {(lead+stop)*1e-12} 0 {step*1e-12}
+wrdata wave.dat v(an) v(af) v(bn) v(bf)
+quit
+.endc
+.end
+"""
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp)
+        (path/"pair.cir").write_text(deck)
+        proc = subprocess.run(["ngspice", "-n", "-b", "pair.cir"], cwd=tmp, text=True,
+                              capture_output=True, timeout=60)
+        if proc.returncode or not (path/"wave.dat").exists():
+            raise ValueError("ngspice failed: "+proc.stderr[-500:])
+        rows = []
+        for line in (path/"wave.dat").read_text().splitlines():
+            t, an, af, bn, bf = map(float, line.split())
+            row = (t*1e12-lead, an, af, bn*1000, bf*1000)
+            if not all(map(math.isfinite, row)) or (rows and not 0 < row[0]-rows[-1][0] <= step*1.01):
+                raise ValueError("Invalid transient data")
+            rows.append(row)
+        if not rows or rows[-1][0] < stop*(1-1e-8):
+            raise ValueError("Incomplete transient: "+proc.stderr[-500:])
+    model = {k: cfg[k] for k in ("even_ohm", "odd_ohm", "even_ps_per_mm", "odd_ps_per_mm",
+                                  "drive_v", "rise_ps", "source_ohm", "aggressor_far_ohm",
+                                  "victim_near_ohm", "victim_far_ohm")}
+    report = dict(run=run, model_source=cfg["model_source"], model=model, even_ps=even, odd_ps=odd,
+                  step_ps=step, observe_ps=stop)
+    for key, column in (("next", 3), ("fext", 4)):
+        limit = positive(cfg[key+"_limit_mv"])
+        peak = max(rows, key=lambda r: abs(r[column]))
+        values = [r[column] for r in rows]
+        report[key] = dict(min_mv=min(values), max_mv=max(values), peak_mv=peak[column],
+                           peak_ps=peak[0], limit_mv=limit, margin_mv=limit-abs(peak[column]))
+    report["sampled_status"] = "over" if any(report[k]["margin_mv"] < 0 for k in ("next","fext")) else "within"
+    return report, deck, rows
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("board", type=Path)
+    p.add_argument("config", type=Path)
+    p.add_argument("--out", type=Path, help="New directory for the netlist, report and waveform")
+    args = p.parse_args()
+    try:
+        cfg = json.loads(args.config.read_text())
+        board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
+        if str(board[0]) != "kicad_pcb" or not isinstance(cfg["model_source"], str) or not cfg["model_source"].strip():
+            raise ValueError("Expected a KiCad board and documented model source")
+        result, circuit, wave = simulate(cfg, select(board, cfg))
+        output = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
+        if args.out:
+            args.out.mkdir()
+            (args.out/"pair.cir").write_text(circuit)
+            (args.out/"report.json").write_text(output+"\n")
+            with (args.out/"wave.csv").open("w", newline="") as f:
+                writer = csv.writer(f)
+                writer.writerow(["time_ps","aggressor_near_v","aggressor_far_v","next_mv","fext_mv"])
+                writer.writerows(wave)
+        print(output)
+    except (ValueError, OSError, KeyError, IndexError, ArithmeticError, TypeError, subprocess.TimeoutExpired,
+            sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
+        p.error(str(exc))
+    raise SystemExit(int(result["sampled_status"] == "over"))

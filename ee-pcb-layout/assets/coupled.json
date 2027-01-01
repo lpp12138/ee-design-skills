@@ -1,0 +1,12 @@
+{
+  "victim": "SENSE", "aggressor": "CLK", "layer": "F.Cu",
+  "aggressor_near_mm": [13.4, 10], "victim_near_mm": [13.4, 10.6],
+  "width_mm": 0.2, "gap_mm": 0.4,
+  "model_source": "Synthetic example only",
+  "even_ohm": 60, "odd_ohm": 40,
+  "even_ps_per_mm": 6.5, "odd_ps_per_mm": 6,
+  "drive_v": 1, "rise_ps": 60, "source_ohm": 50,
+  "aggressor_far_ohm": 50, "victim_near_ohm": 50, "victim_far_ohm": 50,
+  "step_ps": 0.5, "observe_ps": 800,
+  "next_limit_mv": 55, "fext_limit_mv": 20
+}

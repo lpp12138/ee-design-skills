@@ -94,7 +94,11 @@ def check_board(directory, name):
                        "--gap-below-mm", ".5", "--max-parallel-mm", "8")
         ok = (not result["incomplete"] and result["violations"] == 1
               and abs(result["longest_mm"]-13.2) < 1e-6 and abs(result["min_gap_mm"]-.4) < 1e-6)
-        metrics = dict(length_mm=result["longest_mm"], gap_mm=result["min_gap_mm"])
+        step = solve("coupled", PCB/"assets/coupled.json")
+        ok = (ok and step["run"]["length_mm"] == result["longest_mm"]
+              and abs(step["next"]["peak_mv"]-50.505) < .01 and abs(step["fext"]["peak_mv"]+27.15) < .25)
+        metrics = dict(length_mm=result["longest_mm"], gap_mm=result["min_gap_mm"],
+                       next_mv=step["next"]["peak_mv"], fext_mv=step["fext"]["peak_mv"])
     elif name == "crosstalk-multi":
         result = solve("crosstalk", "--victim", "SENSE", "--aggressor", "DATA", "--aggressor", "CLK",
                        "--gap-below-mm", ".5", "--max-parallel-mm", "10",

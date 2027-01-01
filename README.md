@@ -96,6 +96,8 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 查找被走线分段掩盖的串扰风险
 
+[用 KiCad 并行段跑 ngspice 串扰仿真](ee-pcb-layout/references/crosstalk.md#用-ngspice-复核近端和远端串扰)。从板上读取长度，结合外部提供的奇偶模阻抗、单位长度延时和四端电阻，分别核对 NEXT、FEXT 峰值与预算。附可复现的网表生成器和波形导出命令。
+
 [同层并行筛查](ee-pcb-layout/references/crosstalk.md) 合并 KiCad 中反向绘制或拆分的直线。示例板上每段都短于 8 mm，但 CLK 与 SENSE 在 0.4 mm 铜边净距下连续并行了 13.2 mm。报告可直接定位两条线的起止坐标。对[斜向靠近的走线](ee-pcb-layout/references/crosstalk.md#近似平行走线的局部净距)可按夹角和净距截取局部区间，也可单独核对[含端点圆头的全角度邻近长度](ee-pcb-layout/references/crosstalk.md#包含圆头和任意夹角的邻近长度)，并按[过孔跨层范围](ee-pcb-layout/references/crosstalk.md#邻网过孔的影响范围)计入邻网过孔盘。扇出区可同时检查[旋转焊盘与受扰线的净距](ee-pcb-layout/references/crosstalk.md#邻网焊盘与扇出区)，并从[分层图](ee-pcb-layout/assets/crosstalk-lands.svg)查到具体位号、脚号和独占覆盖长度。[多条干扰线筛查](ee-pcb-layout/references/crosstalk.md#多条干扰线的重叠区间)可按受扰走线去重，定位多网共同并行的区间。用[分层走线图](ee-pcb-layout/assets/crosstalk-multi.svg)和[坐标复核表](ee-pcb-layout/references/crosstalk.md#从分层图定位到-kicad-坐标)查找对应铜段。
 
 ## 核对信号换层时的回流路径
