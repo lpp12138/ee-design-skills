@@ -29,6 +29,22 @@ def point(coords):
     return tuple(round(float(x)*1_000_000) for x in coords[:2])
 
 
+def footprint_text(fp, label):
+    for key in ("property","fp_text"):
+        for item in children(fp,key):
+            if str(item[1]).lower()==label:
+                return str(item[2])
+    return None
+
+
+def pad_center(fp,pad):
+    pos = field(fp,"at")
+    angle = math.radians(float(pos[2]) if len(pos)>2 else 0)
+    x,y = map(float,field(pad,"at")[:2])
+    c,s = math.cos(angle),math.sin(angle)
+    return point((float(pos[0])+c*x+s*y, float(pos[1])-s*x+c*y))
+
+
 def length_mm(item, a, b):
     if a == b:
         raise ValueError("Coincident track endpoints")

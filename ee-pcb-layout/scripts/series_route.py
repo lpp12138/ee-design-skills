@@ -11,28 +11,12 @@ from pathlib import Path
 
 import sexpdata
 
-from kicad_routes import children, field, graph, point, route
+from kicad_routes import children, field, footprint_text, graph, pad_center, route
 from termination import analyze as sweep, positive
 
 
 class Incomplete(ValueError):
     pass
-
-
-def footprint_text(fp, label):
-    for key in ("property","fp_text"):
-        for item in children(fp,key):
-            if str(item[1]).lower()==label:
-                return str(item[2])
-    return None
-
-
-def center(fp,pad):
-    pos = field(fp,"at")
-    angle = math.radians(float(pos[2]) if len(pos)>2 else 0)
-    x,y = map(float,field(pad,"at")[:2])
-    c,s = math.cos(angle),math.sin(angle)
-    return point((float(pos[0])+c*x+s*y, float(pos[1])-s*x+c*y))
 
 
 def paths(board, cfg):
@@ -79,7 +63,7 @@ def paths(board, cfg):
             layers = [l for l in field(pad,"layers") if l in stack]
             if str(pad[2])!="smd" or len(layers)!=1:
                 raise Incomplete(f"{pin}: expected a single-layer SMD pad")
-            xy = center(fp,pad)
+            xy = pad_center(fp,pad)
             hits = [node for node,edges in adj.items() if len(edges)==1 and node[0]==layers[0]
                     and math.dist(node[1:],xy)<=2]
             if len(hits)!=1:

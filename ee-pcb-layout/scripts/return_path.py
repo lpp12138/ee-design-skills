@@ -13,7 +13,7 @@ from pathlib import Path
 import sexpdata
 import shapely as sh
 
-from kicad_routes import children, field
+from kicad_routes import children, field, footprint_text, pad_center
 
 
 def attr(item, key, default=None):
@@ -96,7 +96,38 @@ def centerline(item, tolerance):
                                   for t in angles), end])
 
 
-def join_gaps(gaps, lines, copper):
+def junction_sites(board, names, layer, selected):
+    """Conservative same-net contact envelopes on the selected signal layer."""
+    stack = [row[1] for row in field(board,"layers") if str(row[1]).endswith(".Cu")]
+    sites = defaultdict(list)
+    for via in children(board,"via"):
+        net = net_name(via,names)
+        if net not in selected:
+            continue
+        span = field(via,"layers")
+        lo,hi = sorted(stack.index(k) for k in span)
+        if layer in stack[lo:hi+1]:
+            sites[net].append(dict(kind="via", center_mm=field(via,"at")[:2],
+                                   radius_mm=field(via,"size")[0]/2, layers=span,
+                                   id=attr(via,"uuid",attr(via,"tstamp"))))
+    for fp in children(board,"footprint"):
+        for pad in children(fp,"pad"):
+            net = net_name(pad,names)
+            if net not in selected:
+                continue
+            layers = field(pad,"layers")
+            if not (layer in layers or "*.Cu" in layers or
+                    ("F&B.Cu" in layers and layer in ("F.Cu","B.Cu"))):
+                continue
+            width,height = field(pad,"size")[:2]
+            radius = max(width,height)/2 if str(pad[3]) in ("circle","oval") else math.hypot(width,height)/2
+            sites[net].append(dict(kind="pad", center_mm=[v/1e6 for v in pad_center(fp,pad)],
+                                   radius_mm=radius, reference=footprint_text(fp,"reference"),
+                                   number=str(pad[1]), id=attr(pad,"uuid",attr(pad,"tstamp"))))
+    return sites
+
+
+def join_gaps(gaps, lines, copper, sites, blocked):
     """Follow only exact two-way endpoint joins outside the reference fill."""
     if len(gaps) < 2:
         return gaps
@@ -105,6 +136,12 @@ def join_gaps(gaps, lines, copper):
         for key in ("start_mm","end_mm"):
             ends[gap[key]].append(index)
     tree = sh.STRtree(lines)
+    envelopes = []
+    for site in sites:
+        x,y = site["center_mm"]
+        r = site["radius_mm"] + 1e-9
+        envelopes.append(sh.box(x-r,y-r,x+r,y+r))
+    contacts = sh.STRtree(envelopes)
     joins = {}
     for xy, incident in ends.items():
         if len(incident) != 2 or incident[0] == incident[1]:
@@ -116,7 +153,12 @@ def join_gaps(gaps, lines, copper):
         touching = tree.query(point,predicate="intersects")
         if len(touching) == 2 and all(xy in (lines[i].coords[0],lines[i].coords[-1])
                                      for i in touching):
-            joins[xy] = incident
+            hits = [sites[i] for i in sorted(contacts.query(point))
+                    if math.dist(xy,sites[i]["center_mm"]) <= sites[i]["radius_mm"]+1e-9]
+            if hits:
+                blocked.append(dict(at_mm=xy,contacts=hits))
+            else:
+                joins[xy] = incident
 
     used, groups = set(), []
     for seed, gap in enumerate(gaps):
@@ -259,6 +301,7 @@ def check(board, a):
     isolated = isolated_zones(a.drc, a.board.name)
     copper, absent = plane(board, names, a.reference_net, a.reference_layer, isolated)
     results, traces = {}, {}
+    sites = junction_sites(board,names,a.layer,set(a.net)) if a.detour else {}
     for name in a.net:
         tracks = [item for kind in ("segment", "arc") for item in children(board, kind)
                   if net_name(item, names) == name and attr(item, "layer") == a.layer]
@@ -278,7 +321,8 @@ def check(board, a):
                 gaps.append(dict(start_mm=gap.coords[0], end_mm=gap.coords[-1],
                                  length_mm=gap.length, track=attr(item, "uuid", attr(item, "tstamp"))))
         if a.detour:
-            gaps = join_gaps(gaps, lines, copper)
+            blocked = []
+            gaps = join_gaps(gaps, lines, copper, sites[name], blocked)
             for gap in gaps:
                 gap["detour"] = detour(copper, gap)
         traces[name] = sh.union_all(projections)
@@ -288,6 +332,8 @@ def check(board, a):
                             uncovered_mm=sum(g["length_mm"] for g in gaps), gaps=gaps,
                             uncovered_area_mm2=missing.area,
                             uncovered_bounds_mm=[poly.bounds for poly in parts(missing, "Polygon")])
+        if a.detour:
+            results[name]["blocked_joins"] = blocked
     statuses = {row["status"] for row in results.values()}
     incomplete = "unconfirmed" in statuses
     status = "over" if "over" in statuses else "unconfirmed" if incomplete else "within"

@@ -185,3 +185,33 @@ class CoverageTests(unittest.TestCase):
         dp = self.check(self.segmented(list(zip(pts,pts[1:]))),detour=True)["nets"]["DP"]
         self.assertEqual(dp["unrouted_gaps"],1)
         self.assertEqual(dp["gaps"][0]["detour"]["status"],"unanchored")
+
+    def junction(self, contact):
+        board = self.segmented([[(10,10),(15,10)],[(15,10),(20,10)]])
+        board = board.replace('(31 "B.Cu" signal)','(1 "In1.Cu" signal) (31 "B.Cu" signal)')
+        return self.check(board.rstrip()[:-1]+contact+")",detour=True)["nets"]["DP"]
+
+    def test_signal_via_span_and_network(self):
+        via = '(via (at 15.2 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1) (tstamp v1))'
+        dp = self.junction(via)
+        self.assertEqual(dp["unrouted_gaps"],2)
+        self.assertEqual(dp["blocked_joins"][0]["at_mm"],[15,10])
+        self.assertEqual(dp["blocked_joins"][0]["contacts"][0]["id"],"v1")
+        for other in (via.replace('(net 1)','(net 2)'),via.replace('F.Cu','In1.Cu'),
+                      via.replace('15.2','15.4')):
+            row = self.junction(other)
+            self.assertEqual(row["blocked_joins"],[])
+            self.assertEqual(row["max_extra_mm"],6)
+
+    def test_rotated_pad_and_layer_selection(self):
+        pad = """(footprint "Fixture:Contact" (layer "F.Cu") (at 14 11 90)
+          (property "Reference" "J8")
+          (pad "2" smd rect (at 1 1 90) (size 0.5 1) (layers "F.Cu") (net 1 "DP")))"""
+        dp = self.junction(pad)
+        self.assertEqual(dp["unrouted_gaps"],2)
+        hit = dp["blocked_joins"][0]["contacts"][0]
+        self.assertEqual(hit["center_mm"],[15,10])
+        self.assertEqual((hit["reference"],hit["number"]),("J8","2"))
+        self.assertEqual(self.junction(pad.replace("F.Cu","B.Cu"))["max_extra_mm"],6)
+        through = pad.replace('smd rect','thru_hole circle').replace('(layers "F.Cu")','(layers "*.Cu")')
+        self.assertEqual(self.junction(through)["unrouted_gaps"],2)

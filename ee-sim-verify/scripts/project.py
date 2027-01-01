@@ -523,6 +523,11 @@ def markdown(report):
                         details += f'，已求解路径最大几何增量 {net["max_extra_mm"]:.5g} mm'
                     if net["unrouted_gaps"]:
                         details += f'，未求得同层路径 {net["unrouted_gaps"]} 处'
+                    if net.get("blocked_joins"):
+                        first = net["blocked_joins"][0]
+                        x,y = first["at_mm"]
+                        details += (f'，{len(net["blocked_joins"])} 个接点邻近同网焊盘或过孔，'
+                                    f'首处 ({x:g}, {y:g}) mm 暂不拼接')
                     limited = sum(g["detour"]["status"] == "vertex_limit" for g in net["gaps"])
                     if limited:
                         details += f'，其中 {limited} 处局部搜索无法确认最短路径'
