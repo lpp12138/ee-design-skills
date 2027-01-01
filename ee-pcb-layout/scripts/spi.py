@@ -1,0 +1,126 @@
+"""Check active-low CS SPI frames at the receiver pins using sampled voltage traces."""
+import argparse
+from bisect import bisect_right
+import csv
+import json
+import math
+from pathlib import Path
+
+from eye import finite
+from strobe import intervals
+
+
+def edges(times, volts, level, label):
+    result = []
+    for i,(a,b,x,y) in enumerate(zip(times,times[1:],volts,volts[1:])):
+        if x == level:
+            continue
+        if y == level and (i+2 == len(times) or (x-level)*(volts[i+2]-level)>=0):
+            return [], label+"_ambiguous"
+        if x < level <= y or x > level >= y:
+            result.append((a+(b-a)*(level-x)/(y-x), y>x))
+    return result, None
+
+
+def analyze(cfg, folder):
+    mode, width = cfg["mode"], cfg["bits_per_frame"]
+    if type(mode) is not int or mode not in range(4) or type(width) is not int or width < 1:
+        raise ValueError("Specify mode 0..3 and positive integer bits_per_frame")
+    gap,clk,cs,vil,vih,su,hold = (finite(cfg[k]) for k in
+        ("max_gap_ns","clock_v","cs_v","vil_v","vih_v","setup_ns","hold_ns"))
+    if gap<=0 or vil>=vih or min(su,hold)<0:
+        raise ValueError("Check sample gap, logic thresholds and timing limits")
+    lanes = cfg["lanes"]
+    if not isinstance(lanes,list) or not lanes or any(not isinstance(k,str) or not k.strip() for k in lanes):
+        raise ValueError("Specify data lane column names")
+    keys = ["time_ns","CS","SCLK",*lanes]
+    columns = {k:[] for k in keys}
+    with (folder/cfg["waveform"]).open(encoding="utf-8-sig",newline="") as stream:
+        reader = csv.DictReader(stream)
+        header = reader.fieldnames or []
+        if len(columns)!=len(keys) or len(set(header))!=len(header) or not set(keys)<=set(header):
+            raise ValueError("Missing or duplicate columns")
+        for row in reader:
+            if None in row:
+                raise ValueError("Extra CSV fields")
+            for k in keys:
+                columns[k].append(finite(row[k]))
+    times = columns["time_ns"]
+    if len(times)<2 or any(a>=b for a,b in zip(times,times[1:])):
+        raise ValueError("Expected increasing time_ns samples")
+    criteria = {k:v for k,v in cfg.items() if k!="waveform"}
+    report = dict(criteria=criteria,file=cfg["waveform"],frames=[],issues=[],checked=0,failed=0,
+                  worst_setup=None,worst_hold=None,incomplete=True,sampled_status="unconfirmed")
+    issues = report["issues"]
+    for a,b in zip(times,times[1:]):
+        if b-a>gap+1e-9:
+            issues.append(dict(reason="sample_gap",at_ns=a,end_ns=b))
+    select = columns["CS"]
+    if min(select[0],select[-1])<=cs or columns["SCLK"][0]==clk:
+        issues.append(dict(reason="capture_boundary"))
+    if issues:
+        return report
+    gates,err = edges(times,select,cs,"cs")
+    clocks,bad = edges(times,columns["SCLK"],clk,"clock")
+    if err or bad or not gates:
+        issues.append(dict(reason=err or bad or "no_frames"))
+        return report
+    valid = {(k,bit):intervals(times,columns[k],bit,level,gap)
+             for k in lanes for bit,level in (("0",vil),("1",vih))}
+    idle = mode >= 2
+    rising = mode in (0,3)
+    for idx in range(0,len(gates),2):
+        start,end = gates[idx][0],gates[idx+1][0]
+        frame = dict(index=idx//2,start_ns=start,end_ns=end,checks=[],bits={k:"" for k in lanes})
+        report["frames"].append(frame)
+        i = bisect_right(clocks,(start,True))
+        j = bisect_right(clocks,(end,True))
+        events = clocks[i:j]
+        frame["clock_edges"] = len(events)
+        if (i and clocks[i-1][0]==start) or any(t in (start,end) for t,_ in events):
+            issues.append(dict(frame=idx//2,reason="cs_clock_coincident"))
+            continue
+        state = clocks[i-1][1] if i else columns["SCLK"][0]>clk
+        if state!=idle or len(events)!=2*width:
+            issues.append(dict(frame=idx//2,reason="idle_polarity" if state!=idle else "clock_count"))
+            continue
+        for bit_index,(t,direction) in enumerate(events[mode%2::2]):
+            if direction!=rising:
+                raise ValueError("Unexpected clock polarity")
+            for k in lanes:
+                bit,sm,hm = "?",None,None
+                for value in ("0","1"):
+                    spans = valid[k,value]
+                    n = bisect_right(spans,(t,math.inf))-1
+                    if n>=0 and t<=spans[n][1]:
+                        bit = value
+                        sm = t-max(start,spans[n][0])-su
+                        hm = min(end,spans[n][1])-t-hold
+                        break
+                fail = bit=="?" or min(sm,hm)<-1e-9
+                check = dict(frame=idx//2,index=bit_index,lane=k,at_ns=t,bit=bit,
+                             setup_margin_ns=sm,hold_margin_ns=hm,failed=fail)
+                frame["bits"][k] += bit
+                frame["checks"].append(check)
+                report["checked"] += 1
+                report["failed"] += int(fail)
+                for key in ("setup","hold"):
+                    metric = key+"_margin_ns"
+                    old = report["worst_"+key]
+                    if check[metric] is not None and (old is None or check[metric]<old[metric]):
+                        report["worst_"+key] = check
+    report.update(incomplete=bool(issues),sampled_status="over" if report["failed"] else
+                  "unconfirmed" if issues else "within")
+    return report
+
+
+if __name__=="__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("config",type=Path)
+    args = parser.parse_args()
+    try:
+        result = analyze(json.loads(args.config.read_text()),args.config.parent)
+        print(json.dumps(result,indent=2,allow_nan=False))
+    except (ValueError,KeyError,TypeError,OSError,ArithmeticError,csv.Error) as exc:
+        parser.error(str(exc))
+    raise SystemExit({"within":0,"over":1,"unconfirmed":3}[result["sampled_status"]])

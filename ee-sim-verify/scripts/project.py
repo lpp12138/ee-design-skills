@@ -23,7 +23,7 @@ TOOLS = {
     "check": "ee-sim-verify", "match": "ee-rf", "cascade": "ee-rf", "deembed": "ee-rf", "tdr": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
     "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "stubs": "ee-pcb-layout", "i2c": "ee-pcb-layout",
     "coupon": "ee-pcb-layout",
-    "strobe": "ee-pcb-layout",
+    "strobe": "ee-pcb-layout", "spi": "ee-pcb-layout",
     "weave_fit": "ee-pcb-layout",
     "kicad_weave": "ee-pcb-layout",
     "weave": "ee-pcb-layout",
@@ -611,6 +611,15 @@ def markdown(report):
             for name, option in list(sweep["candidates"].items())[:8]:
                 if option["failed_cases"]:
                     details += f'<br>{cell(name)} 超限工况 ' + "、".join(map(cell, option["failed_cases"][:5]))
+        if spec.get("tool") == "spi" and row.get("data",{}).get("criteria"):
+            spi = row["data"]
+            details += (f'<br>SPI 模式 {spi["criteria"]["mode"]}，检查 {spi["checked"]} 个数据位，'
+                        f'超限 {spi["failed"]} 位，记录问题 {len(spi["issues"])} 处')
+            for key,label in (("worst_setup","建立"),("worst_hold","保持")):
+                hit = spi[key]
+                if hit:
+                    details += (f'<br>最差{label}时间在 {cell(hit["lane"])} 第 {hit["frame"]+1} 帧'
+                                f'第 {hit["index"]+1} 位，采样 {hit["at_ns"]:.7g} ns')
         if spec.get("tool") == "i2c" and row.get("data", {}).get("decode"):
             decoded = row["data"]["decode"]
             details += (f'<br>完整事务 {decoded["transaction_count"]} 个，解码中断 {decoded["interruptions"]} 次'

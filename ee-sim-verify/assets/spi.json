@@ -1,0 +1,13 @@
+{
+  "title":"SPI 接收端时序（合成数据）",
+  "checks":[{
+    "id":"SPI-01","name":"从设备引脚 MOSI","tool":"spi",
+    "args":["../../ee-pcb-layout/assets/spi.json"],
+    "source":"示例建立 3 ns，保持 2 ns",
+    "evidence":"模式 0，低有效片选，4 位短帧",
+    "metrics":[
+      {"path":"worst_setup.setup_margin_ns","unit":"ns","min":0,"label":"建立裕量"},
+      {"path":"worst_hold.hold_margin_ns","unit":"ns","min":0,"label":"保持裕量"}
+    ]
+  }]
+}

@@ -1,11 +1,13 @@
 ---
 name: ee-pcb-layout
-description: 规划或审查 PCB 布局布线、层叠与阻抗、TDR 阻抗测试券、KiCad 多负载直流压降、铺铜平面与支路分流、微带线和 GCPW 公差、混合信号分区、回流、差分对、串扰、源端串联匹配与电阻位置、传输线反射、S2P 通道眼图、S4P 差分眼图与共模电压、玻纤编织与拼板角度、差分对偏斜与离散延迟选档、码间串扰、NRZ 眼图、源同步 SDR/DDR 选通、建立保持时间和高速信号完整性。适用于 I²C 上拉选型与波形分析、USB、DDR、时钟、Pierce 晶振负载电容、频偏与起振裕量、ADC 等接口的约束制定、审板与 SI 验证。Use for PCB placement, routing and signal integrity reviews.
+description: 规划或审查 PCB 布局布线、层叠与阻抗、TDR 阻抗测试券、KiCad 多负载直流压降、铺铜平面与支路分流、微带线和 GCPW 公差、混合信号分区、回流、差分对、串扰、源端串联匹配与电阻位置、传输线反射、S2P 通道眼图、S4P 差分眼图与共模电压、玻纤编织与拼板角度、差分对偏斜与离散延迟选档、码间串扰、NRZ 眼图、源同步 SDR/DDR 选通、建立保持时间和高速信号完整性。适用于 SPI 四种模式与时序检查、I²C 上拉选型与波形分析、USB、DDR、时钟、Pierce 晶振负载电容、频偏与起振裕量、ADC 等接口的约束制定、审板与 SI 验证。Use for PCB placement, routing and signal integrity reviews.
 ---
 
 # 从端点约束到实际走线
 
 按任务选择 [厂商教程和案例](references/guide.md) 中的相关段落。已有板先确认版本、单位、坐标原点、网络名、叠层顺序和锁定对象。仅审查时保留原设计。只有截图时标注可见层和遮挡，不能凭顶层截图断定相邻参考层完整。缺叠层时仍可检查拓扑、相对位置、分支、明显不对称，并列出无法定量的项。
+
+低有效片选 SPI 按 [接收端时序](references/spi.md) 运行 scripts/spi.py，核对模式、每帧边沿数与最差数据建立保持裕量。
 
 ## 设计顺序
 

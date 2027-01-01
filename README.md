@@ -72,6 +72,10 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [晶振布局与起振算例](ee-pcb-layout/references/crystal.md) 将引脚、走线和跨端寄生计入负载，用 ngspice 对照谐振频率与小信号负阻。16 MHz 示例里两颗 22 pF 的最差频偏为 −50.77 ppm。换用两颗 21 pF 后满足示例预算，估算起振比值仅为 5.08，需要实板复核。
 
+## 核对 SPI 接收时序
+
+[SPI 四种模式](ee-pcb-layout/references/spi.md) 按片选分帧，在接收端示波器记录中定位最差建立与保持裕量。[工程示例](ee-sim-verify/assets/spi.json) 可解出 1010，第一位仍有 1.5 ns 建立时间缺口。
+
 ## 比较 I²C 上拉预测与示波器边沿
 
 [选型与波形示例](ee-pcb-layout/references/i2c.md) 演示如何合并模块上的两颗 4.7 kΩ 上拉，计算公差和总线电容角点，再测量 SCL、SDA。示例 SDA 最慢预测值为 292.7 ns，合成采样为 350 ns，超过快速模式上限 50 ns。加入 40 µA 流出漏电后，最慢预测值升至 315.1 ns，见[漏电角点与 ngspice 对照](ee-pcb-layout/references/i2c.md#把漏电流计入阻值窗口)。另一个示例用 `--clock` 定位到 400 kHz 时钟里仅持续 500 ns 的高电平。使用 [--max-gap-ns](ee-pcb-layout/references/i2c.md#排除跨采样缺口的假周期) 可排除跨采样缺口的假周期。

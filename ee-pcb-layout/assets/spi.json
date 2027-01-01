@@ -1,0 +1,13 @@
+{
+  "waveform": "spi.csv",
+  "mode": 0,
+  "bits_per_frame": 4,
+  "lanes": ["MOSI"],
+  "clock_v": 1,
+  "cs_v": 1,
+  "vil_v": 0.5,
+  "vih_v": 1.5,
+  "setup_ns": 3,
+  "hold_ns": 2,
+  "max_gap_ns": 2
+}

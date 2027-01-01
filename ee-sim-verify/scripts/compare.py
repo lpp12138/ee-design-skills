@@ -48,7 +48,8 @@ def definition(row):
     hotplug = row.get("data", {}) if spec.get("tool") == "hotplug" else {}
     tia = row.get("data", {}) if spec.get("tool") == "tia" else {}
     dwell = row.get("data",{}).get("receiver_dwell_ms") if profile is not None else None
-    return dict(receiver_dwell_ms=dwell, tia_criteria=tia.get("criteria"), hotplug=hotplug.get("criteria"), i2c_expectation=bus.get("expectation", {}).get("criteria"), i2c_mode=bus.get("mode"),
+    spi = row.get("data",{}) if spec.get("tool") == "spi" else {}
+    return dict(spi_criteria=spi.get("criteria"), receiver_dwell_ms=dwell, tia_criteria=tia.get("criteria"), hotplug=hotplug.get("criteria"), i2c_expectation=bus.get("expectation", {}).get("criteria"), i2c_mode=bus.get("mode"),
                 period_tolerance_s=timing.get("period_tolerance_s"),
                 acquisition_plan=audit.get("criteria"), setpoint_tolerance_v=audit.get("setpoint_tolerance_v"),
                 staircase_plan=plan.get("criteria"), staircase_statistics=staircase.get("statistics"),
