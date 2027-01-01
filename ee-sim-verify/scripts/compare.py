@@ -36,7 +36,7 @@ def definition(row):
         for key, item in row.get("data", {}).get("coupons", {}).items():
             criteria[key] = {field: item[field] for field in fields}
             criteria[key]["uncertainty_ohm"] = item.get("uncertainty_ohm", 0)
-    profile = row.get("data", {}).get("profile") if spec.get("tool") == "prescan" else None
+    profile = row.get("data", {}).get("profile") if spec.get("tool") in ("prescan", "emi_change") else None
     spectrum = row.get("data", {}) if spec.get("tool") == "spectrum" else {}
     iq = row.get("data", {}) if spec.get("tool") in ("iq", "iq_balance", "iq_sweep") else {}
     fmt = iq.get("sigmf", {})

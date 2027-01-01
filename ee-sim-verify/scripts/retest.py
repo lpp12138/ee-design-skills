@@ -19,6 +19,8 @@ def separate(row):
         stages = {"input": data}
         stages.update({k:data[k] for k in ("ambient","attenuation") if k in data})
         stages.update(data.get("attenuation",{}).get("floors",{}))
+    elif tool == "emi_change":
+        stages = {k: data[k] for k in ("before", "after")}
     elif tool == "cascade":
         stages = {str(i): stage for i, stage in enumerate(data["stages"], 1)}
     elif tool in ("deembed", "transducer", "feed", "osl") or (tool=="match_loss" and "inputs" in data):

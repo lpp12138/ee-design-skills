@@ -248,3 +248,22 @@ python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/prescan.csv \
 上图保留名义读数和限值，右上角数字是扣除预留后的最差名义裕量。下图圆点表示扣除预留后的名义裕量，竖线表示按 k 扩展的区间。绿色表示区间下界非负，红色表示上界低于零，橙色表示跨界。问号表示有校正读数但缺少预算，叉号表示读数本身不能评价。图中不连接相邻误差棒，避免将离散校准信息当成连续覆盖。使用内部衰减复扫时，裕量图位于衰减差值图下方。
 
 --budget-csv 每个原扫频率保留一行，单位见表头。remaining_low_db、remaining_high_db 是考虑测量不确定度后的裕量上下界。correlation_low_hz、correlation_high_hz 和 weight 用于追溯相关矩阵插值。missing_budget 行保留名义值，unrated 行不填校正值，具体原因见 issues_json。空字段不能当作零。原有 --csv 仍只输出可评价点的名义值，可同时使用两个不同文件名。
+
+## 改板前后的逐点改善量
+
+在仓库根目录运行[项目示例](../../ee-sim-verify/assets/emi-change-project.json)或直接比较两份合成数据。
+
+```sh
+python3 ee-power-emi/scripts/emi_change.py \
+  ee-power-emi/assets/prescan.csv ee-power-emi/assets/prescan-revision.csv \
+  ee-power-emi/assets/prescan-budget.json --min-reduction-db 0 --reserve-db 3 \
+  --shared antenna --shared cable --shared amplifier --shared pad
+```
+
+先核对板卡工况、线束位置、天线方向、接收机设置和校准链。两次采集必须适用同一份配置。配置含接收机字段时工具会核对逐行设置，包括驻留时间。示例文件只含频率与读数，需自行核对仪器记录。按两份数据的频率并集检查，缺测、无有效预算或设置不一致的点列在 `issues` 中，不对频谱插值。
+
+改善量等于改板前电平减去改板后电平。仅将两次采集中完全相同、作用方向和幅值一致的误差列入 `--shared`，这些项在差值中抵消。其余项在两次采集间独立，各次内部仍按原分组或相关矩阵合成。不能拆分同组或非零相关的分量。两次采集间所有误差均独立时用 `--independent`。跨采集部分相关、校准漂移或布置改变时需另建模型。
+
+两次独立部分的标准不确定度分别为 u₀ 和 u₁，差值的扩展不确定度为 k × √(u₀² + u₁²)。下界达到目标即满足，上界低于目标即未满足，其余待定。目标 0 dB 要求不恶化。示例在 60 MHz 降低 7 ± 1.13 dB，但改板后能否留足 3 dB 仍待确认。90 MHz 升高 3 dB，导致命令退出 1。30 和 75 MHz 的区间跨过目标。
+
+退出码只评估改善目标。0 表示全部满足，1 表示存在明确未满足点，2 表示输入错误，3 表示仍缺证据。另看 `after_reserve` 并用 prescan.py 单独核查绝对预留。两次均未测的频点需通过项目的 sweep 约束检查。

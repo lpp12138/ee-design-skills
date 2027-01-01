@@ -1,0 +1,16 @@
+{
+  "title": "EMI 改板前后对比（合成数据）",
+  "checks": [{
+    "id": "EMI-CHANGE", "name": "检查逐点改善量", "tool": "emi_change",
+    "args": ["../../ee-power-emi/assets/prescan.csv", "../../ee-power-emi/assets/prescan-revision.csv",
+             "../../ee-power-emi/assets/prescan-budget.json", "--min-reduction-db", "0", "--reserve-db", "3",
+             "--shared", "antenna", "--shared", "cable", "--shared", "amplifier", "--shared", "pad"],
+    "sweep": {"required_hz": [30000000, 120000000], "max_gap_hz": 15000000},
+    "source": "示例要求各频点均不恶化，绝对预留 3 dB 另行复核",
+    "evidence": "假设只有接收机读数误差在两次采集间独立",
+    "metrics": [
+      {"path": "worst.hz", "unit": "Hz", "label": "改善量下界最小的频点"},
+      {"path": "worst.lower_db", "unit": "dB", "label": "最小改善量下界"}
+    ]
+  }]
+}
