@@ -204,6 +204,62 @@ class CoupledTests(unittest.TestCase):
         spec["aggressor_sample_ps"] = 290
         self.assertEqual(self.run_case(0, sweep=spec)["selected_ohm"], 65)
 
+    def test_asymmetric_resistance_and_initial_condition(self):
+        spec = json.loads((ROOT/"assets/coupled-series.json").read_text())
+        spec.update(series_ohm=[0], rise_ps=[60], fall_ps=[75])
+        report = self.run_case(out=True, sweep=spec)
+        self.assertEqual(report["sweep"]["series_ohm"], [0, 30])
+        self.assertEqual(len(report["cases"]), 8)
+        self.assertEqual(report["baseline_case"], "case-005")
+        self.assertEqual(report["selection_axis"], "series_ohm")
+        self.assertNotIn("selected_ohm", report)
+        self.assertIsNone(report["selected_series_ohm"])
+        for item in report["cases"]:
+            folder = self.path/"sim"/item["id"]
+            deck = (folder/"pair.cir").read_text()
+            self.assertIn("Bdrive", deck)
+            self.assertEqual("Rseries" in deck, item["series_ohm"] > 0)
+            model = json.loads((folder/"report.json").read_text())["model"]
+            self.assertNotIn("source_ohm", model)
+            self.assertEqual(model["source_high_ohm"], 20+item["actual_series_ohm"])
+            self.assertEqual(model["source_low_ohm"], 12+item["actual_series_ohm"])
+            if item["edge"] == "fall":
+                with (folder/"wave.csv").open() as f:
+                    start = next(csv.DictReader(f))
+                expected = 50/(50+item["source_high_ohm"])
+                self.assertAlmostEqual(float(start["aggressor_far_v"]), expected, places=6)
+
+    def test_resistor_tolerance_can_disqualify_nominal(self):
+        self.cfg.update(fext_limit_mv=25)
+        spec = json.loads((ROOT/"assets/coupled-series.json").read_text())
+        spec.update(series_ohm=[47], tolerance_pct=0, rise_ps=[60], fall_ps=[120])
+        nominal = self.run_case(0, sweep=spec)
+        self.assertEqual(nominal["selected_series_ohm"], 47)
+        spec["tolerance_pct"] = 5
+        full = self.run_case(sweep=spec)
+        self.assertIsNone(full["selected_series_ohm"])
+        worst = full["candidates"][0]["worst_case"]
+        item = next(r for r in full["cases"] if r["id"] == worst)
+        self.assertEqual(item["limiting_check"], "fext")
+        self.assertAlmostEqual(item["actual_series_ohm"], 44.65)
+
+    def test_equal_resistances_reproduce_fixed_source(self):
+        common = dict(rise_ps=[60], fall_ps=[75], aggressor_sample_ps=220,
+                      aggressor_min_v=.4, aggressor_low_max_v=.08)
+        fixed = self.run_case(sweep=dict(common, source_ohm=[50]))
+        split = self.run_case(sweep=dict(common, series_ohm=[30], driver_high_ohm=20,
+                                         driver_low_ohm=20, tolerance_pct=0))
+        for a, b in zip(fixed["cases"], split["cases"], strict=True):
+            for key in ("next_peak_mv", "fext_peak_mv", "signal_margin_mv"):
+                self.assertAlmostEqual(a[key], b[key], delta=.02)
+
+    def test_invalid_termination_settings(self):
+        spec = json.loads((ROOT/"assets/coupled-series.json").read_text())
+        for patch in (dict(tolerance_pct=-1), dict(tolerance_pct=100), dict(driver_high_ohm=51),
+                      dict(source_ohm=[50]), dict(series_ohm=[-1]), dict(driver_low_ohm=False),
+                      dict(driver_low_ohm="12\n.end")):
+            self.run_case(2, sweep=dict(spec, **patch))
+
     def test_sweep_invalid_and_no_partial_results(self):
         spec = dict(source_ohm=[65], rise_ps=[80], aggressor_sample_ps=220, aggressor_min_v=.4)
         for patch in (dict(rise_ps=[]), dict(source_ohm=[40,40]), dict(aggressor_sample_ps=901),

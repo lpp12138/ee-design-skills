@@ -1,0 +1,14 @@
+{
+  "series_ohm": [0, 22, 33, 39, 47],
+  "tolerance_pct": 5,
+  "driver_high_ohm": 20,
+  "driver_low_ohm": 12,
+  "rise_ps": [60, 100],
+  "fall_ps": [75, 120],
+  "aggressor_sample_ps": 260,
+  "aggressor_min_v": 0.40,
+  "aggressor_low_max_v": 0.08,
+  "setup_ps": 30,
+  "hold_ps": 15,
+  "jitter_peak_ps": 5
+}

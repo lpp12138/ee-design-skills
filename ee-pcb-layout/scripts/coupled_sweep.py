@@ -1,5 +1,6 @@
 """Compare source resistances across both edge polarities and required transition times."""
 from bisect import bisect_left
+from itertools import product
 import csv
 import math
 
@@ -69,30 +70,58 @@ def intersect(left, right):
     return result
 
 
+def resistance_cases(nominal, driver):
+    if not driver:
+        yield None
+        return
+    fraction = driver["tolerance_pct"]/100
+    values = sorted({nominal*(1-fraction), nominal, nominal*(1+fraction)})
+    for actual in values:
+        yield dict(driver, series_ohm=nominal, actual_series_ohm=actual,
+                   source_high_ohm=actual+driver["driver_high_ohm"],
+                   source_low_ohm=actual+driver["driver_low_ohm"])
+
+
 def sweep(cfg, run, spec, folder, simulate, save):
-    def numeric(x):
-        if type(x) not in (float, int) or not math.isfinite(x) or x <= 0:
-            raise ValueError("Expected positive finite sweep settings")
+    def numeric(x, zero=False):
+        if type(x) not in (float, int) or not math.isfinite(x) or x < 0 or (not zero and x == 0):
+            raise ValueError("Invalid resistance or sweep setting")
         return float(x)
 
     def axis(name):
         values = spec[name]
         if not isinstance(values, list) or not values:
             raise ValueError(f"Expected nonempty array for {name}")
-        numbers = list(map(numeric, values))
+        numbers = [numeric(v, name == "series_ohm") for v in values]
         if len(set(numbers)) != len(values):
             raise ValueError(f"Repeated value in {name}")
         # A proposed grid must never erase the original operating point.
         return sorted(set(numbers) | ({numeric(cfg[name])} if name in cfg else set()))
 
-    required = {"rise_ps", "source_ohm", "aggressor_sample_ps", "aggressor_min_v"}
+    series_mode = isinstance(spec, dict) and "series_ohm" in spec
+    axis_name = "series_ohm" if series_mode else "source_ohm"
+    driver_keys = {"driver_high_ohm", "driver_low_ohm", "tolerance_pct"}
+    required = {"rise_ps", axis_name, "aggressor_sample_ps", "aggressor_min_v"}
+    if series_mode:
+        required.update(driver_keys)
     optional = {"setup_ps", "hold_ps", "jitter_peak_ps"}
     fall_keys = {"fall_ps", "aggressor_low_max_v"}
     if not isinstance(spec, dict) or not required <= set(spec) <= required | optional | fall_keys:
-        raise ValueError("Specify rise_ps, source_ohm, aggressor_sample_ps and aggressor_min_v")
+        raise ValueError("Specify either source_ohm or series_ohm with driver_high_ohm, driver_low_ohm and tolerance_pct, plus timing and thresholds")
     if set(spec) & fall_keys and not fall_keys <= set(spec):
         raise ValueError("Provide fall_ps and aggressor_low_max_v together")
-    resistors, rises = axis("source_ohm"), axis("rise_ps")
+    resistors, rises = axis(axis_name), axis("rise_ps")
+    installed = numeric(cfg["source_ohm"])
+    driver = None
+    if series_mode:
+        driver = {k: numeric(spec[k], k == "tolerance_pct") for k in sorted(driver_keys)}
+        if driver["tolerance_pct"] >= 100:
+            raise ValueError("Resistor tolerance must be below 100 percent")
+        installed -= driver["driver_high_ohm"]
+        if installed < 0:
+            raise ValueError("Base source_ohm must include at least the high-state driver resistance")
+        installed = next((r for r in resistors if math.isclose(r, installed, abs_tol=1e-12)), installed)
+        resistors = sorted(set(resistors+[installed]))
     falls = axis("fall_ps") if "fall_ps" in spec else []
     edges = [("rise", x) for x in rises]+[("fall", x) for x in falls]
     time, minimum = numeric(spec["aggressor_sample_ps"]), numeric(spec["aggressor_min_v"])
@@ -113,11 +142,12 @@ def sweep(cfg, run, spec, folder, simulate, save):
     for resistance in resistors:
         group = []
         common = [[0, stop]]
-        for edge, duration in edges:
+        corners = resistance_cases(resistance, driver)
+        for corner, (edge, duration) in product(corners, edges):
             falling = edge == "fall"
-            case = dict(cfg, source_ohm=resistance)
+            case = dict(cfg, source_ohm=resistance if not corner else corner["source_high_ohm"])
             case[edge+"_ps"] = duration
-            report, deck, wave = simulate(case, run, edge)
+            report, deck, wave = simulate(case, run, edge, corner)
             level = sample(wave, time)
             # Negate both voltage and threshold for the low-state upper bound.
             sign = -1 if falling else 1
@@ -127,12 +157,15 @@ def sweep(cfg, run, spec, folder, simulate, save):
             valid = valid_centers(wave, sign*threshold, before, after, stop, sign)
             common = intersect(common, valid)
             key = f"case-{len(cases)+1:03d}"
-            item = dict(id=key, source_ohm=resistance, edge=edge,
+            item = dict(id=key, edge=edge,
                         rise_ps=None if falling else duration, fall_ps=duration if falling else None,
                         aggressor_far_v=level, window_start_ps=start, window_end_ps=end,
                         window_min_v=None if falling else extreme, window_min_ps=None if falling else at,
                         window_max_v=extreme if falling else None, window_max_ps=at if falling else None,
                         signal_margin_mv=sign*(extreme-threshold)*1000)
+            item[axis_name] = resistance
+            if corner:
+                item.update(corner)
             for port in ("next", "fext"):
                 for metric in ("peak_mv", "margin_mv", "total_over_ps", "over_at_end"):
                     item[port+"_"+metric] = report[port][metric]
@@ -140,7 +173,8 @@ def sweep(cfg, run, spec, folder, simulate, save):
             item["limiting_check"] = min(margins, key=margins.get)
             item["worst_margin_mv"] = min(margins.values())
             item["passed"] = item["worst_margin_mv"] >= 0
-            if not falling and resistance == cfg["source_ohm"] and duration == cfg["rise_ps"]:
+            nominal = not corner or corner["actual_series_ohm"] == resistance
+            if nominal and not falling and resistance == installed and duration == cfg["rise_ps"]:
                 baseline = item
             cases.append(item)
             group.append(item)
@@ -155,22 +189,24 @@ def sweep(cfg, run, spec, folder, simulate, save):
                 save(folder/key, report, deck, wave)
         worst = min(group, key=lambda row: row["worst_margin_mv"])
         noise_ok = all(min(row["next_margin_mv"], row["fext_margin_mv"]) >= 0 for row in group)
-        candidates.append(dict(source_ohm=resistance, worst_case=worst["id"],
+        candidates.append(dict({axis_name: resistance}, worst_case=worst["id"],
                                noise_passed=noise_ok, common_signal_centers_ps=common,
                                worst_margin_mv=worst["worst_margin_mv"], limiting_check=worst["limiting_check"],
                                passed=all(row["passed"] for row in group)))
-    candidates.sort(key=lambda row: (-row["worst_margin_mv"], row["source_ohm"]))
+    candidates.sort(key=lambda row: (-row["worst_margin_mv"], row[axis_name]))
     if folder:
         with (folder/"cases.csv").open("w", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(cases[0]))
             writer.writeheader()
             writer.writerows(cases)
     passed = candidates[0]["passed"]
-    settings = dict(spec, source_ohm=resistors, rise_ps=rises, **timing)
+    settings = dict(spec, rise_ps=rises, **timing)
+    settings[axis_name] = resistors
     if falls:
         settings["fall_ps"] = falls
+    selected = "selected_series_ohm" if series_mode else "selected_ohm"
     return dict(run=run, model_source=cfg["model_source"], baseline_case=baseline["id"],
                 sweep=settings, cases=cases, candidates=candidates,
                 next_limit_mv=cfg["next_limit_mv"], fext_limit_mv=cfg["fext_limit_mv"],
-                selected_ohm=candidates[0]["source_ohm"] if passed else None,
+                selection_axis=axis_name, **{selected: candidates[0][axis_name] if passed else None},
                 sampled_status="within" if passed else "over")

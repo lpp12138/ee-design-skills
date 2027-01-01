@@ -285,3 +285,24 @@ uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/crosstalk.kicad_pcb
 `cases.csv` 中的 edge 标识方向。每个阻抗的 `common_signal_centers_ps` 取所有高、低电平达标区间的交集。50 Ω 时交集约为 270.28 至 780 ps。由于 60 ps 工况的 FEXT 仍超限，不能仅按该交集选择端接。示例预期退出 1。
 
 两种极性使用相同的线性源阻抗和端接。若驱动器上拉、下拉能力不同，需分别提取模型。相邻比特的振铃叠加、占空比失真及码间干扰仍需用连续图样核对。
+
+### 选择外加串联电阻并检查公差
+
+在扫描配置中用 `series_ohm` 代替 `source_ohm`，同时给出 `driver_high_ohm`、`driver_low_ohm` 和 `tolerance_pct`。前两者是高、低稳态下的驱动器等效电阻。基础配置里的 `source_ohm` 在此模式下表示原板高电平时的总源阻抗。脚本减去上拉电阻得到基准外加阻值，自动补入扫描列表。若项目无法提供这组参数，先从驱动器模型或负载测量中确定，避免将示例值套到实板上。
+
+```sh
+uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/crosstalk.kicad_pcb \
+  ee-pcb-layout/assets/coupled.json --sweep ee-pcb-layout/assets/coupled-series.json \
+  --out pair-series
+```
+
+[配置示例](../assets/coupled-series.json)的基础总阻抗为 50 Ω，上拉为 20 Ω，下拉为 12 Ω。由此得到原板外加 30 Ω，低电平时总阻抗为 42 Ω。扫描 0、22、30、33、39、47 Ω，各自取标称和 ±5% 两端。零欧姆只跑一次。每种实际阻值都跑两种上升时间和两种下降时间，共 64 次仿真。该例在默认 20 mV 远端预算下无合格值，退出 1。
+
+**模型与核对方法**
+
+- 外加电阻在同一工况中保持不变。驱动器等效电阻随理想源电压线性变化，R = R低 + (R高 − R低) × V源 / V摆幅。脚本使用 [ngspice 手册第 5.1 节的行为电流源](https://ngspice.sourceforge.io/docs/ngspice-45-manual.pdf#page=105) 实现该假设。两端阻值相等时改用固定电阻。
+- 下降沿从上拉稳态开始。以基准 30 Ω 和远端 50 Ω 为例，1 V 开路高电平的起始远端电压为 1 × 50 / (50 + 20 + 30) = 0.5 V。应先在 wave.csv 的首行核对此分压。
+- `cases.csv` 中 `series_ohm` 为标称外加阻值，`actual_series_ohm` 为公差取值，`source_high_ohm` 和 `source_low_ohm` 分别为高低稳态总阻抗。根报告在此模式下返回 `selected_series_ohm`，无合格值时为 null。原总阻抗模式仍返回 `selected_ohm`。
+- 可在基础配置副本中把 FEXT 预算设为 25 mV，观察 47 Ω 标称值的远端峰值约为 −24.66 mV，44.65 Ω 时约为 −25.21 mV。若只测标称值，会漏掉这个超限点。
+
+三个离散取值无法证明整个公差区间都合格。临界方案应加密阻值扫描，并用实际器件模型复核非线性、钳位、封装和工艺角。模型仍假设电阻紧贴驱动器，若电阻与驱动端相隔较远，还需计入该段传输线。

@@ -80,7 +80,23 @@ Fbe{side} b{side} 0 Eeven{side} -1
 Fbo{side} b{side} 0 Eodd{side} 1"""
 
 
-def simulate(cfg, run, edge='rise'):
+def drive_network(cfg, driver):
+    if driver is None:
+        return f'Rdrive drive an {positive(cfg["source_ohm"])}'
+    high, low = driver["driver_high_ohm"], driver["driver_low_ohm"]
+    series = driver["actual_series_ohm"]
+    pin = "pin" if series else "an"
+    # Interpolate the driver resistance with the commanded source voltage.
+    # This preserves the loaded high state before a falling edge.
+    if high == low:
+        source = f"Rdrive drive {pin} {high}"
+    else:
+        slope = (high-low)/positive(cfg["drive_v"])
+        source = f"Bdrive drive {pin} I=V(drive,{pin})/({low}+({slope})*V(drive))"
+    return source+(f"\nRseries pin an {series}" if series else "")
+
+
+def simulate(cfg, run, edge="rise", driver=None):
     length = run["length_mm"]
     even, odd = [positive(cfg[m+"_ps_per_mm"])*length for m in ("even", "odd")]
     duration, stop = positive(cfg[edge+"_ps"]), positive(cfg["observe_ps"])
@@ -92,7 +108,7 @@ def simulate(cfg, run, edge='rise'):
     lead = duration
     deck = f"""Symmetric lossless even and odd mode lines
 Vstep drive 0 PWL(0 {initial} {lead*1e-12} {initial} {(lead+duration)*1e-12} {final})
-Rdrive drive an {positive(cfg["source_ohm"])}
+{drive_network(cfg, driver)}
 Rload af 0 {positive(cfg["aggressor_far_ohm"])}
 Rnear bn 0 {positive(cfg["victim_near_ohm"])}
 Rfar bf 0 {positive(cfg["victim_far_ohm"])}
@@ -128,6 +144,9 @@ quit
     model = {k: cfg[k] for k in ("even_ohm", "odd_ohm", "even_ps_per_mm", "odd_ps_per_mm",
                                   "drive_v", edge+"_ps", "source_ohm", "aggressor_far_ohm",
                                   "victim_near_ohm", "victim_far_ohm")}
+    if driver is not None:
+        del model["source_ohm"]
+        model.update(driver)
     report = dict(run=run, edge=edge, model_source=cfg["model_source"], model=model, even_ps=even, odd_ps=odd,
                   step_ps=step, observe_ps=stop)
     for key, column in (("next", 3), ("fext", 4)):
