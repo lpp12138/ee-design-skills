@@ -80,3 +80,49 @@ class StabilityRetest(unittest.TestCase):
     def test_requested_single_point(self):
         self.project("a",["--lo","9e8","--hi","9e8","--max-gap-hz","1"],0)
         self.assertEqual(self.generate(),([],{}))
+
+    def test_instrument_step_replay(self):
+        args = ["--lo","9e8","--max-gap-hz","3e8"]
+        self.project("a",args,3)
+        step = ["--frequency-step-hz","2e8"]
+        rows,_ = self.generate(*step)
+        self.assertEqual([hz for _,hz,_ in rows],[1.2e9,1.4e9,1.6e9,2e9,2.2e9])
+        lines = self.source.copy()
+        for _,hz,_ in rows:
+            self.assertEqual(hz%2e8,0)
+            lines.append(str(int(hz/1e6))+" "+lines[-1].split(" ",1)[1])
+        lines[2:] = sorted(lines[2:],key=lambda line:float(line.split()[0]))
+        self.project("a",args,0,lines)
+        self.assertEqual(self.generate(*step),([],{}))
+
+    def test_unreachable_tick_and_fixed_edge(self):
+        self.project("a",["--lo","9e8","--max-gap-hz","3e8"],3)
+        self.assertEqual(self.generate("--frequency-step-hz","5e8",code=3),
+                         ([],{"RF-GAP":"instrument_resolution"}))
+        self.project("a",["--lo","8.5e8","--max-gap-hz","1e9"],3)
+        self.assertEqual(self.generate("--frequency-step-hz","2e8",code=3),
+                         ([],{"RF-GAP":"instrument_anchor"}))
+
+    def test_distinct_frequency_windows_and_no_tolerance(self):
+        targets = [1.19e9,1.21e9]
+        args = ["--lo","9e8"]
+        self.project("a",args,3,sweep={"required_hz":targets,"tolerance_hz":1.9e8})
+        rows,_ = self.generate("--frequency-step-hz","2e8")
+        self.assertEqual([hz for _,hz,_ in rows],[1e9,1.2e9])
+        self.project("a",args,3,sweep={"required_hz":targets})
+        self.assertEqual(self.generate("--frequency-step-hz","2e8",code=3),
+                         ([],{"RF-GAP":"instrument_target"}))
+
+    def test_existing_off_grid_peer_not_silently_rounded(self):
+        self.project("a",[],1)
+        self.project("b",[],0,self.source[:2]+self.source[3:])
+        self.assertEqual(self.generate("--align-with","b.json","--frequency-step-hz","2e8",code=3),
+                         ([],{"RF-GAP":"instrument_anchor"}))
+
+    def test_invalid_frequency_step(self):
+        for step in ["0","-1","nan","inf"]:
+            p = subprocess.run([sys.executable,ROOT/"scripts/retest.py","a.json",
+                                "--frequency-step-hz",step,"--out","plan.csv"],
+                               cwd=self.base,capture_output=True,text=True)
+            self.assertEqual(p.returncode,2)
+            self.assertIn("positive finite",p.stderr)

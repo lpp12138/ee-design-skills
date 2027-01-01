@@ -1,5 +1,7 @@
 """Plan frequency or PCB coupon measurements from project reports without rerunning any tool."""
 import argparse
+from bisect import bisect_left, bisect_right
+from fractions import Fraction
 import csv
 import json
 import math
@@ -65,7 +67,56 @@ def fill_gap(start, stop, limit):
         left = candidate
 
 
-def additions(rows):
+def exact(value):
+    return Fraction(str(value))
+
+
+def grid_targets(anchors, targets, tolerance, step, lower, upper):
+    """Match ordered windows to the earliest unused anchor or instrument tick."""
+    known = sorted(map(exact,anchors))
+    tol = exact(tolerance)
+    last = None
+    extra = set()
+    for target in sorted(set(targets)):
+        lo,hi = exact(target)-tol,exact(target)+tol
+        i = bisect_left(known,lo)
+        tick = math.ceil(max(lo,exact(lower))/step)
+        if last is not None:
+            i = max(i,bisect_right(known,last))
+            tick = max(tick,last//step+1)
+        candidate = tick*step
+        if i<len(known) and known[i]<=hi and (known[i]<=candidate or candidate>upper):
+            last = known[i]
+        elif candidate<=hi and candidate<=upper:
+            value = float(candidate)
+            if not math.isfinite(value) or exact(value)!=candidate:
+                return None
+            extra.add(value)
+            last = candidate
+        else:
+            return None
+    # Prefer already measured frequencies where replacement preserves coverage.
+    if not known:
+        return extra
+    for f in sorted(extra,reverse=True):
+        if not missing_targets(sorted(anchors | (extra-{f})),targets,tolerance):
+            extra.remove(f)
+    return extra
+
+
+def grid_gap(start,stop,limit,step):
+    """Advance by the furthest reachable tick without exceeding the gap."""
+    left,right,bound = map(exact,(start,stop,limit))
+    while right-left>bound:
+        point = ((left+bound)//step)*step
+        if point<=left or exact(float(point))!=point:
+            yield None,"instrument_resolution"
+            return
+        yield float(point),"gap"
+        left = point
+
+
+def additions(rows, step=None):
     # A comparison requires the same points in every input of both revisions.
     all_hz = set().union(*(row["coverage"]["hz"] for row in rows))
     anchors = all_hz.copy() if len(rows) > 1 else direct(rows[0])
@@ -116,8 +167,16 @@ def additions(rows):
     required = set()
     for row in rows:
         rule = row["spec"].get("sweep", {})
-        required.update(missing_targets(sorted(anchors), rule.get("required_hz", []),
-                                        rule.get("tolerance_hz", 0)))
+        targets = rule.get("required_hz", [])
+        tol = rule.get("tolerance_hz", 0)
+        if step is None:
+            required.update(missing_targets(sorted(anchors), targets, tol))
+        elif missing_targets(sorted(anchors|required),targets,tol):
+            points = grid_targets(anchors|required,targets,tol,step,lower,upper)
+            if points is None:
+                yield None,"instrument_target"
+                return
+            required.update(points)
         if "max_gap_hz" in rule:
             limits.append(rule["max_gap_hz"])
     anchors.update(required)
@@ -125,17 +184,33 @@ def additions(rows):
     if stability and any(not lower<=f<=upper for f in anchors):
         yield None,"incompatible_stability_band"
         return
-    if stability and limit and anchors:
+    if (stability or step is not None) and limit and anchors:
         ordered = sorted(anchors)
         extra = sum(math.ceil((hz_decimal(b)-hz_decimal(a))/hz_decimal(limit))-1
                     for a,b in zip(ordered,ordered[1:]))
+        if step is not None:
+            bound = exact(limit)
+            stride = (bound//step)*step
+            extra = 0
+            for a,b in zip(ordered,ordered[1:]):
+                a,b = exact(a),exact(b)
+                if b-a<=bound:
+                    continue
+                first = ((a+bound)//step)*step
+                if first<=a or (not stride and b-first>bound):
+                    yield None,"instrument_resolution"
+                    return
+                extra += 1 + (math.ceil((b-first-bound)/stride) if b-first>bound else 0)
         if extra > 100000:
             yield None,"use_segmented_sweep"
             return
     previous = None
     for f in sorted(anchors):
         if previous is not None and limit is not None:
-            yield from fill_gap(previous, f, limit)
+            if step is None:
+                yield from fill_gap(previous, f, limit)
+            else:
+                yield from grid_gap(previous,f,limit,step)
         if f in prior_failures and len(rows)>1:
             yield f, "peer_failure"
         elif f in edges:
@@ -161,7 +236,7 @@ def load(path):
     return {r["spec"]["id"]: r for r in data["results"]}
 
 
-def write_plan(paths, stream):
+def write_plan(paths, stream, step=None):
     reports = [load(path) for path in paths]
     keys = dict.fromkeys(key for report in reports for key in report)
     writer = csv.writer(stream, lineterminator="\n")
@@ -216,7 +291,7 @@ def write_plan(paths, stream):
                            set(repeat.get("valid_hz", [])),
                            {p["hz"]: p["reason"] for p in repeat.get("issues", [])},floors,insufficient,flagged))
         counts[key] = 0
-        for f, reason in additions(rows):
+        for f, reason in additions(rows,step):
             if f is None:
                 unresolved[key] = reason
                 continue
@@ -253,6 +328,9 @@ def write_plan(paths, stream):
                         why = "align"
                     if f in flagged.get(stage,()):
                         why = "receiver_status"
+                    if step is not None and exact(f)%step:
+                        unresolved[key] = "instrument_anchor"
+                        continue
                     writer.writerow([key, str(path), stage, file, f, why, source])
                     counts[key] += 1
     summary = dict(requests=sum(counts.values()), by_check=counts, unresolved=unresolved)
@@ -300,8 +378,14 @@ def main():
     mode.add_argument("--iq", action="store_true", help="List I/Q tone and calibration requests")
     mode.add_argument("--coupons", action="store_true", help="List out-of-limit or unresolved coupons")
     mode.add_argument("--align-with", type=Path, help="Also request a shared direct grid for a second report")
+    parser.add_argument("--frequency-step-hz",type=float,help="New frequencies must be integer multiples of this step")
     parser.add_argument("--out", type=Path, required=True, help="CSV of requested points by input")
     args = parser.parse_args()
+    step = args.frequency_step_hz
+    if step is not None:
+        if not 0<step<math.inf or args.coupons or args.iq:
+            parser.error("Use a positive finite instrument step for frequency plans only")
+        step = exact(step)
     paths = [args.report] + ([args.align_with] if args.align_with else [])
     try:
         if len(paths) == 2 and paths[0].resolve() == paths[1].resolve():
@@ -317,7 +401,7 @@ def main():
                 if args.iq:
                     summary = write_iq(load(args.report), stream, fill_gap)
                 else:
-                    summary = write_coupons(args.report, stream) if args.coupons else write_plan(paths, stream)
+                    summary = write_coupons(args.report, stream) if args.coupons else write_plan(paths, stream, step)
             staged.replace(args.out)
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError, csv.Error) as exc:
         parser.error(str(exc))

@@ -418,6 +418,19 @@ python3 ee-sim-verify/scripts/retest.py reports/resweep.json --out reports/reswe
 - 若共同频点超出显式设置的分析频带，返回 3 并提示 `incompatible_stability_band`。先统一频带再生成清单。旧报告缺少必要的分析范围时，`missing_stability_coverage` 提示需要重跑工程。若单项预计需新增超过 100000 个内部间隔点，返回 3 并提示 `use_segmented_sweep`，请结合报告的分段计划和工程必测点设置仪器。该限制仅针对逐点 CSV 导出。
 - 复测后用实际的 S2P 重新运行工程与清单生成命令。确认新增请求为零且没有未解决项，再独立检查主判据和受限端接判据。CSV 中的文件路径相对原工程配置解析。
 
+### 按仪器频率步进生成复测 CSV
+
+生成上一节的 resweep.json 后，从仓库根目录执行以下命令。示例刻意采用较粗的 200 MHz 步进，便于人工复核。
+
+```sh
+python3 ee-sim-verify/scripts/retest.py reports/resweep.json --frequency-step-hz 2e8 --out reports/grid-step.csv
+```
+
+- 普通频率计划支持 `--frequency-step-hz`，可和 `--align-with` 一起使用。数值必须有限且大于零，表示新增频率必须为该步进的非负整数倍。零点固定为 0 Hz，不适用于有偏移的频率网格、I/Q 或测试券模式。只有新增请求受限，已测的 900 MHz 数据仍可作为间隔起点。
+- 按最大间隔 300 MHz，原计划中的 1.5 GHz 和 2.1 GHz 无法直接设置。重新规划得到 1.2、1.4、1.6、2.0 和 2.2 GHz。每次选取当前间隔可到达的最远刻度，保留原始端点。用导出的实际测量频率复跑，检查所有相邻间隔。
+- 对 `required_hz` 按 `tolerance_hz` 的闭区间匹配，已测点和新刻度均可参与，同一检查的一次匹配不能复用频点。先按频率顺序分配，再去掉冗余请求。计划不保证两版合并后的总请求数最少。
+- 无法覆盖必测目标时返回 `instrument_target`，无法填补过宽间隔时返回 `instrument_resolution`，明确要求对齐的频点或带边无法设置时返回 `instrument_anchor`。这三种情况返回 3。不会把指定带边或另一版的失败频点四舍五入，CSV 中可能保留其他可执行请求，务必同时查看标准输出的 unresolved。单项预计补入超过 100000 个间隔点时改用分段扫频。
+
 ### 逐频对比放大器稳定性
 
 从仓库根目录运行下列命令，均预期返回 1。示例沿用相同的频点、参考阻抗、端接条件和判据，交换合成数据中两个频点的 S 参数，演示失败总数不变时怎样定位变化。

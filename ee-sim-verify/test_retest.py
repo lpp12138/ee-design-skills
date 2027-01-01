@@ -362,3 +362,30 @@ class RetestTests(unittest.TestCase):
         _,rows = self.generate("aux.json")
         self.assertEqual([(r["file"],r["reason"]) for r in rows],
                          [(name+".csv","receiver_status") for name in ("off","again","low","high")])
+
+    def test_discrete_grid_exhaustive_replay(self):
+        from retest import exact, grid_targets, grid_gap
+        subsets = [set(c) for n in range(4) for c in itertools.combinations(range(6),n)]
+        ticks = {0,2,4}
+        for known,targets,tol in itertools.product(subsets,subsets,(0,1,2)):
+            proposed = grid_targets(known,targets,tol,exact(2),0,5)
+            possible = not missing_targets(sorted(known|ticks),targets,tol)
+            self.assertEqual(proposed is not None,possible,(known,targets,tol))
+            if possible:
+                self.assertTrue(proposed<=ticks-known)
+                self.assertFalse(missing_targets(sorted(known|proposed),targets,tol))
+        for a,b in itertools.combinations(range(12),2):
+            for limit,step in itertools.product(range(1,6),repeat=2):
+                plan = list(grid_gap(a,b,limit,exact(step)))
+                available = [a]+[x for x in range(a+1,b) if x%step==0]+[b]
+                possible = all(y-x<=limit for x,y in zip(available,available[1:]))
+                self.assertEqual(all(x is not None for x,_ in plan),possible)
+                if possible:
+                    result = [a]+[x for x,_ in plan]+[b]
+                    self.assertTrue(set(result)<=set(available))
+                    self.assertTrue(all(0<y-x<=limit for x,y in zip(result,result[1:])))
+
+    def test_decimal_instrument_ticks(self):
+        from retest import exact, grid_gap
+        plan = list(grid_gap(2400000000.0,2400000000.3,.1,exact(.1)))
+        self.assertEqual(plan,[(2400000000.1,"gap"),(2400000000.2,"gap")])
