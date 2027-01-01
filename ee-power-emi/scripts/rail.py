@@ -57,13 +57,17 @@ def time_statistics(data):
     return ref+offset, (energy/(3*span)).sqrt()*1000
 
 
-def excursions(data, threshold, direction, gap):
-    """Measure strict threshold excursions. A clipped event gives a lower bound."""
+def excursions(data, threshold, direction, gap, release=None):
+    """Measure threshold excursions with optional hysteresis. A clipped event gives a lower bound."""
     # Exact rational crossing times avoid rounding equal durations to opposite
     # sides of a limit when the two edges straddle a decade boundary.
     def crossing(a, b, x, y):
         return Fraction(a)+Fraction(b-a)*Fraction(x)/Fraction(x-y)
 
+    release = threshold if release is None else release
+    recovery = direction*(release-threshold)
+    unknown_starts = []
+    unknown = False
     events = []
     active = None
     last = None
@@ -73,23 +77,33 @@ def excursions(data, threshold, direction, gap):
             a,prev = last
             if gap is not None and t-a > gap:
                 last = active = None
+        if last is None:
+            unknown = recovery < depth <= 0
+            if unknown:
+                unknown_starts.append(t)
         if depth > 0:
             if active is None:
                 start = Fraction(t) if last is None else crossing(a,t,prev,depth)
-                active = dict(start_s=start, clipped_start=last is None, peak_at_s=t,
+                active = dict(start_s=start, clipped_start=last is None or unknown, peak_at_s=t,
                               peak_v=v, excess_mv=depth*1000, clipped_end=True)
                 events.append(active)
+                unknown = False
             if depth*1000 > active["excess_mv"]:
                 active.update(peak_at_s=t, peak_v=v, excess_mv=depth*1000)
             active["end_s"] = t
+        elif depth <= recovery:
+            unknown = False
+            if active is not None:
+                active.update(end_s=crossing(a,t,prev-recovery,depth-recovery), clipped_end=False)
+                active = None
         elif active is not None:
-            active.update(end_s=crossing(a,t,prev,depth), clipped_end=False)
-            active = None
+            active["end_s"] = t
         last = (t,depth)
     for event in events:
         event["duration_s"] = Fraction(event["end_s"])-event["start_s"]
     longest = max(events,key=lambda r:r["duration_s"],default=None)
-    return dict(threshold_v=threshold, events=events, count=len(events), longest=longest,
+    return dict(threshold_v=threshold, release_v=release, unknown_starts_s=unknown_starts,
+                events=events, count=len(events), longest=longest,
                 longest_s=longest["duration_s"] if longest else Fraction(0),
                 total_s=math.fsum(r["duration_s"] for r in events),
                 clipped=sum(r["clipped_start"] or r["clipped_end"] for r in events))
@@ -119,13 +133,17 @@ def analyze(a):
                gap_limit_s=a.max_gap_s, gaps=gaps, incomplete=bool(gaps))
     checks = {}
     out["excursions"] = {}
-    for key,threshold,direction,limit in (("below",a.below_v,-1,a.max_below_s),
-                                         ("above",a.above_v,1,a.max_above_s)):
+    for key,threshold,direction,limit,release in (
+            ("below",a.below_v,-1,a.max_below_s,a.below_release_v),
+            ("above",a.above_v,1,a.max_above_s,a.above_release_v)):
         if threshold is None:
             continue
-        result = excursions(data,threshold,direction,a.max_gap_s)
+        result = excursions(data,threshold,direction,a.max_gap_s,release)
+        if release is not None and release!=threshold:
+            raw = excursions(data,threshold,direction,a.max_gap_s)
+            result["strict"] = {k:raw[k] for k in ("count","longest_s","total_s","clipped")}
         out["excursions"][key] = result
-        partial = bool(gaps or result["clipped"])
+        partial = bool(gaps or result["clipped"] or result["unknown_starts_s"])
         out["incomplete"] |= partial
         if limit is not None:
             margin = Fraction(limit)-result["longest_s"]
@@ -170,7 +188,8 @@ def main():
     p.add_argument("--voltage-col", default="voltage_v")
     p.add_argument("--target-v", type=finite, required=True)
     for key in ("start-s", "end-s", "band-mv", "hold-s", "max-settle-s", "max-pkpk-mv",
-                "max-gap-s", "max-time-ac-rms-mv", "below-v", "above-v", "max-below-s", "max-above-s"):
+                "max-gap-s", "max-time-ac-rms-mv", "below-v", "above-v", "max-below-s", "max-above-s",
+                "below-release-v", "above-release-v"):
         p.add_argument("--"+key, type=finite)
     a = p.parse_args()
     if (a.band_mv is None) != (a.hold_s is None) or (a.max_settle_s is not None and a.band_mv is None):
@@ -179,6 +198,10 @@ def main():
         p.error("Each duration limit requires its corresponding voltage threshold")
     if a.below_v is not None and a.above_v is not None and a.below_v >= a.above_v:
         p.error("--below-v must be less than --above-v")
+    if a.below_release_v is not None and (a.below_v is None or a.below_release_v < a.below_v):
+        p.error("--below-release-v requires --below-v and must be at least as high")
+    if a.above_release_v is not None and (a.above_v is None or a.above_release_v > a.above_v):
+        p.error("--above-release-v requires --above-v and must be at most as high")
     if a.max_gap_s is not None and a.max_gap_s <= 0:
         p.error("Maximum sampling gap must be positive")
     if a.hold_s is not None and a.hold_s <= 0:

@@ -1,0 +1,17 @@
+{
+  "title":"电压监控迟滞窗口（合成波形）",
+  "checks":[{
+    "id":"PWR-HYST",
+    "name":"3.3 V 监控器理想比较状态",
+    "tool":"rail",
+    "args":["../../ee-power-emi/assets/rail-hysteresis.csv","--target-v","3.3","--max-gap-s","1e-6",
+            "--below-v","3.28","--below-release-v","3.30","--max-below-s","3e-6",
+            "--above-v","3.32","--above-release-v","3.30","--max-above-s","3.5e-6"],
+    "source":"演示要求，低压状态最多 3 µs，高压状态最多 3.5 µs",
+    "evidence":"两次跌落之间只恢复至 3.29 V，两次过冲之间只回落到 3.31 V",
+    "metrics":[
+      {"path":"excursions.below.longest_s","label":"最长低压状态","unit":"s","max":3e-6},
+      {"path":"excursions.above.longest_s","label":"最长高压状态","unit":"s","max":3.5e-6}
+    ]
+  }]
+}

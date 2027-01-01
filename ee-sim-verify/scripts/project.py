@@ -626,6 +626,10 @@ def markdown(report):
                 if event:
                     details += (f'<br>{label}门限 {event["threshold_v"]:.7g} V，观测 {event["count"]} 段，'
                                 f'截断 {event["clipped"]} 段')
+                    if "strict" in event:
+                        details += (f'，恢复门限 {event["release_v"]:.7g} V，'
+                                    f'无迟滞时 {event["strict"]["count"]} 段，'
+                                    f'初态未知 {len(event["unknown_starts_s"])} 处')
                     hit = event["longest"]
                     if hit:
                         details += (f'，最长观测段 {hit["start_s"]:.7g} 至 {hit["end_s"]:.7g} s，'

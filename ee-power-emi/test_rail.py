@@ -162,3 +162,63 @@ class RailTests(unittest.TestCase):
             self.assertIn("欠压门限 3.28 V",text)
             self.assertIn("单次上限 1.5e-06 s（超限）",text)
             self.assertIn("单次上限 1e-06 s（满足）",text)
+
+    def hyst(self, extra, code=0):
+        p = subprocess.run([sys.executable,ROOT/"scripts/rail.py",ROOT/"assets/rail-hysteresis.csv",
+                            "--target-v","3.3",*extra.split()],text=True,capture_output=True)
+        self.assertEqual(p.returncode,code,p.stderr or p.stdout)
+        self.assertNotIn("Traceback",p.stderr)
+        if code!=2:
+            return json.loads(p.stdout)
+
+    def test_hysteresis_merges_chatter_both_polarities(self):
+        r = self.hyst("--below-v 3.28 --below-release-v 3.3 --max-below-s 3e-6 "
+                      "--above-v 3.32 --above-release-v 3.3 --max-above-s 3.5e-6",1)
+        for key,peak in (("below",3.25),("above",3.35)):
+            e = r["excursions"][key]
+            self.assertEqual((e["count"],e["strict"]["count"]),(1,2))
+            self.assertEqual(e["longest"]["peak_v"],peak)
+            self.assertEqual(e["strict"]["longest_s"],1.35e-6)
+            self.assertEqual(e["longest_s"],3.5e-6)
+        self.assertEqual(r["checks"]["above_s"]["margin"],0)
+        self.assertEqual(r["checks"]["below_s"]["margin"],-.5e-6)
+
+    def test_release_interpolation_and_zero_hysteresis(self):
+        r = self.hyst("--below-v 3.28 --below-release-v 3.295")
+        self.assertEqual(r["excursions"]["below"]["longest"]["end_s"],3.9e-6)
+        self.assertEqual(self.hyst("--above-v 3.32 --above-release-v 3.32"),
+                         self.hyst("--above-v 3.32"))
+
+    def test_unknown_state_at_start_of_capture(self):
+        args = "--start-s 2e-6 --below-v 3.28 --below-release-v 3.30 "
+        r = self.hyst(args+"--max-below-s 3e-6",3)
+        e = r["excursions"]["below"]
+        self.assertEqual(e["unknown_starts_s"],[2e-6])
+        self.assertTrue(e["longest"]["clipped_start"])
+        self.assertEqual(e["longest_s"],1.75e-6)
+        self.assertIsNone(r["checks"]["below_s"]["margin"])
+        self.hyst(args+"--max-below-s 1e-6",1)
+        r = self.hyst("--start-s 2e-6 --below-v 3.24 --below-release-v 3.3 --max-below-s 2e-6",3)
+        self.assertEqual(r["excursions"]["below"]["count"],0)
+        self.assertTrue(r["incomplete"])
+
+    def test_release_and_gap_reset(self):
+        r = self.irregular("--above-v 3.309 --above-release-v 3.3 --max-gap-s 1e-6",3)
+        hit = r["excursions"]["above"]["longest"]
+        self.assertTrue(hit["clipped_end"])
+        self.assertEqual(hit["end_s"],1e-6)
+        r = self.hyst("--below-v 3.28 --below-release-v 3.30 --end-s 2e-6",3)
+        self.assertEqual(r["excursions"]["below"]["longest_s"],1.5e-6)
+        for args in ("--below-release-v 3.30","--above-release-v 3.3",
+                     "--below-v 3.28 --below-release-v 3.27","--above-v 3.32 --above-release-v 3.33"):
+            self.hyst(args,2)
+
+    def test_hysteresis_report(self):
+        import tempfile
+        verify = ROOT.parent/"ee-sim-verify"
+        with tempfile.TemporaryDirectory() as tmp:
+            p = subprocess.run([sys.executable,verify/"scripts/project.py",verify/"assets/rail-hysteresis.json",
+                                "--out","report"],cwd=tmp,text=True,capture_output=True)
+            self.assertEqual(p.returncode,1,p.stderr or p.stdout)
+            text = Path(tmp,"report.md").read_text()
+            self.assertEqual(text.count("恢复门限 3.3 V，无迟滞时 2 段"),2)
