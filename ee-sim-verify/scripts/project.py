@@ -22,6 +22,7 @@ TOOLS = {
     "skew": "ee-sim-verify",
     "check": "ee-sim-verify", "match": "ee-rf", "cascade": "ee-rf", "deembed": "ee-rf", "tdr": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
     "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "stubs": "ee-pcb-layout", "i2c": "ee-pcb-layout",
+    "coupon": "ee-pcb-layout",
     "strobe": "ee-pcb-layout",
     "weave_fit": "ee-pcb-layout",
     "kicad_weave": "ee-pcb-layout",
@@ -129,7 +130,7 @@ def classify(tool, data, code, metrics):
     else:
         status = data["sampled_status"]
     expected = {"within": 0, "unrated": 0, "below": 1, "over": 1, "under": 1,
-                "partial": 3 if tool in ("choke", "norton") else 2, "unconfirmed": 3}
+                "partial": 3 if tool in ("choke", "norton", "coupon") else 2, "unconfirmed": 3}
     if expected[status] != code:
         raise ValueError(f"Inconsistent result: {status}, exit {code}")
     rated = [m for m in metrics if m["rated"]]

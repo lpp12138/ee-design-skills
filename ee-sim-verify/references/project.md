@@ -332,3 +332,22 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 ```
 
 预期当前线宽裕量为 −5 µm，检查项超限。将样例另存为新文件，将标称线宽改成 210 µm 并改用新路径，线宽裕量为 +5 µm，检查项满足。参见[截面参数和适用边界](../../ee-pcb-layout/references/impedance.md#按板厂联合工况选线宽)。
+
+### 记录测试券判读结果
+
+以下检查可加入与示例 project.json 同目录的计划。每张券的窗口、取值规则、原始 CSV 路径和缺测原因见结果 JSON 的 data.coupons。此例故意含一个超过上限的峰值，预期最差裕量 −1 Ω。缺测与超限并存时仍要补测。详见[测试券判读方法](../../ee-pcb-layout/references/impedance.md#批量判读-tdr-测试券)。
+
+```json
+{
+  "id": "PCB-COUPON",
+  "name": "测试券阻抗包络",
+  "tool": "coupon",
+  "args": ["../../ee-pcb-layout/assets/coupon.json"],
+  "evidence": "合成波形，窗口 0.3–0.9 ns",
+  "source": "演示要求 50 ± 5 Ω，按窗口极值判定",
+  "metrics": [
+    {"path": "minimum_margin_ohm", "label": "最差裕量", "unit": "Ω"},
+    {"path": ["coupons", "P01-A", "mean_ohm"], "label": "时间均值", "unit": "Ω"}
+  ]
+}
+```

@@ -28,6 +28,28 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_coupon_coverage(self):
+        assets = ROOT.parent/"ee-pcb-layout/assets"
+        cfg = json.loads((assets/"coupon.json").read_text())
+        cfg["stack"] = str(assets/"stack.json")
+        row = cfg["coupons"][0]
+        row["csv"] = str(assets/"coupon.csv")
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp)/"coupons.json"
+            check = dict(id="TDR", name="coupon", tool="coupon", args=[str(plan)],
+                         metrics=[dict(path="minimum_margin_ohm", unit="Ω")])
+            cfg["coupons"].append(dict(row, id="missing", gate_ns=[0, 2]))
+            plan.write_text(json.dumps(cfg))
+            report, _ = self.execute([check], code=1)
+            result = report["results"][0]
+            self.assertEqual(result["status"], "outside")
+            self.assertTrue(result["incomplete"])
+            self.assertEqual(result["metrics"][0]["value"], -1)
+            cfg["coupons"].pop(0)
+            plan.write_text(json.dumps(cfg))
+            report, _ = self.execute([check], code=3)
+            self.assertEqual(report["counts"], {"incomplete": 1})
+
     def test_incomplete_table_and_dependent_trigger(self):
         checks = [c for c in json.loads(EXAMPLE.read_text())["checks"] if c["id"] in ("CSA-04", "CSA-05")]
         for check in checks:

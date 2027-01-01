@@ -62,3 +62,17 @@ uv run scripts/impedance.py assets/stack_joint.json > joint-report.json
 - `minimum_finished_um` 可约束成品线宽 width_um 和 GCPW 单侧间隙 gap_um。等于下限允许通过。未提供的尺寸不作判定。各候选使用相同标称侧隙和偏移表，即调整线宽时侧地也相应移动。若侧地位置固定，分别建立各截面并重算标称侧隙。
 - 在 `current` 中先读 `violations`，再查 `finished` 下的最小值、裕量和对应工况。示例阻抗约 46.10–52.89 Ω，落在 44–56 Ω 内。最窄 190 µm 比要求少 5 µm，因此当前截面超限。
 - `best_width_um` 只按阻抗裕量排序，本例为 200 µm。`recommended` 仅在满足所有已填条件的候选中按阻抗裕量选取，附带完整截面和延时范围。本例唯一可选线宽为 210 µm。无解时返回 null。修改 nominal 后重新计算，再把当前截面报告传给路径工具。推荐值不会自动替换板上走线或时延。
+
+### 批量判读 TDR 测试券
+
+先与板厂约定测试券结构、参考面、上升时间、校准与探针复测方法、有效时间窗和判定规则。可查阅 [IPC-TM-650 2.5.5.7A 的 TDR 测量步骤](https://www.ipc.org/sites/default/files/test_methods_docs/2-5-5-7a.pdf#page=13)。下面的程序只复核已换算的表观阻抗，无法验证仪器校准、测量不确定度或标准符合性。保留原始波形、拼板批号、测试券位置、仪器设置及参考件记录。
+
+```sh
+python3 scripts/coupon.py assets/coupon.json
+```
+
+1. 在[判读计划](../assets/coupon.json)中用 stack 指向控阻配置。程序只读取对应层的 target_ohm 和 tolerance_ohm。每条记录填写唯一 id、layer、csv、gate_ns、max_step_ns 和 rule。文件路径相对于计划。把板厂 CSV 的时间和阻抗列按[示例](../assets/coupon.csv)换算为 time_ns、apparent_ohm，时间严格递增，阻抗为有限正数。其他列忽略。也可直接读 [VNA 反射数据重建工具](../../ee-rf/references/tdr.md)的 CSV，注明重建参数与数据来源。
+2. gate_ns 为闭区间，避开探头接触和远端回波，时间原点需与波形一致。固定窗口后再判读。两端落在样点之间时按阻抗线性插值。窗内至少两个原始点且两端都有覆盖。任何与窗内重叠的相邻样点间距超过 max_step_ns 时标记缺测。该阈值由项目指定，采样间距不能代表仪器实际分辨率。
+3. mean 按分段直线做梯形积分，再除以窗长。envelope 要求窗内全部样点和插值端点都落在容差内。两者都保留均值、最小值、最大值及极值时间。margin_ohm 按指定规则计算，envelope_margin_ohm 保留最差点裕量。超限后换规则会改变验收依据。
+4. 合成例取 0.3–0.9 ns，均值 50.875 Ω，但 0.7 ns 达 56 Ω，超出 55 Ω 上限 1 Ω。按 envelope 返回 1。先复测探针和参考件，再检查相同位置的成品截面。均值通过无法排除局部异常。
+5. 全部满足返回 0，有超限返回 1，输入错误返回 2，仅有缺测或缺测与满足并存返回 3。超限和缺测并存时 incomplete 仍为 true。worst_id 和 minimum_margin_ohm 只比较覆盖充分的记录，全缺测时都为空。批次结论只覆盖计划内列出的测试券。
