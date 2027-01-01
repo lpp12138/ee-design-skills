@@ -572,6 +572,9 @@ def markdown(report):
                         f'（限值 {sampling["limit_ns"]:g} ns，结束于 CSV 第 {worst["end_line"]} 行）')
         if spec.get("tool") == "iq_balance" and row.get("data"):
             fit = row["data"]
+            if fit.get("correction"):
+                details += f'<br>校正矩阵条件数 {fit["correction"]["condition"]:.5g}'
+                fit = fit["after"]
             if "upper_pct" in fit:
                 details += (f'<br>镜像幅度比 {fit["lower_pct"]:.5g}% 至 {fit["upper_pct"]:.5g}%'
                             f'，上限 {fit["limit_pct"]:.5g}%')

@@ -1,0 +1,18 @@
+{
+  "title": "I/Q 校正独立验证",
+  "checks": [{
+    "id": "IQ-CHECK",
+    "tool": "iq_balance",
+    "name": "固定矩阵跨频偏复测",
+    "args": ["../../ee-rf/assets/iq-check.csv", "../../ee-rf/assets/iq-check.json",
+             "--calibration", "../../ee-rf/assets/iq-balance.csv", "../../ee-rf/assets/iq-balance.json",
+             "--max-condition", "2"],
+    "input_indices": [0],
+    "source": "合成单音，校正后 IRR ≥ 40 dB，计入幅度比误差",
+    "evidence": "以 +73.125 kHz 记录标定，在独立的 −126.25 kHz 记录验证",
+    "metrics": [
+      {"path": "before.irr_db", "label": "校正前 IRR", "unit": "dB"},
+      {"path": "after.irr_db", "label": "校正后 IRR", "unit": "dB"}
+    ]
+  }]
+}

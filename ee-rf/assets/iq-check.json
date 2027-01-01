@@ -1,0 +1,9 @@
+{
+  "center_hz": 2400000000,
+  "sample_rate_hz": 1000000,
+  "offset_hz": -126250,
+  "min_tone_v": 0.05,
+  "max_residual_pct": 0.2,
+  "ratio_error_pct": 0.1,
+  "min_irr_db": 40
+}
