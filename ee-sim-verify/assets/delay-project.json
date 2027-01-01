@@ -1,0 +1,23 @@
+{
+  "title": "双端口时延验收与加密复测",
+  "checks": [
+    {
+      "id": "GD-01", "name": "原扫频的峰峰值误差跨限", "tool": "group_delay",
+      "args": ["../../ee-rf/assets/delay.s2p", "--bound-ns", "20", "--floor-db", "-50",
+               "--phase-error-deg", "1", "--max-ripple-ns", "5"],
+      "source": "示例峰峰值上限为 5 ns",
+      "evidence": "合成短路径，先验上界 20 ns",
+      "metrics": [{"path": "ripple_ns", "label": "峰峰值", "unit": "ns"}]
+    },
+    {
+      "id": "GD-02", "name": "长路径复测时延超限", "tool": "group_delay",
+      "args": ["../../ee-rf/assets/delay.s2p", "--rescan", "../../ee-rf/assets/delay-rescan.s2p",
+               "--bound-ns", "120", "--floor-db", "-50", "--phase-error-deg", "1",
+               "--max-ripple-ns", "6", "--delay-range-ns", "7", "13"],
+      "source": "示例时延 7 至 13 ns，峰峰值上限 6 ns",
+      "evidence": "合成长路径，粗扫与短路径同相，加密到 2 MHz 步进",
+      "sweep": {"required_hz": [1000000000, 1002000000, 1040000000], "max_gap_hz": 2000000},
+      "metrics": [{"path": "worst_delay_window.delay_ns", "label": "最差窗口时延", "unit": "ns"}]
+    }
+  ]
+}

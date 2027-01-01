@@ -162,7 +162,11 @@ def analyze(a):
                   windows=windows, ripple_ns=None, status="incomplete")
     result["band"] = dict(lo_hz=f[0], hi_hz=f[-1], points=len(f),
                           excluded_below=first, excluded_above=len(net.f)-last-1)
+    result["frequency_hz"] = f
     result["delay_range_ns"] = a.delay_range_ns
+    result["worst_delay_window"] = None
+    result["ripple_range_ns"] = None
+    result["min_delay"] = result["max_delay"] = None
     if a.delay_range_ns is not None:
         for w in windows:
             delay, err = w["delay_ns"], w["error_ns"]
@@ -171,6 +175,8 @@ def analyze(a):
         if windows:
             result["worst_delay_window"] = min(windows, key=lambda w: w["margin_ns"])
     if diagnostics is not None:
+        result["original_hz"] = f
+        result["frequency_hz"] = [x for x in nets[1].f.tolist() if f[0] <= x <= f[-1]]
         result["rescan_steps"] = diagnostics
         result["delay_source"] = "rescan_at_original_aperture"
     if rejected or len(windows) < 2:

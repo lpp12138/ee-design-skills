@@ -120,6 +120,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --rer
 | xtiming | [动态串扰](../../ee-rf/references/xtiming.md)，扫描两线相位差，对比上升沿与下降沿的过阈偏移和时间预算 |
 | coupling | [双向串扰](../../ee-rf/references/coupling.md)，S4P、频变限值 CSV、端口顺序和可选最大扫频间隔，汇总 NEXT/FEXT 裕量及超限频点 |
 | passivity | [多端口 Touchstone](../../ee-rf/references/passivity.md)，检查相干最大功率比，可选互易和无损误差上限 |
+| group_delay | [双端口群时延](../../ee-rf/references/group_delay.md)，用通带时延范围、峰峰值和相位误差判断，支持加密复测 |
 | stability | 放大器 S2P，检查带内外无条件稳定判据、双向 μ 裕量和最差端接 |
 | cascade | 按信号方向排列的多个 S2P，复核插损与两端回波损耗 |
 | match_loss | [匹配网络耗散](../../ee-rf/references/match_loss.md)，检查标称值、公差组合和负载净吸收功率 |
@@ -253,7 +254,19 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json \
 - required_hz 和 max_gap_hz 可只用其一。最大间隔只检查相邻点，至少需要两个原始点。要保证两端覆盖，显式列出带边。tolerance_hz 为匹配必测点时允许的绝对频差，默认 0。每个原始点最多匹配一个不同的目标频率。
 - JSON 的 coverage.hz 记录实际分析频率。级联、去嵌入和换能增益的 interpolated_hz 分别记录各级或各输入插值的频率。只要任一输入在该处做了插值，该点就不能满足直接采样要求，也不能用来缩短原始点间隔。direct_count 只反映提供给工具的数据，无法识别仪器内部处理或上游已完成的插值。
 - missing_hz 列出未命中的目标，excess_gaps 列出过大的相邻间隔。已知超限保留，另注覆盖不全。仅有覆盖缺口时判定证据不足。报告对比会检查完整频率序列、插值位置与 sweep 条件，任何变化都会停止对该项计算改善量，即使两版极值相近。
-- 支持 check 的 rf 和 emi 模式、skew、edge、xtiming、match、match_loss、cascade、deembed、osl、feed、passivity、stability、transducer、coupling、prescan、modes、insertion、interaction、norton 和 choke。modes 和 prescan 使用可评估频点，norton 使用通过独立验证的点，choke 使用参与预测的点。通用 SPICE 结果的横轴可能是时间，不能直接套用此规则。
+- 支持 check 的 rf 和 emi 模式、skew、group_delay、edge、xtiming、match、match_loss、cascade、deembed、osl、feed、passivity、stability、transducer、coupling、prescan、modes、insertion、interaction、norton 和 choke。modes 和 prescan 使用可评估频点，norton 使用通过独立验证的点，choke 使用参与预测的点。通用 SPICE 结果的横轴可能是时间，不能直接套用此规则。
+
+### 双端口群时延验收
+
+在仓库根目录运行[双路径合成示例](../assets/delay-project.json)。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/delay-project.json --out reports/delay
+```
+
+- GD-01 的峰峰值估计为 4 ns，误差范围约 2.89–5.11 ns，跨过 5 ns 限值，证据不足。GD-02 使用加密复测，峰峰值满足 6 ns 上限，最差窗口时延约 112 ns，超过示例允许范围。整份计划预期退出 1。
+- 在 args 中使用 --delay-range-ns 和 --max-ripple-ns，保留测量误差判定。metrics 中重复设置 min 或 max 会额外比较所选字段的数值。若没有工具限值或额外指标限值，完整测量按未评级处理。缺测、孔径不一致或误差跨限按证据不足处理。有效窗口已经明确超限时仍保留超限结论，并记录其余不确定性。
+- sweep 检查分析带内实际输入的频点，窗口中心不能代替实测点。复测时 coverage.hz 使用加密后的频点，coverage.original_hz 保留窗口端点所在的原始网格。任一网格变化都会停止跨版改善量计算。频点覆盖与相位可用性分开检查，完整网格仍可能存在低幅度缺口。
 
 ### 复现一次漏测
 

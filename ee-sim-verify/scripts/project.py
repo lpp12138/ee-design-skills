@@ -35,6 +35,7 @@ TOOLS = {
     "eye": "ee-pcb-layout",
     "crystal": "ee-pcb-layout",
     "crosstalk": "ee-pcb-layout",
+    "group_delay": "ee-rf",
     "frontend": "ee-rf",
     "blockers": "ee-rf",
     "receiver": "ee-rf",
@@ -123,7 +124,18 @@ def metric(data, spec):
 
 
 def classify(tool, data, code, metrics):
-    if tool == "pdn":
+    if tool == "group_delay":
+        # The standalone CLI returns 1 for both inconclusive and failed measurements.
+        status = data["status"]
+        if status not in ("measured", "within", "over", "uncertain", "incomplete", "mixed_aperture"):
+            raise ValueError(f"Unknown delay status: {status}")
+        if code != int(status not in ("within", "measured")):
+            raise ValueError(f"Inconsistent delay result: {status}, exit {code}")
+        status = {"measured": "unrated", "uncertain": "unconfirmed", "incomplete": "unconfirmed",
+                  "mixed_aperture": "unconfirmed"}.get(status, status)
+        if status == "unconfirmed":
+            code = 3
+    elif tool == "pdn":
         status = data["cases"][data["worst_case"]]["status"]
     elif tool in ("fft", "match", "pattern"):
         status = "unrated"
@@ -141,6 +153,10 @@ def classify(tool, data, code, metrics):
     outside = code == 1 or (tool == "prescan" and data["below_reserve"] > 0)
     outside |= any(m["margin"] is not None and m["margin"] < 0 for m in rated)
     incomplete = code in (2, 3) or data.get("incomplete", False) or any(m["value"] is None for m in rated)
+    if tool == "group_delay":
+        window_states = {w.get("delay_status") for w in data["windows"]}
+        outside |= "over" in window_states
+        incomplete |= "uncertain" in window_states or data.get("ripple_status") == "uncertain"
     if tool == "skew" and data.get("skew_unconfirmed"):
         incomplete = True
     if outside:
@@ -478,6 +494,8 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
                             record["status"] = "incomplete"
         coverage = assess(tool, data, item.get("sweep"))
         if coverage is not None:
+            if tool == "group_delay" and "original_hz" in data:
+                coverage["original_hz"] = data["original_hz"]
             record["coverage"] = coverage
             if coverage["incomplete"]:
                 record["incomplete"] = True
@@ -564,6 +582,29 @@ def markdown(report):
                         f'，复数误差超限 {diff["violations"]} 点')
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
+        if spec.get("tool") == "group_delay" and "band" in row.get("data", {}):
+            data = row["data"]
+            band = data["band"]
+            labels = {"within": "满足", "over": "超限", "measured": "未设限",
+                      "uncertain": "误差跨限", "incomplete": "窗口不足或缺测",
+                      "mixed_aperture": "孔径不一致"}
+            details += (f'<br>{data["trace"]} {frequency_label(band["lo_hz"])} 至 '
+                        f'{frequency_label(band["hi_hz"])} Hz，{len(data["windows"])} 个有效窗口，'
+                        f'{labels[data["status"]]}')
+            if "rescan_steps" in data:
+                turns = sum(bool(s["extra_phase_turns"]) for s in data["rescan_steps"])
+                details += f'<br>加密复测，{turns} 段检出整圈差异'
+            if data["ripple_range_ns"] is not None:
+                low, high = data["ripple_range_ns"]
+                details += f'<br>峰峰值范围 {low:.6g} 至 {high:.6g} ns，{labels[data["ripple_status"]]}'
+            w = data["worst_delay_window"]
+            if w:
+                details += (f'<br>最差时延窗口中心 {frequency_label(w["center_hz"])} Hz，'
+                            f'孔径 {frequency_label(w["aperture_hz"])} Hz，'
+                            f'{w["delay_ns"]:.6g} ± {w["error_ns"]:.6g} ns，{labels[w["delay_status"]]}')
+            for step in data["rejected_steps"][:3]:
+                details += (f'<br>无效区间 {frequency_label(step["lo_hz"])} 至 '
+                            f'{frequency_label(step["hi_hz"])} Hz，{cell(step["reason"])}')
         if spec.get("tool") == "stability" and row.get("data",{}).get("coverage"):
             audit = row["data"]["coverage"]
             if audit["limit_hz"] is not None:
