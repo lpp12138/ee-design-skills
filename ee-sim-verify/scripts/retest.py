@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 import tempfile
 
+from retest_iq import write_iq
 from sweep import hz_decimal, missing_targets
 
 
@@ -112,6 +113,9 @@ def write_plan(paths, stream):
     counts, unresolved, calibration_issues = {}, {}, {}
     for key in keys:
         rows = [report[key] for report in reports if key in report]
+        if any(r["spec"]["tool"] == "iq_sweep" for r in rows):
+            unresolved[key] = "use_iq_mode"
+            continue
         if not any("coverage" in r or "sweep" in r["spec"] for r in rows):
             continue
         if (len(rows) != len(reports) or any("coverage" not in r for r in rows)
@@ -207,6 +211,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--iq", action="store_true", help="List I/Q tone and calibration requests")
     mode.add_argument("--coupons", action="store_true", help="List out-of-limit or unresolved coupons")
     mode.add_argument("--align-with", type=Path, help="Also request a shared direct grid for a second report")
     parser.add_argument("--out", type=Path, required=True, help="CSV of requested points by input")
@@ -217,13 +222,16 @@ def main():
             raise ValueError("Use two different reports for alignment")
         if args.out.resolve() in {p.resolve() for p in paths}:
             raise ValueError("Use a separate CSV output")
-        if args.coupons and args.out.exists():
-            raise ValueError("Choose an unused CSV path for coupon requests")
+        if (args.coupons or args.iq) and args.out.exists():
+            raise ValueError("Choose an unused CSV path for retest requests")
         args.out.parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=args.out.parent) as tmp:
             staged = Path(tmp)/"requests.csv"
             with staged.open("w", newline="", encoding="utf-8") as stream:
-                summary = write_coupons(args.report, stream) if args.coupons else write_plan(paths, stream)
+                if args.iq:
+                    summary = write_iq(load(args.report), stream, fill_gap)
+                else:
+                    summary = write_coupons(args.report, stream) if args.coupons else write_plan(paths, stream)
             staged.replace(args.out)
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError, csv.Error) as exc:
         parser.error(str(exc))

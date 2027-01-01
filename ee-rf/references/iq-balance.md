@@ -60,3 +60,5 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/iq-sweep.json --ou
 - 各频偏应使用独立记录。禁止重复频偏、相同样点序列和同文件重叠区间。SigMF 应保持同一通道。复测时使用同一组标定系数，不能按验证结果逐点重新调参。不同文件中局部复制的片段仍需人工核对。
 - missing_hz、unconfirmed_hz 和 failed_hz 分别记录缺测、待复核和已确认超限的绝对射频频率。frequency_hz 仅含可判定频点，包括已超限频点。项目的 sweep.required_hz 也使用绝对频率。worst 给出可判定点中最小的镜像幅度比裕量，单位为百分点。报告不插值，不推断频点之间的性能。
 - 存在超限时返回 1，同时保留 incomplete 标记。没有确认超限但存在缺测、误差跨限或不可信拟合时返回 3。只有全部计划点满足才返回 0。应保留原始计划和校正时的硬件状态，改动覆盖范围时单独记录。
+
+从项目 JSON 用 [retest.py --iq](../../ee-sim-verify/references/project.md#导出-iq-单音复测清单) 导出带频偏、历史采样区间和标定指纹的 CSV。先处理共用标定异常，再按记录质量与验收结果安排复测。

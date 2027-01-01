@@ -382,3 +382,23 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/staircase-audit.js
 ```
 
 预期自动运行 ADC-PLAN，得到每阶 34 次、最低 28 票。示例数据每阶只有 3 次，ADC-READ 标为证据不足，项目退出 3。若采样次数搜索无解，上游超限且下游标为证据不足。版本比较会核对原计划与设定点容差，避免用更少的实际采样阶数放宽统计门槛。
+
+### 导出 I/Q 单音复测清单
+
+在仓库根目录先生成[跨频偏报告](../assets/iq-sweep.json)，再从保存的 JSON 导出。第一条预期返回 1，第二条预期返回 0。导出成功仅表示复测任务已列出，原始超限仍需处理。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/iq-sweep.json --out reports/iq
+python3 ee-sim-verify/scripts/retest.py reports/iq.json --iq --out reports/iq-retest.csv
+```
+
+| 原因 | 射频频率 | 有符号基带偏移 | 操作 |
+| --- | ---: | ---: | --- |
+| missing_capture | 2 400 126 250 Hz | +126 250 Hz | 补采此前缺失的单音 |
+| outside_limit | 2 400 321 250 Hz | +321 250 Hz | 复查源和增益，独立复测已超限的单音 |
+
+- --iq 只处理 iq_sweep 检查。使用未占用的 CSV 路径，脚本只读取报告，不会打开原始录制、控制仪器或更新计划。通用模式遇到 I/Q 扫频检查会返回 use_iq_mode，以免误把 JSON 配置当作录制文件。
+- stage 区分 calibration 和 verification。校正矩阵条件数过大或标定信号不可用时，先处理唯一的标定请求，再用新系数重跑所有验证记录。原数据仍可用时无需逐点重新采集。无效标定、执行错误、无法实现的必测频率等会使导出返回 3，查看 unresolved 和已生成的 CSV。
+- 先核对中心频率、采样率、目标 IRR、镜像比误差以及 calibration_sha256。plan、source_path 和 calibration_path 沿用报告中的原始路径，相对路径以项目计划目录为基准。没有旧记录时 source_path 为空。SigMF 另保留数据文件、通道、采集段、首个样点和长度，原始样点编号从零开始。
+- 同一频率有多项质量问题时用 + 连接。rail_samples+residual 表示触及量程端点且拟合残差过大，应先查增益、削顶和实际频偏。uncertainty 需要检查误差界限与测量链，仅重复采集未必能缩小不确定度。
+- 项目额外必测点与最大频率间隔生成 required 和 gap 请求。计算间隔时计入将要补测的频点，避免重复安排。若自动加密恰好落在中心频率，改为两侧各取一点。显式要求零频偏、奈奎斯特边界或带外时需先修订计划。复测时将新频偏和文件写回 targets，再运行项目验证覆盖情况。
