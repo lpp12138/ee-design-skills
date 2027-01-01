@@ -1,0 +1,112 @@
+"""Measure threshold excursions on piecewise-linear samples and plot both quiet ports."""
+import math
+from xml.sax.saxutils import escape
+
+
+def excursions(rows, column, limit):
+    events = []
+    for sign in (1, -1):
+        t, v = rows[0][0], sign*rows[0][column]
+        start = t if v > limit else None
+        clipped = start is not None
+        peak = (v, t)
+        for row in rows[1:]:
+            time, value = row[0], sign*row[column]
+            if (v > limit) != (value > limit):
+                cross = t+(time-t)*(limit-v)/(value-v)
+                if value > limit:
+                    start, peak = cross, (value, time)
+                else:
+                    events.append((start, cross, sign*peak[0], peak[1], clipped, False))
+                    start, clipped = None, False
+            if value > peak[0]:
+                peak = (value, time)
+            t, v = time, value
+        if start is not None:
+            events.append((start, t, sign*peak[0], peak[1], clipped, True))
+    pulses = [dict(start_ps=a, end_ps=b, duration_ps=b-a, peak_mv=v, peak_ps=t,
+                   clipped_start=left, clipped_end=right) for a, b, v, t, left, right in sorted(events)]
+    return dict(excursions=pulses, total_over_ps=math.fsum(p["duration_ps"] for p in pulses),
+                longest_over_ps=max((p["duration_ps"] for p in pulses), default=0),
+                over_at_end=abs(rows[-1][column]) > limit)
+
+
+def envelope(rows, column, x):
+    """Preserve both extrema and their time order in each display pixel."""
+    bucket = []
+    pixel = None
+    for row in rows:
+        pos = int(x(row[0]))
+        if pixel != pos and bucket:
+            yield from sorted({bucket[0], bucket[-1], min(bucket), max(bucket)}, key=lambda p: p[1])
+            bucket = []
+        pixel = pos
+        bucket.append((row[column], row[0]))
+    yield from sorted({bucket[0], bucket[-1], min(bucket), max(bucket)}, key=lambda p: p[1])
+
+
+def plot(path, report, rows):
+    ink, mute, red = "#142e42", "#466074", "#b32740"
+    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="780" viewBox="0 0 1120 780" '
+           'font-family="Arial, sans-serif" role="img"><title>Quiet line noise and threshold crossings</title>',
+           '<rect width="1120" height="780" fill="white"/>']
+
+    def label(x, y, text, size=15, color=ink, anchor="start", bold=False):
+        weight = 700 if bold else 400
+        text = "".join(ch if ch.isprintable() else " " for ch in text)
+        out.append(f'<text x="{x}" y="{y}" font-size="{size}" fill="{color}" text-anchor="{anchor}" '
+                   f'font-weight="{weight}">{escape(text)}</text>')
+
+    def line(a, b, c, d, color, dash="none"):
+        out.append(f'<path d="M{a} {b} L{c} {d}" stroke="{color}" stroke-dasharray="{dash}"/>')
+
+    run = report["run"]
+    label(36, 42, "Coupled line step response", 25, bold=True)
+    names = " → ".join(str(run[k])[:28] for k in ("aggressor", "victim"))
+    label(1084, 41, names, 16, mute, "end")
+    label(36, 74, f'{run["layer"][:20]}    /    {run["length_mm"]:.5g} mm parallel    /    '
+          f'{run["gap_mm"]:.5g} mm gap    /    {report["model"]["rise_ps"]:g} ps rise    /    '
+          f'{report["even_ps"]:.5g} ps even    /    {report["odd_ps"]:.5g} ps odd', 16, mute)
+    left, right = rows[0][0], rows[-1][0]
+
+    def x(t):
+        return 92+972*(t-left)/(right-left)
+
+    for key, column, top, color in (("next", 3, 108, "#086895"), ("fext", 4, 405, "#6442a7")):
+        data = report[key]
+        limit = data["limit_mv"]
+        peak = data["peak_mv"]
+        scale = 80/max(limit, abs(peak))
+        mid = top+145
+        label(36, top+16, key.upper()+"  /  mV", 18, color, bold=True)
+        label(207, top+16, f'{peak:+.5g} mV at {data["peak_ps"]:.5g} ps', 16, bold=True)
+        label(552, top+16, f'Limit ±{limit:g} mV', 16, mute)
+        status = "Within limit"
+        if data["excursions"]:
+            status = f'{data["total_over_ps"]:.5g} ps over limit'
+            if data["over_at_end"]:
+                status += " (open)"
+        label(1084, top+16, status, 16, red if data["excursions"] else "#12735a", "end", True)
+        out.append(f'<rect x="92" y="{mid-100}" width="972" height="200" fill="#f1f5f8"/>')
+        for pulse in data["excursions"]:
+            a, b = x(pulse["start_ps"]), x(pulse["end_ps"])
+            out.append(f'<rect x="{a:.3f}" y="{mid-100}" width="{max(.5,b-a):.3f}" height="200" '
+                       f'fill="#f9ced6"><title>{pulse["duration_ps"]:.6g} ps over limit</title></rect>')
+        for i in range(9):
+            t = report["observe_ps"]*i/8
+            line(x(t), mid-100, x(t), mid+100, "#d1dfe9")
+            label(x(t), mid+121, f"{t:.5g}", 13, mute, "middle")
+        for sign in (1, 0, -1):
+            y = mid-sign*80
+            label(80, y+5, f"{sign*80/scale:.4g}", 13, mute, "end")
+            if sign:
+                y = mid-sign*limit*scale
+                line(92, y, 1064, y, red, "6 5")
+            else:
+                line(92, y, 1064, y, "#9bb1c3")
+        points = " ".join(f"{x(t):.2f},{mid-v*scale:.2f}" for v, t in envelope(rows, column, x))
+        out.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.4"/>')
+        out.append(f'<circle cx="{x(data["peak_ps"]):.2f}" cy="{mid-peak*scale:.2f}" r="4" fill="{color}"/>')
+    label(36, 714, "Time from start of drive edge (ps)     •     Dashed limits     •     Shaded intervals exceed limit", 15, mute)
+    label(36, 750, "Lossless modal model    /    "+report["model_source"][:78], 14, mute)
+    path.write_text("\n".join(out+["</svg>", ""]), encoding="utf-8")

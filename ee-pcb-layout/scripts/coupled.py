@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 
 import sexpdata
+from coupled_wave import excursions, plot
 from crosstalk import analyze
 from kicad_routes import children, field
 from return_path import attr, net_name
@@ -132,7 +133,8 @@ quit
         peak = max(rows, key=lambda r: abs(r[column]))
         values = [r[column] for r in rows]
         report[key] = dict(min_mv=min(values), max_mv=max(values), peak_mv=peak[column],
-                           peak_ps=peak[0], limit_mv=limit, margin_mv=limit-abs(peak[column]))
+                           peak_ps=peak[0], limit_mv=limit, margin_mv=limit-abs(peak[column]),
+                           **excursions(rows, column, limit))
     report["sampled_status"] = "over" if any(report[k]["margin_mv"] < 0 for k in ("next","fext")) else "within"
     return report, deck, rows
 
@@ -152,8 +154,16 @@ if __name__ == "__main__":
         output = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
         if args.out:
             args.out.mkdir()
+            plot(args.out/"wave.svg", result, wave)
             (args.out/"pair.cir").write_text(circuit)
             (args.out/"report.json").write_text(output+"\n")
+            with (args.out/"excursions.csv").open("w", newline="") as f:
+                writer = csv.DictWriter(f, fieldnames=["port", "start_ps", "end_ps", "duration_ps",
+                                                      "peak_mv", "peak_ps", "clipped_start", "clipped_end"])
+                writer.writeheader()
+                for port in ("next", "fext"):
+                    for event in result[port]["excursions"]:
+                        writer.writerow(dict(port=port, **event))
             with (args.out/"wave.csv").open("w", newline="") as f:
                 writer = csv.writer(f)
                 writer.writerow(["time_ps","aggressor_near_v","aggressor_far_v","next_mv","fext_mv"])

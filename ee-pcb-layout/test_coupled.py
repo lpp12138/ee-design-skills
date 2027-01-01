@@ -4,6 +4,9 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from xml.etree import ElementTree
+
+from scripts.coupled_wave import envelope, excursions
 
 ROOT = Path(__file__).resolve().parent
 BOARD = (ROOT/"assets/crosstalk.kicad_pcb").read_text()
@@ -34,6 +37,18 @@ class CoupledTests(unittest.TestCase):
         self.assertLess(report["fext"]["margin_mv"], 0)
         folder = self.path/"sim"
         self.assertEqual(json.loads((folder/"report.json").read_text()), report)
+        self.assertFalse(report["next"]["excursions"])
+        event, = report["fext"]["excursions"]
+        self.assertAlmostEqual(event["start_ps"], 84.06, delta=.1)
+        self.assertAlmostEqual(event["duration_ps"], 56.65, delta=.15)
+        self.assertFalse(event["clipped_end"])
+        with (folder/"excursions.csv").open() as f:
+            exported, = csv.DictReader(f)
+        self.assertEqual(exported["port"], "fext")
+        self.assertEqual(float(exported["duration_ps"]), event["duration_ps"])
+        tree = ElementTree.parse(folder/"wave.svg")
+        self.assertEqual(len(tree.findall(".//{*}polyline")), 2)
+        self.assertIn("ps over limit", "".join(tree.getroot().itertext()))
         self.assertIn("Teven", (folder/"pair.cir").read_text())
         with (folder/"wave.csv").open() as f:
             rows = list(csv.DictReader(f))
@@ -91,3 +106,32 @@ class CoupledTests(unittest.TestCase):
                 self.run_case(2)
                 self.cfg[key] = old
         self.run_case(2, BOARD.replace("(width 0.2)", "(width 0.25)", 1))
+
+class PulseTests(unittest.TestCase):
+    def test_two_polarities_in_one_interval(self):
+        result = excursions([(0, 4), (12, -4)], 1, 2)
+        first, last = result["excursions"]
+        self.assertEqual((first["end_ps"], last["start_ps"]), (3, 9))
+        self.assertTrue(first["clipped_start"])
+        self.assertTrue(last["clipped_end"])
+        self.assertTrue(result["over_at_end"])
+        self.assertEqual((first["peak_mv"], last["peak_mv"]), (4, -4))
+        self.assertEqual(result["total_over_ps"], 6)
+        self.assertEqual(result["longest_over_ps"], 3)
+
+    def test_strict_threshold_and_nonuniform_samples(self):
+        result = excursions([(0, 0), (1, 1), (3, -1), (6, 1)], 1, 1)
+        self.assertFalse(result["excursions"])
+        rows = [(0, 1), (1, 3), (3, 1), (4, 2), (7, 0), (8, 0)]
+        result = excursions(rows, 1, 1)
+        first, last = result["excursions"]
+        self.assertFalse(first["clipped_start"])
+        self.assertEqual(first["duration_ps"], 3)
+        self.assertEqual(last["duration_ps"], 2.5)
+        self.assertEqual(last["peak_ps"], 4)
+        self.assertFalse(result["over_at_end"])
+
+    def test_plot_keeps_narrow_spikes(self):
+        rows = [(0, 0), (.1, 1), (.2, 5), (.3, -4), (.9, 0), (1, 2)]
+        self.assertEqual(list(envelope(rows, 1, lambda t: t)),
+                         [(0, 0), (5, .2), (-4, .3), (0, .9), (2, 1)])
