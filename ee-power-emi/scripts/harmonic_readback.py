@@ -70,9 +70,36 @@ def inspect_window(window, sweep, step, threshold):
     return result
 
 
-def review(report, sweeps, step, threshold, error):
+def check_background(sweep, peak, level, step, radius, minimum):
+    """Compare against the largest off-state sample bracketing the search band."""
+    freq, levels = sweep
+    lo, hi = max(0, peak-radius), peak+radius
+    start, stop = bisect_right(freq, lo)-1, bisect_left(freq, hi)
+    result = dict(band_hz=[float(lo), float(hi)])
+    if start < 0 or stop == len(freq):
+        return dict(result, issue="background_missing")
+    for i in range(start, stop):
+        if freq[i+1]-freq[i] > step:
+            return dict(result, issue="background_gap", gap_hz=[float(freq[i]), float(freq[i+1])])
+    # Zero radius requests an exact bin, never an interpolated background.
+    if bisect_left(freq, lo) == bisect_right(freq, hi):
+        return dict(result, issue="background_no_sample")
+    worst = max(range(start, stop+1), key=levels.__getitem__)
+    delta = level-levels[worst]
+    return dict(result, sampled_hz=[float(freq[start]), float(freq[stop])],
+                worst_hz=float(freq[worst]), worst_dbuv=float(levels[worst]),
+                contrast_db=float(delta), margin_db=float(delta-minimum),
+                issue="background_overlap" if delta < minimum else None)
+
+
+def review(report, sweeps, step, threshold, error, background=None, radius=None, minimum=None):
     if step <= 0 or error < 0:
         raise ValueError("Require positive maximum step and nonnegative frequency error")
+    if background is None:
+        if radius is not None or minimum is not None:
+            raise ValueError("Background settings require an off-state sweep")
+    elif radius is None or minimum is None or radius < 0 or minimum <= 0:
+        raise ValueError("Supply a nonnegative background radius and positive minimum contrast")
     plan = report["retest"]
     windows, tracks, owners = [], {}, {}
     for gap in plan["unresolved"]:
@@ -81,7 +108,14 @@ def review(report, sweeps, step, threshold, error):
         state = window["state"]
         result = inspect_window(window, sweeps.get(state, ([], [])), step, threshold)
         peaks = result.pop("peaks")
-        result["peaks"] = [dict(hz=float(f), level_dbuv=float(y)) for f, y in peaks]
+        checks = {}
+        result["peaks"] = []
+        for f, y in peaks:
+            point = dict(hz=float(f), level_dbuv=float(y))
+            if background is not None:
+                checks[f] = check_background(background.get(state, ([], [])), f, y, step, radius, minimum)
+                point["background"] = checks[f]
+            result["peaks"].append(point)
         windows.append(result)
         for target in window["targets"]:
             key = state, target["track"]
@@ -90,6 +124,8 @@ def review(report, sweeps, step, threshold, error):
             lo, hi = target["predicted_hz"]
             for f, y in peaks:
                 if f+error >= lo and f-error <= hi:
+                    if f in checks and checks[f]["issue"]:
+                        issues.add(checks[f]["issue"])
                     owners.setdefault((state, f), set()).add(key)
                     matches.setdefault(f, []).append(target)
     proposals = []
@@ -106,6 +142,8 @@ def review(report, sweeps, step, threshold, error):
                               issues=sorted(issues), matches=[dict(hz=float(f), targets=targets)
                                                              for f, targets in sorted(matches.items())]))
     return dict(max_step_hz=float(step), threshold_dbuv=float(threshold), error_hz=float(error),
+                background=None if background is None else dict(radius_hz=float(radius),
+                                                               minimum_contrast_db=float(minimum)),
                 windows=windows, proposals=proposals)
 
 
@@ -117,6 +155,9 @@ def main():
     parser.add_argument("--mix-order", type=int)
     for name in ("retest-padding-hz", "max-step-hz", "threshold-dbuv", "error-hz"):
         parser.add_argument("--"+name, required=True)
+    parser.add_argument("--background", type=Path, help="Matched off-state sweep")
+    parser.add_argument("--background-radius-hz")
+    parser.add_argument("--min-contrast-db")
     parser.add_argument("--draft", type=Path)
     args = parser.parse_args()
     try:
@@ -124,8 +165,13 @@ def main():
                         padding=args.retest_padding_hz)
         original = {} if args.draft else None
         sweeps = read_sweeps(args.sweeps, report["states"], original)
+        if args.background and args.background.samefile(args.sweeps):
+            parser.error("Use a distinct off-state sweep")
+        off = read_sweeps(args.background, report["states"]) if args.background else None
         result = review(report, sweeps, value(args.max_step_hz), value(args.threshold_dbuv),
-                        value(args.error_hz))
+                        value(args.error_hz), off,
+                        value(args.background_radius_hz) if args.background_radius_hz is not None else None,
+                        value(args.min_contrast_db) if args.min_contrast_db is not None else None)
         if args.draft:
             if args.draft.suffix.lower() != ".csv":
                 parser.error("Use a new .csv for the draft")

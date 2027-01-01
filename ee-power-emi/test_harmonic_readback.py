@@ -88,3 +88,49 @@ class ReadbackTests(unittest.TestCase):
             self.path.write_text("state,hz,level_dbuv\n"+rows)
             with self.assertRaises(ValueError):
                 read_sweeps(self.path, ["C"])
+
+    def test_background_draft(self):
+        cmd = [sys.executable, ROOT/"scripts/harmonic_readback.py", OBS, SWEEP,
+               "--max-order", "10", "--mix-order", "3", "--retest-padding-hz", "1000",
+               "--max-step-hz", "250", "--threshold-dbuv", "35", "--error-hz", "500",
+               "--background", ROOT/"assets/harmonics-off.csv", "--background-radius-hz", "500",
+               "--min-contrast-db", "6", "--draft", self.path]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        result = json.loads(proc.stdout)
+        bg = result["windows"][1]["peaks"][0]["background"]
+        self.assertEqual((bg["worst_hz"], bg["contrast_db"], bg["margin_db"]), (30250, 3, -3))
+        self.assertEqual(result["proposals"][1]["issues"], ["background_overlap"])
+        rows = screen(self.path, 10, mix_order=3)["tracks"]
+        self.assertEqual({r["id"]: r["missing_states"] for r in rows},
+                         {"Beat": [], "IM3": ["C"], "Sum": []})
+        cmd[cmd.index("--background")+1] = SWEEP
+        proc = subprocess.run(cmd[:-2], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 2)
+        self.assertIn("distinct off-state", proc.stderr)
+
+    def test_background_missing_and_gap(self):
+        off = read_sweeps(ROOT/"assets/harmonics-off.csv", self.report["states"])
+        f, y = off["C"]
+        idx = f.index(30250)
+        f.pop(idx)
+        y.pop(idx)
+        for bg, issue in [(off, "background_gap"), ({}, "background_missing")]:
+            result = review(self.report, self.sweep, 250, 35, 500, bg, 500, 6)
+            self.assertIn(issue, result["proposals"][1]["issues"])
+
+    def test_background_brackets_and_exact_bin(self):
+        from scripts.harmonic_readback import check_background
+        sweep = ([1, 3, 5, 7], [20, 45, 30, 10])
+        check = check_background(sweep, 5, 51, 2, 1, 6)
+        self.assertEqual(check["sampled_hz"], [3, 7])
+        self.assertEqual(check["margin_db"], 0)
+        self.assertIsNone(check["issue"])
+        self.assertEqual(check_background(sweep, 5, 51, 2, 0, 6)["contrast_db"], 21)
+        self.assertEqual(check_background(sweep, 4, 51, 2, 0, 6)["issue"], "background_no_sample")
+        self.assertEqual(check_background(sweep, 3, 44, 2, 0, 6)["contrast_db"], -1)
+
+    def test_background_arguments(self):
+        for args in ((None, 1, 2), ({}, None, 2), ({}, 1, None), ({}, -1, 2), ({}, 1, 0)):
+            with self.assertRaises(ValueError):
+                review(self.report, self.sweep, 250, 35, 500, *args)

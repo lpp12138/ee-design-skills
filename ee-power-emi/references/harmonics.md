@@ -153,3 +153,26 @@ python3 scripts/harmonics.py draft.csv --max-order 10 --mix-order 3 \
 | invalid_lower_bound | 检查测频误差是否大于或等于峰频 |
 
 任一相关窗口未覆盖时，即使其他窗口找到峰也保留复核状态。同一合并窗口的采样问题会影响该窗口内的所有目标。--draft 仅把无上述问题的唯一匹配追加到原表副本。复核时检查原始波形、背景和联合拟合结果。草稿不覆盖原文件，也不会把未检出记为零。退出码 0 表示没有待复核项，1 表示仍有待复核项，2 表示输入或输出错误。
+
+## 用关机背景核对复扫峰
+
+在相同布置下关闭被测设备，保留工况标签，重复扫频。两份 CSV 使用相同测量面和单位。先人工核对线束、接收机设置、校准和采集时间。背景只用于排查重叠，不能通过两个 dBµV 读数相减求出被测设备单独的发射电平。参见[预扫的测量布置](prescan.md#先确定比较对象)。
+
+```sh
+python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonics-sweep.csv \
+  --max-order 10 --mix-order 3 --retest-padding-hz 1000 \
+  --max-step-hz 250 --threshold-dbuv 35 --error-hz 500 \
+  --background assets/harmonics-off.csv --background-radius-hz 500 \
+  --min-contrast-db 6 --draft background-draft.csv
+```
+
+这个合成案例预期退出码为 1。开机时 IM3 的峰在 30 kHz，幅值为 48 dBµV。关机后同一频点只有 20 dBµV，但 30.25 kHz 有一个 45 dBµV 的峰。检查 ±500 Hz 后，差值只有 3 dB，比示例要求低 3 dB。因此草稿只补入 Beat 和 Sum，IM3 留待复核。示例中的 6 dB 由使用者设定，不是通用合规判据。
+
+启用 --background 时必须同时指定搜索半径和最小正差值。按两次测频误差、重复性和可能漂移选半径。半径为零时只接受完全相同的频点。对每个开机峰，工具按相同工况选取覆盖搜索带的背景样点，包含紧邻两端的包围点，取最高读数。若两次频率网格错开，这种处理可能偏保守。查看 band_hz、sampled_hz 和 worst_hz 核对实际使用范围。
+
+- background_missing 表示缺少该工况或未覆盖完整搜索带。
+- background_gap 表示背景采样间隔超过 --max-step-hz。
+- background_no_sample 表示搜索带内无实测点，不能只靠带外读数判断。
+- background_overlap 表示开机读数减去最高背景读数小于要求。恰好等于要求时允许通过这项检查。
+
+任一相关候选出现上述问题时，该轨迹不写入草稿。若未提供关机背景，报告中的 background 为 null，仍需另行排除环境干扰。单次背景记录无法反映间歇性外部信号或长期漂移。
