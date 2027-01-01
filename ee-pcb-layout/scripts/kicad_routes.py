@@ -180,7 +180,7 @@ def main():
         if args.stack_report:
             model = json.loads(args.stack_report.read_text(encoding="utf-8-sig"))
             print(f"Using nominal group delays at {model['frequency_hz']} Hz, "
-                  f"impedance status: {model['status']}", file=sys.stderr)
+                  f"cross-section status: {model['status']}", file=sys.stderr)
         rows = extract(board, json.loads(args.config.read_text(encoding="utf-8-sig")), model)
     except (ValueError, OSError, TypeError, IndexError, AttributeError,
             sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:

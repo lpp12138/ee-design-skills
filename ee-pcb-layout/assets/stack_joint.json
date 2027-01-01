@@ -1,0 +1,19 @@
+{
+  "frequency_hz": 1000000000,
+  "layers": {
+    "B.Cu": {
+      "model": "gcpw",
+      "target_ohm": 50,
+      "tolerance_ohm": 6,
+      "nominal": {"width_um": 200, "height_um": 100, "gap_um": 150, "copper_um": 18, "dk": 4.2},
+      "variation": {"height_um": 5, "dk": 0.15},
+      "joint_offsets": {
+        "narrow": {"width_um": -10, "gap_um": 8},
+        "center": {"width_um": 0, "gap_um": 0},
+        "wide": {"width_um": 6, "gap_um": -5}
+      },
+      "minimum_finished_um": {"width_um": 195, "gap_um": 140},
+      "candidate_widths_um": [180, 190, 200, 210, 220]
+    }
+  }
+}

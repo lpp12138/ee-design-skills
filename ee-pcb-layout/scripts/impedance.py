@@ -14,6 +14,8 @@ import skrf as rf
 
 
 def positive(x, zero=False):
+    if isinstance(x, bool):
+        raise ValueError("Expected a number, not a boolean")
     x = float(x)
     if not math.isfinite(x) or x < 0 or (not zero and not x):
         raise ValueError(f"Invalid physical parameter {x}")
@@ -51,32 +53,71 @@ def screen(layer, freq):
     target = positive(layer["target_ohm"])
     tolerance = positive(layer["tolerance_ohm"], zero=True)
 
+    limits = layer.get("minimum_finished_um", {})
+    allowed = {"width_um", "gap_um"}.intersection(keys)
+    if not isinstance(limits, dict) or not set(limits) <= allowed:
+        raise ValueError(f"Invalid finished dimensions for {kind}")
+    limits = {k: positive(value) for k, value in limits.items()}
+    cases = layer.get("joint_offsets", {})
+    if not isinstance(cases, dict) or ("joint_offsets" in layer and not cases):
+        raise ValueError("Supply named joint offsets")
+    shared = None
+    for name, offsets in cases.items():
+        if (not name.strip() or name in ("nominal", "independent") or
+                not isinstance(offsets, dict) or not offsets or not set(offsets) <= set(keys)):
+            raise ValueError(f"Invalid joint offsets: {name}")
+        if shared is None:
+            shared = set(offsets)
+        if shared != set(offsets) or any(delta[k] for k in offsets):
+            raise ValueError("Joint cases need identical fields disjoint from nonzero variation")
+        if any(type(v) not in (int, float) or not math.isfinite(v) for v in offsets.values()):
+            raise ValueError("Expected finite numeric offsets")
+    independent = [k for k in keys if delta[k]]
+    changes = list(itertools.product(*[(-delta[k], delta[k]) for k in independent]))
+
     def assess(width):
         nominal = dict(base, width_um=positive(width))
-        values = [[positive(nominal[k]-delta[k]), nominal[k]+delta[k]]
-                  if delta[k] else [nominal[k]] for k in keys]
-        center = solve(kind, nominal, freq)
-        rows = [solve(kind, dict(zip(keys, point)), freq)
-                for point in itertools.product(*values)]
+        center = dict(solve(kind, nominal, freq), case="nominal")
+        rows = []
+        for name, offsets in (cases or {"independent": {}}).items():
+            for point in changes:
+                shift = {**offsets, **dict(zip(independent, point))}
+                geom = {k: positive(v + shift.get(k, 0)) for k, v in nominal.items()}
+                rows.append(dict(solve(kind, geom, freq), case=name))
         results = [center, *rows]
         worst = max(abs(r["z_ohm"]-target) for r in results)
-        return dict(nominal=center, corners=len(rows),
+        margin = tolerance - worst
+        dimensions = {}
+        for k, limit in limits.items():
+            row = min(results, key=lambda r: r["geometry"][k])
+            actual = row["geometry"][k]
+            dimensions[k] = dict(limit=limit, minimum=actual, margin=actual-limit, case=row["case"])
+        violations = ["impedance"] if margin < 0 else []
+        violations.extend(k for k, d in dimensions.items() if d["margin"] < 0)
+        return dict(nominal=center, corners=len(rows), finished=dimensions,
+                    feasible=not violations, violations=violations,
                     lowest=min(results, key=lambda r: r["z_ohm"]),
                     highest=max(results, key=lambda r: r["z_ohm"]),
                     group_range_ps_per_mm=[min(r["group_ps_per_mm"] for r in results),
                                            max(r["group_ps_per_mm"] for r in results)],
-                    margin_ohm=tolerance-worst)
+                    margin_ohm=margin)
 
     current = assess(base["width_um"])
     candidates = [current]
-    for width in sorted(set(layer.get("candidate_widths_um", [])) - {base["width_um"]}):
+    widths = layer.get("candidate_widths_um", [])
+    if not isinstance(widths, list):
+        raise ValueError("Expected a list of candidate widths")
+    for width in sorted({positive(w) for w in widths} - {base["width_um"]}):
         candidates.append(assess(width))
     best = max(candidates, key=lambda r: r["margin_ohm"])
-    return dict(model=kind, target_ohm=target, tolerance_ohm=tolerance, variation=delta,
+    recommended = max(
+        (r for r in candidates if r["feasible"]), key=lambda r: r["margin_ohm"], default=None)
+    return dict(joint_offsets=cases, recommended=recommended, model=kind, target_ohm=target, tolerance_ohm=tolerance, variation=delta,
                 current=current, best_width_um=best["nominal"]["geometry"]["width_um"],
                 options=[dict(width_um=r["nominal"]["geometry"]["width_um"],
                               min_ohm=r["lowest"]["z_ohm"], max_ohm=r["highest"]["z_ohm"],
-                              margin_ohm=r["margin_ohm"]) for r in candidates])
+                              feasible=r["feasible"], violations=r["violations"],
+                              finished=r["finished"], margin_ohm=r["margin_ohm"]) for r in candidates])
 
 
 def main():
@@ -90,7 +131,7 @@ def main():
         layers = {name: screen(layer, freq) for name, layer in cfg["layers"].items()}
         if not layers:
             raise ValueError("Expected at least one cross section")
-        over = any(layer["current"]["margin_ohm"] < 0 for layer in layers.values())
+        over = any(not layer["current"]["feasible"] for layer in layers.values())
         print(json.dumps(dict(frequency_hz=hz, layers=layers, status="over" if over else "within"),
                          indent=2, allow_nan=False))
         return int(over)

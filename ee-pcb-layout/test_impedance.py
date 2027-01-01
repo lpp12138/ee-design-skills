@@ -43,6 +43,64 @@ class StackTests(unittest.TestCase):
         self.assertLess(r["current"]["margin_ohm"], 0)
         self.assertEqual(r["best_width_um"], 200)
 
+    def joint(self):
+        self.cfg = json.loads((ASSETS / "stack_joint.json").read_text())
+        return self.cfg["layers"]["B.Cu"]
+
+    def test_joint_geometry_and_recommendation(self):
+        layer = self.joint()
+        result = self.screen(1)["layers"]["B.Cu"]
+        current = result["current"]
+        self.assertEqual(current["corners"], 12)
+        self.assertEqual(current["violations"], ["width_um"])
+        self.assertEqual(current["finished"]["width_um"]["margin"], -5)
+        self.assertEqual(result["best_width_um"], 200)
+        self.assertEqual([o["width_um"] for o in result["options"] if o["feasible"]], [210])
+        self.assertEqual(current["lowest"]["case"], "wide")
+        self.assertEqual(current["highest"]["case"], "narrow")
+        for point in ("lowest", "highest"):
+            row = current[point]
+            for k, delta in layer["joint_offsets"][row["case"]].items():
+                self.assertEqual(row["geometry"][k], layer["nominal"][k] + delta)
+        layer["nominal"]["width_um"] = 210
+        self.assertEqual(self.screen()["layers"]["B.Cu"]["current"], result["recommended"])
+
+    def test_joint_no_feasible_width(self):
+        layer = self.joint()
+        layer["minimum_finished_um"] = {"gap_um": 146}
+        result = self.screen(1)["layers"]["B.Cu"]
+        self.assertIsNone(result["recommended"])
+        self.assertTrue(all("gap_um" in o["violations"] for o in result["options"]))
+        layer["minimum_finished_um"]["gap_um"] = 145
+        self.assertTrue(self.screen()["layers"]["B.Cu"]["current"]["feasible"])
+
+    def test_joint_excludes_impossible_combinations(self):
+        layer = self.joint()
+        layer["variation"] = {}
+        layer["minimum_finished_um"] = {}
+        layer["joint_offsets"] = {"a": {"width_um": -10, "gap_um": -10},
+                                  "b": {"width_um": 10, "gap_um": 10}}
+        joint = self.screen()["layers"]["B.Cu"]["current"]
+        del layer["joint_offsets"]
+        layer["variation"] = {"width_um": 10, "gap_um": 10}
+        independent = self.screen()["layers"]["B.Cu"]["current"]
+        self.assertEqual(joint["corners"], 2)
+        self.assertGreater(joint["lowest"]["z_ohm"], independent["lowest"]["z_ohm"])
+        self.assertLess(joint["highest"]["z_ohm"], independent["highest"]["z_ohm"])
+
+    def test_invalid_joint(self):
+        for override in ({"variation": {"width_um": 1}}, {"joint_offsets": {}},
+                         {"joint_offsets": {"a": {"width_um": 1}, "b": {"gap_um": 2}}},
+                         {"joint_offsets": {"a": {"gap_um": -150}}},
+                         {"joint_offsets": {"a": {"gap_um": True}}},
+                         {"minimum_finished_um": {"gap": 120}}):
+            with self.subTest(override=override):
+                self.joint().update(override)
+                self.screen(2)
+        self.cfg["layers"] = json.loads((ASSETS / "stack.json").read_text())["layers"]
+        self.cfg["layers"]["F.Cu"]["minimum_finished_um"] = {"gap_um": 80}
+        self.screen(2)
+
     def test_bad_geometry(self):
         self.cfg["layers"]["F.Cu"]["variation"]["height_um"] = 110
         self.screen(2)

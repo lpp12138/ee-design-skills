@@ -37,7 +37,28 @@ python3 scripts/delay.py routes.csv --limit-ps 12
 按 [配置样例](../assets/stack.json) 为每层定义一个均匀截面。frequency_hz 为计算频率。target_ohm 与 tolerance_ohm 分别为标称阻抗与允许的单侧绝对偏差。nominal 的 width_um、height_um、copper_um、gap_um 分别为线宽、介质厚度、铜厚和单侧缝隙，单位 µm。dk 为基材相对介电常数。variation 中每项是同单位的绝对 ± 变化量，省略表示该项固定。
 
 - microstrip 采用 [scikit-rf MLine](https://scikit-rf.readthedocs.io/en/latest/api/media/generated/skrf.media.mline.MLine.html) 的 Hammerstad–Jensen 和 Kirschning–Jansen 模型。gcpw 使用 [CPW](https://scikit-rf.readthedocs.io/en/latest/api/media/generated/skrf.media.cpw.CPW.html) 并启用背面金属。两者均按无阻焊、恒定 Dk、介质损耗角正切为零计算。输出特性阻抗实部，不用此结果判断损耗。先确认铜厚修正、截面比例和频率处于模型适用范围。
-- 对每个候选线宽固定标称侧隙，枚举所有非零公差的上下限组合，再纳入标称点。margin_ohm 为允许偏差减去最大绝对偏差。best_width_um 在现有线宽和 candidate_widths_um 中按最大剩余裕量选择。即使全部超限也会列出相对最好的选项。当前线宽任一层超限退出 1，全部满足返回 0，输入问题返回 2。
-- 相位延时为 β/ω，群延时为 dβ/dω，后者用频率 ±0.1% 中心差分计算并换算到 ps/mm。工具给出群延时角点范围。--stack-report 仅以当前线宽的标称群延时替换路径配置中的 ps_per_mm，保留封装与过孔延时。输出到标准错误的阻抗状态与时序判定分开记录。
+- 对每个候选线宽固定标称侧隙，枚举所有非零公差的上下限组合，再纳入标称点。margin_ohm 为允许偏差减去最大绝对偏差。best_width_um 在现有线宽和 candidate_widths_um 中按最大剩余裕量选择。即使全部超限也会列出相对最好的选项。当前线宽任一层阻抗或指定的成品尺寸超限退出 1，全部满足返回 0，输入问题返回 2。
+- 相位延时为 β/ω，群延时为 dβ/dω，后者用频率 ±0.1% 中心差分计算并换算到 ps/mm。工具给出群延时角点范围。--stack-report 仅以当前线宽的标称群延时替换路径配置中的 ps_per_mm，保留封装与过孔延时。输出到标准错误的截面状态与时序判定分开记录。
 - 导入时逐段核对 CAD 线宽和模型标称线宽。如果板厂按加工补偿修改线宽，须先统一两个口径。不同线宽或截面的段应分别建模并按 guide.md 的 CSV 格式拆分。工具不会从板图自动确认地平面、侧隙、叠层或材料。
 - 示例 1 GHz 时 F.Cu 和 B.Cu 分别约 50.27 Ω 和 49.08 Ω。将这两种假设截面应用到示例路径后，偏差约 12.50 ps，末条命令返回 1。pair.kicad_pcb 仅为走线提取测试板，没有对应的实际叠层与参考铜面。这个结果只验证工具间的数据传递。
+
+### 按板厂联合工况选线宽
+
+[Rogers 关于微带与 GCPW 的比较](https://www.rogerscorp.com/blog/2020/comparing-microstrip-and-grounded-coplanar-waveguides) 说明同层侧地间隙也会影响 GCPW 阻抗。向板厂索取同一工况下成品线宽和侧隙的配对变化量。下面的数字为合成演示，不能当作厂商保证值。
+
+```sh
+uv run scripts/impedance.py assets/stack_joint.json > joint-report.json
+```
+
+[联合工况样例](../assets/stack_joint.json) 预期退出 1。标称线宽 200 µm，单侧间隙 150 µm。先按表调整这两个值，再把每一行与两档介厚、两档 Dk 组合，总计 12 个点，另查原始标称点。
+
+| 工况 | 线宽变化 µm | 侧隙变化 µm | 成品线宽和侧隙 µm |
+| --- | ---: | ---: | --- |
+| narrow | −10 | +8 | 190 和 158 |
+| center | 0 | 0 | 200 和 150 |
+| wide | +6 | −5 | 206 和 145 |
+
+- `joint_offsets` 的每行都要填写相同字段，按相对各自标称值的有符号偏移填写。不能在 `variation` 再对这些字段指定非零变化。需要标称线宽与其他变化量交叉时，显式加上全零行。未给联合工况时沿用独立上下限组合。
+- `minimum_finished_um` 可约束成品线宽 width_um 和 GCPW 单侧间隙 gap_um。等于下限允许通过。未提供的尺寸不作判定。各候选使用相同标称侧隙和偏移表，即调整线宽时侧地也相应移动。若侧地位置固定，分别建立各截面并重算标称侧隙。
+- 在 `current` 中先读 `violations`，再查 `finished` 下的最小值、裕量和对应工况。示例阻抗约 46.10–52.89 Ω，落在 44–56 Ω 内。最窄 190 µm 比要求少 5 µm，因此当前截面超限。
+- `best_width_um` 只按阻抗裕量排序，本例为 200 µm。`recommended` 仅在满足所有已填条件的候选中按阻抗裕量选取，附带完整截面和延时范围。本例唯一可选线宽为 210 µm。无解时返回 null。修改 nominal 后重新计算，再把当前截面报告传给路径工具。推荐值不会自动替换板上走线或时延。
