@@ -96,7 +96,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 查找被走线分段掩盖的串扰风险
 
-[同层并行筛查](ee-pcb-layout/references/crosstalk.md) 合并 KiCad 中反向绘制或拆分的直线。示例板上每段都短于 8 mm，但 CLK 与 SENSE 在 0.4 mm 铜边净距下连续并行了 13.2 mm。报告可直接定位两条线的起止坐标。[多条干扰线筛查](ee-pcb-layout/references/crosstalk.md#多条干扰线的重叠区间)可按受扰走线去重，定位多网共同并行的区间。
+[同层并行筛查](ee-pcb-layout/references/crosstalk.md) 合并 KiCad 中反向绘制或拆分的直线。示例板上每段都短于 8 mm，但 CLK 与 SENSE 在 0.4 mm 铜边净距下连续并行了 13.2 mm。报告可直接定位两条线的起止坐标。[多条干扰线筛查](ee-pcb-layout/references/crosstalk.md#多条干扰线的重叠区间)可按受扰走线去重，定位多网共同并行的区间。用[分层走线图](ee-pcb-layout/assets/crosstalk-multi.svg)和[坐标复核表](ee-pcb-layout/references/crosstalk.md#从分层图定位到-kicad-坐标)查找对应铜段。
 
 ## 核对信号换层时的回流路径
 

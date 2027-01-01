@@ -125,3 +125,44 @@ class CrosstalkTests(unittest.TestCase):
         self.assertEqual(len(result["multi_runs"]), 2)
         self.solve(data, 2, options=["--max-multi-mm", "-1"])
         self.solve(data, 2, options=["--max-exposed-mm", "nan"])
+
+    def test_export_multi(self):
+        import csv
+        from xml.etree import ElementTree
+        with tempfile.TemporaryDirectory() as tmp:
+            svg, table = Path(tmp)/"map.svg", Path(tmp)/"map.csv"
+            text = (ROOT/"assets/crosstalk-multi.kicad_pcb").read_text()
+            data = self.solve(text, 1, limit=10, nets=("CLK", "DATA"), options=[
+                "--max-multi-mm", "3", "--max-exposed-mm", "15", "--svg", svg, "--csv", table])
+            self.assertEqual(svg.read_text(), (ROOT/"assets/crosstalk-multi.svg").read_text())
+            labels = [e.text for e in ElementTree.parse(svg).findall(".//{*}text")]
+            self.assertEqual(labels.count("S2"), 2)
+            with table.open() as stream:
+                entries = list(csv.DictReader(stream))
+            self.assertEqual(sum(float(r["length_mm"]) for r in entries if r["kind"] == "section"),
+                             data["exposed_mm"])
+            self.assertEqual(json.loads(entries[1]["neighbors_json"]), ["CLK", "DATA"])
+            self.assertEqual([r["id"] for r in entries if r["over"] == "True"], ["M1", "ALL"])
+            self.assertAlmostEqual(float(entries[3]["neighbor_y1_mm"]), 14.4)
+
+    def test_export_layers_and_empty(self):
+        from xml.etree import ElementTree
+        with tempfile.TemporaryDirectory() as tmp:
+            svg = Path(tmp)/"map.svg"
+            data = board(segment("SENSE", "0 1", "0 9"), segment("A&B<1", ".5 2", ".5 6"),
+                         segment("SENSE", "1 0", "5 0", layer="B.Cu"))
+            self.solve(data, nets=("A&B<1",), options=["--svg", svg])
+            labels = [e.text for e in ElementTree.parse(svg).findall(".//{*}text")]
+            self.assertTrue({"B.Cu", "F.Cu", "A&B<1", "No selected parallel sections on this layer."} <= set(labels))
+            self.solve(board(), 3, options=["--svg", svg])
+            self.assertIn("INCOMPLETE", svg.read_text())
+            ElementTree.parse(svg)
+
+    def test_export_never_overwrites_board_or_partial_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            table = Path(tmp)/"map.csv"
+            table.write_text("previous")
+            self.solve(EXAMPLE, 2, options=["--csv", table, "--svg", "wrong.txt"])
+            self.assertEqual(table.read_text(), "previous")
+            self.solve(EXAMPLE, 2, options=["--svg", "test.kicad_pcb"])
+            self.solve(EXAMPLE, 2, options=["--csv", "no-dir/x.csv"])

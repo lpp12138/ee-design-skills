@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="701" viewBox="0 0 1120 701" font-family="Arial, sans-serif" role="img">
+<title>KiCad parallel exposure by layer</title>
+<rect width="100%" height="100%" fill="white"/>
+<text x="32" y="42" fill="#152f43" font-size="24" text-anchor="start" font-weight="700">Parallel exposure   /   SENSE</text>
+<text x="1086" y="41" fill="#b92a47" font-size="16" text-anchor="end" font-weight="700">2 violations</text>
+<rect x="32" y="66" width="342" height="76" rx="8" fill="#eef4f8"/>
+<text x="48" y="92" fill="#486276" font-size="14" text-anchor="start" font-weight="400">Longest pair</text>
+<text x="48" y="124" fill="#152f43" font-size="18" text-anchor="start" font-weight="700">10 mm   /   10 mm limit</text>
+<rect x="388" y="66" width="342" height="76" rx="8" fill="#fcecef"/>
+<text x="404" y="92" fill="#486276" font-size="14" text-anchor="start" font-weight="400">Total exposed</text>
+<text x="404" y="124" fill="#b92a47" font-size="18" text-anchor="start" font-weight="700">16 mm   /   15 mm limit</text>
+<rect x="744" y="66" width="342" height="76" rx="8" fill="#fcecef"/>
+<text x="760" y="92" fill="#486276" font-size="14" text-anchor="start" font-weight="400">Longest multi-net</text>
+<text x="760" y="124" fill="#b92a47" font-size="18" text-anchor="start" font-weight="700">4 mm   /   3 mm limit</text>
+<text x="32" y="177" fill="#486276" font-size="15" text-anchor="start" font-weight="400">Edge gap &lt; 0.5 mm</text>
+<rect x="302" y="165" width="22" height="10" rx="8" fill="#1366a5"/>
+<text x="334" y="177" fill="#152f43" font-size="15" text-anchor="start" font-weight="400">Victim</text>
+<rect x="492" y="165" width="22" height="10" rx="8" fill="#7894a7"/>
+<text x="524" y="177" fill="#152f43" font-size="15" text-anchor="start" font-weight="400">Neighbor</text>
+<rect x="682" y="165" width="22" height="10" rx="8" fill="#bc6105"/>
+<text x="714" y="177" fill="#152f43" font-size="15" text-anchor="start" font-weight="400">One net</text>
+<rect x="884" y="165" width="22" height="10" rx="8" fill="#b92a47"/>
+<text x="916" y="177" fill="#152f43" font-size="15" text-anchor="start" font-weight="400">Multiple nets</text>
+<text x="32" y="225" fill="#152f43" font-size="18" text-anchor="start" font-weight="700">F.Cu</text>
+<text x="1086" y="225" fill="#486276" font-size="14" text-anchor="end" font-weight="400">Board coordinates in mm   /   +Y down</text>
+<rect x="32" y="239" width="1054" height="252" rx="8" fill="#f2f6f9"/>
+<path d="M78.802 365.000 L1039.198 365.000" stroke="#1366a5" stroke-width="9.604"><title>SENSE</title></path>
+<path d="M174.842 336.188 L655.040 336.188" stroke="#7894a7" stroke-width="9.604"><title>CLK</title></path>
+<path d="M462.960 393.812 L943.158 393.812" stroke="#7894a7" stroke-width="9.604"><title>DATA</title></path>
+<path d="M174.842 365.000 L462.960 365.000" stroke="#bc6105" stroke-width="6.000"><title>S1 / CLK</title></path>
+<path d="M462.960 365.000 L655.040 365.000" stroke="#b92a47" stroke-width="6.000"><title>S2 / CLK, DATA</title></path>
+<path d="M655.040 365.000 L943.158 365.000" stroke="#bc6105" stroke-width="6.000"><title>S3 / DATA</title></path>
+<path d="M318.90 365.00 v-68" stroke="#bc6105" stroke-dasharray="4 3"/>
+<rect x="292.9" y="284.0" width="52" height="26" rx="8" fill="#bc6105"/>
+<text x="318.9" y="302.0" fill="white" font-size="14" text-anchor="middle" font-weight="700">S1</text>
+<path d="M559.00 365.00 v-68" stroke="#b92a47" stroke-dasharray="4 3"/>
+<rect x="533.0" y="284.0" width="52" height="26" rx="8" fill="#b92a47"/>
+<text x="559.0" y="302.0" fill="white" font-size="14" text-anchor="middle" font-weight="700">S2</text>
+<path d="M799.10 365.00 v-68" stroke="#bc6105" stroke-dasharray="4 3"/>
+<rect x="773.1" y="284.0" width="52" height="26" rx="8" fill="#bc6105"/>
+<text x="799.1" y="302.0" fill="white" font-size="14" text-anchor="middle" font-weight="700">S3</text>
+<text x="40" y="525" fill="#486276" font-size="14" text-anchor="start" font-weight="700">ID</text>
+<text x="123" y="525" fill="#486276" font-size="14" text-anchor="start" font-weight="700">Neighbors</text>
+<text x="480" y="525" fill="#486276" font-size="14" text-anchor="start" font-weight="700">Victim start → end (mm)</text>
+<text x="948" y="525" fill="#486276" font-size="14" text-anchor="start" font-weight="700">Length</text>
+<text x="40" y="555" fill="#bc6105" font-size="15" text-anchor="start" font-weight="700">S1</text>
+<text x="123" y="555" fill="#152f43" font-size="15" text-anchor="start" font-weight="400">CLK</text>
+<text x="480" y="555" fill="#152f43" font-size="14" text-anchor="start" font-weight="400">(12, 15) → (18, 15)</text>
+<text x="948" y="555" fill="#bc6105" font-size="15" text-anchor="start" font-weight="700">6 mm</text>
+<text x="40" y="587" fill="#b92a47" font-size="15" text-anchor="start" font-weight="700">S2</text>
+<text x="123" y="587" fill="#152f43" font-size="15" text-anchor="start" font-weight="400">CLK, DATA</text>
+<text x="480" y="587" fill="#152f43" font-size="14" text-anchor="start" font-weight="400">(18, 15) → (22, 15)</text>
+<text x="948" y="587" fill="#b92a47" font-size="15" text-anchor="start" font-weight="700">4 mm</text>
+<text x="40" y="619" fill="#bc6105" font-size="15" text-anchor="start" font-weight="700">S3</text>
+<text x="123" y="619" fill="#152f43" font-size="15" text-anchor="start" font-weight="400">DATA</text>
+<text x="480" y="619" fill="#152f43" font-size="14" text-anchor="start" font-weight="400">(22, 15) → (28, 15)</text>
+<text x="948" y="619" fill="#bc6105" font-size="15" text-anchor="start" font-weight="700">6 mm</text>
+<text x="32" y="673" fill="#486276" font-size="14" text-anchor="start" font-weight="400">Straight segments only   •   0 skipped arcs   •   0 missing straight nets   •   Highlight widths are schematic.</text>
+</svg>

@@ -67,3 +67,27 @@ uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk-multi.k
 累计长度按铜层与受扰线所在直线分别取并集再求和，包括支路。重复铜段、同一网络绕到两侧均不会增加邻网数。只要至少两条不同网络连续邻近，即使中途邻网换名，multi_runs 也保持连续。仅端点接触没有正长度重叠。转角、不同直线、不同层之间不拼接连续区间。两项新增预算均可省略，默认只报告几何统计。
 
 此处的同时邻近指空间重叠。电气上是否同时翻转、各自的耦合极性和到达时间需要另行复核。可先用 sections 定位共同区段，修改间距后复跑，再结合实际驱动模式与端接做多线耦合仿真。
+
+## 从分层图定位到 KiCad 坐标
+
+```sh
+uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk-multi.kicad_pcb \
+  --victim SENSE --aggressor CLK --aggressor DATA --gap-below-mm 0.5 \
+  --max-parallel-mm 10 --max-exposed-mm 15 --max-multi-mm 3 \
+  --svg /tmp/parallel.svg --csv /tmp/parallel.csv
+```
+
+![多网络并行筛查，S2 为同时靠近 CLK 和 DATA 的 4 mm 区间](../assets/crosstalk-multi.svg)
+
+示例退出 1，图表和 JSON 仍可查看。蓝线是受扰走线，灰线是所选邻网。受扰线上橙色区段靠近一个网络，红色区段靠近至少两个网络。颜色表示邻网数量，超限与否查看上方预算和 CSV 的 over 列。每个铜层独立缩放，坐标采用 KiCad 板文件的毫米值，Y 向下。高亮宽度和最小显示线宽仅为方便阅读。编号太密时图上省略部分引线，图下逐段表保留所有编号。
+
+在图中找到 S2，查表得到 F.Cu 上 (18, 15) 到 (22, 15) 的区间。在 KiCad 中高亮 SENSE、CLK、DATA，核对邻线两端位置和实际间距。改线后重新生成报告，按层名与坐标比对。编号只在同一次导出中关联图表，走线改变后可能重新排序。
+
+| CSV 的 kind | ID | 用途 |
+|---|---|---|
+| section | S | 按邻网集合分段，neighbors_json 为网络名称数组。只累加这种行即可复算暴露总长 |
+| pair | P | 单一走线对的连续区间，含两条线的起止坐标和最小铜边净距 |
+| multi | M | 至少两个不同邻网连续出现的区间，中途可能更换邻网。用同层 S 行查具体网络 |
+| union | ALL | 全部受扰线的去重总长及预算判定 |
+
+未设置的预算和对应判定留空。incomplete 为真时回看 JSON 的 skipped_arcs 和 missing_straight_nets。SVG 仅绘制所选网络的直线段，不含过孔、焊盘、圆弧和参考面。

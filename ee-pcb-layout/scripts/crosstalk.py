@@ -172,6 +172,8 @@ if __name__ == "__main__":
     p.add_argument("--max-parallel-mm", type=float, required=True)
     p.add_argument("--max-exposed-mm", type=float, help="Total victim length next to any selected net")
     p.add_argument("--max-multi-mm", type=float, help="Longest continuous run next to at least two distinct nets")
+    p.add_argument("--svg", type=Path, help="Layer maps with selected victim sections")
+    p.add_argument("--csv", type=Path, help="Coordinates of sections, pairs and multi-net runs")
     args = p.parse_args()
     try:
         board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
@@ -179,6 +181,9 @@ if __name__ == "__main__":
             raise ValueError("Expected kicad_pcb")
         result = analyze(board, args.victim, args.aggressor, args.gap_below_mm, args.max_parallel_mm,
                          args.max_exposed_mm, args.max_multi_mm)
+        if args.svg or args.csv:
+            from crosstalk_export import export
+            export(args, board, result)
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
     except (OSError, ValueError, KeyError, TypeError, IndexError, AssertionError, ArithmeticError,
             sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
