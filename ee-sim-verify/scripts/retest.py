@@ -254,7 +254,41 @@ def load(path):
     return {r["spec"]["id"]: r for r in data["results"]}
 
 
-def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf):
+def shared_grid(first, second):
+    """First common tick and repeat interval on an exact integer frequency scale."""
+    step_a,start_a,end_a = first
+    step_b,start_b,end_b = second
+    values = list(map(exact,(step_a,start_a,step_b,start_b)))
+    scale = math.lcm(*(x.denominator for x in values))
+    a,x,b,y = (int(v*scale) for v in values)
+    divisor = math.gcd(a,b)
+    if (y-x)%divisor:
+        return None
+    period = math.lcm(a,b)
+    offset = ((y-x)//divisor * pow(a//divisor,-1,b//divisor)) % (b//divisor)
+    first_tick = x+a*offset
+    first_tick += max(0,(max(x,y)-first_tick+period-1)//period)*period
+    start = Fraction(first_tick,scale)
+    stop = min(end_a,end_b)
+    if start>stop:
+        return None
+    return Fraction(period,scale),start,stop
+
+
+def describe_grid(grid):
+    if grid is None:
+        return None
+    step,start,stop = grid
+    return dict(start_hz=float(start),step_hz=float(step),
+                stop_hz=None if stop==math.inf else float(stop))
+
+
+def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
+    primary = (step,origin,ceiling)
+    instruments = [primary,peer or primary]
+    common = shared_grid(primary,peer) if peer else primary
+    # An empty interval still permits alignment to points already acquired on one side.
+    planning = common if common else (Fraction(1),1,0)
     reports = [load(path) for path in paths]
     keys = dict.fromkeys(key for report in reports for key in report)
     writer = csv.writer(stream, lineterminator="\n")
@@ -309,11 +343,15 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf):
                            set(repeat.get("valid_hz", [])),
                            {p["hz"]: p["reason"] for p in repeat.get("issues", [])},floors,insufficient,flagged))
         counts[key] = 0
-        for f, reason in additions(rows,step,origin,ceiling):
+        for f, reason in additions(rows,*planning):
             if f is None:
+                if not common and reason in ("instrument_resolution","instrument_target"):
+                    reason = "no_common_frequency"
                 unresolved[key] = reason
                 continue
-            for path, inputs, present, (off, issues, valid, shifts, floors, insufficient, flagged) in zip(paths, stages, seen, paired):
+            for path, inputs, present, instrument, metadata in zip(paths, stages, seen, instruments, paired):
+                off, issues, valid, shifts, floors, insufficient, flagged = metadata
+                pitch,first,last = instrument
                 invalid_floor = any(f in bad for _,bad in floors.values())
                 low_floor_margin = shifts.get(f) == "attenuation_floor" and (not invalid_floor or f in insufficient)
                 for stage, (file, source, interpolated) in inputs.items():
@@ -346,15 +384,16 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf):
                         why = "align"
                     if f in flagged.get(stage,()):
                         why = "receiver_status"
-                    if step is not None and (not origin<=exact(f)<=ceiling or (exact(f)-origin)%step):
+                    if pitch is not None and (not first<=exact(f)<=last or (exact(f)-first)%pitch):
                         unresolved[key] = "instrument_anchor"
                         continue
                     writer.writerow([key, str(path), stage, file, f, why, source])
                     counts[key] += 1
     summary = dict(requests=sum(counts.values()), by_check=counts, unresolved=unresolved)
     if step is not None:
-        summary["instrument"] = dict(start_hz=float(origin),step_hz=float(step),
-                                     stop_hz=None if ceiling==math.inf else float(ceiling))
+        summary["instrument"] = describe_grid(primary)
+    if peer:
+        summary.update(peer_instrument=describe_grid(peer),common_instrument=describe_grid(common))
     if calibration_issues:
         summary["calibration_issues"] = calibration_issues
     return summary
@@ -399,28 +438,29 @@ def main():
     mode.add_argument("--iq", action="store_true", help="List I/Q tone and calibration requests")
     mode.add_argument("--coupons", action="store_true", help="List out-of-limit or unresolved coupons")
     mode.add_argument("--align-with", type=Path, help="Also request a shared direct grid for a second report")
-    parser.add_argument("--frequency-step-hz",type=float,help="Spacing between available instrument frequencies")
-    parser.add_argument("--frequency-start-hz",type=float,help="First available instrument frequency (default 0)")
-    parser.add_argument("--frequency-stop-hz",type=float,help="Inclusive upper tuning bound")
+    for prefix in ("frequency","peer-frequency"):
+        parser.add_argument("--"+prefix+"-step-hz",type=float,help="Spacing between available instrument frequencies")
+        parser.add_argument("--"+prefix+"-start-hz",type=float,help="First available instrument frequency (default 0)")
+        parser.add_argument("--"+prefix+"-stop-hz",type=float,help="Inclusive upper tuning bound")
     parser.add_argument("--out", type=Path, required=True, help="CSV of requested points by input")
     args = parser.parse_args()
-    step = args.frequency_step_hz
-    origin,ceiling = 0,math.inf
-    if args.frequency_start_hz is not None or args.frequency_stop_hz is not None:
+
+    def instrument(step,start,stop):
         if step is None:
-            parser.error("Instrument bounds require --frequency-step-hz")
-        if args.frequency_start_hz is not None:
-            if not valid(args.frequency_start_hz):
-                parser.error("Expected a finite nonnegative first frequency")
-            origin = exact(args.frequency_start_hz)
-        if args.frequency_stop_hz is not None:
-            if not valid(args.frequency_stop_hz) or exact(args.frequency_stop_hz)<origin:
-                parser.error("Expected a finite stop frequency at or above the first frequency")
-            ceiling = exact(args.frequency_stop_hz)
-    if step is not None:
+            if start is not None or stop is not None:
+                parser.error("Instrument bounds require a frequency step")
+            return None
         if not 0<step<math.inf or args.coupons or args.iq:
             parser.error("Use a positive finite instrument step for frequency plans only")
-        step = exact(step)
+        start = 0 if start is None else start
+        if not valid(start) or (stop is not None and (not valid(stop) or stop<start)):
+            parser.error("Specify finite nonnegative ordered frequency bounds")
+        return exact(step),exact(start),math.inf if stop is None else exact(stop)
+
+    primary = instrument(args.frequency_step_hz,args.frequency_start_hz,args.frequency_stop_hz)
+    peer = instrument(args.peer_frequency_step_hz,args.peer_frequency_start_hz,args.peer_frequency_stop_hz)
+    if peer and (not args.align_with or not primary):
+        parser.error("Peer frequency settings require --align-with and --frequency-step-hz")
     paths = [args.report] + ([args.align_with] if args.align_with else [])
     try:
         if len(paths) == 2 and paths[0].resolve() == paths[1].resolve():
@@ -436,7 +476,7 @@ def main():
                 if args.iq:
                     summary = write_iq(load(args.report), stream, fill_gap)
                 else:
-                    summary = write_coupons(args.report, stream) if args.coupons else write_plan(paths, stream, step, origin, ceiling)
+                    summary = write_coupons(args.report, stream) if args.coupons else write_plan(paths, stream, *(primary or (None,0,math.inf)), peer=peer)
             staged.replace(args.out)
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError, csv.Error) as exc:
         parser.error(str(exc))

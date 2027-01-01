@@ -150,3 +150,48 @@ class StabilityRetest(unittest.TestCase):
                                cwd=self.base,text=True,capture_output=True)
             self.assertEqual(p.returncode,2)
             self.assertNotIn("No such file",p.stderr)
+
+    def test_peer_shared_gaps_and_replay(self):
+        args = ["--lo","9e8","--max-gap-hz","3e8"]
+        for name in ("a","b"):
+            self.project(name,args,3)
+        options = ["--align-with","b.json","--frequency-step-hz","1e8","--peer-frequency-step-hz","1.5e8"]
+        rows,_ = self.generate(*options)
+        self.assertEqual(rows,[(file,hz,"gap") for hz in (1.2e9,1.5e9,2.1e9)
+                               for file in ("a.s2p","b.s2p")])
+        for name in ("a","b"):
+            lines = self.source.copy()
+            for path,hz,_ in rows:
+                if path==name+".s2p":
+                    lines.append(str(int(hz/1e6))+" "+self.source[-1].split(" ",1)[1])
+            lines[2:] = sorted(lines[2:],key=lambda line:float(line.split()[0]))
+            self.project(name,args,0,lines)
+        self.assertEqual(self.generate(*options),([],{}))
+
+    def test_one_sided_alignment_without_any_common_tick(self):
+        self.project("a",[],1)
+        self.project("b",[],0,self.source[:2]+self.source[3:])
+        options = ["--align-with","b.json","--frequency-step-hz","2e8",
+                   "--peer-frequency-step-hz","2e8","--peer-frequency-start-hz","1e8"]
+        self.assertEqual(self.generate(*options),([("b.s2p",1e8,"peer_failure")],{}))
+        self.assertEqual(self.generate(*options,"--peer-frequency-start-hz","3e8",code=3),
+                         ([],{"RF-GAP":"instrument_anchor"}))
+
+    def test_disjoint_grids_and_incompatible_limits(self):
+        for name in ("a","b"):
+            self.project(name,["--lo","9e8","--max-gap-hz","3e8"],3)
+        options = ["--align-with","b.json","--frequency-step-hz","2e8","--peer-frequency-step-hz","2e8"]
+        for more in (["--peer-frequency-start-hz","1e8"],
+                     ["--frequency-start-hz","2e9","--peer-frequency-stop-hz","1e9"]):
+            self.assertEqual(self.generate(*options,*more,code=3),([],{"RF-GAP":"no_common_frequency"}))
+        self.assertEqual(self.generate(*options,"--peer-frequency-stop-hz","1.8e9",code=3),
+                         ([],{"RF-GAP":"instrument_resolution"}))
+
+    def test_invalid_peer_settings(self):
+        for opts in (["--peer-frequency-step-hz","1","--frequency-step-hz","1"],
+                     ["--align-with","b.json","--peer-frequency-step-hz","1"],
+                     ["--align-with","b.json","--frequency-step-hz","1","--peer-frequency-start-hz","2"]):
+            p = subprocess.run([sys.executable,ROOT/"scripts/retest.py","a.json",*opts,"--out","plan.csv"],
+                               cwd=self.base,text=True,capture_output=True)
+            self.assertEqual(p.returncode,2)
+            self.assertNotIn("No such file",p.stderr)

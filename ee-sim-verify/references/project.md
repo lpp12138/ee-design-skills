@@ -439,7 +439,21 @@ python3 ee-sim-verify/scripts/retest.py reports/resweep.json --frequency-step-hz
 python3 ee-sim-verify/scripts/retest.py reports/resweep.json --frequency-step-hz 2e8 --frequency-start-hz 1.1e9 --frequency-stop-hz 2.15e9 --out reports/offset.csv
 ```
 
-示例新增 1.1、1.3、1.5 和 2.1 GHz。已有的 900 MHz、1.8 GHz 和 2.4 GHz 都可以沿用。把上限降至 2.09 GHz 后，最高可调频点变为 1.9 GHz，与已有的 2.4 GHz 相隔 500 MHz，超过允许的 300 MHz。工具提示 `instrument_resolution`，返回 3。若两版对齐需要在另一台仪器上重测量程外的已有点，则提示 `instrument_anchor`。所给范围应用于当前 CSV 的所有新增请求，执行前核对两台仪器均能到达这些频点。
+示例新增 1.1、1.3、1.5 和 2.1 GHz。已有的 900 MHz、1.8 GHz 和 2.4 GHz 都可以沿用。把上限降至 2.09 GHz 后，最高可调频点变为 1.9 GHz，与已有的 2.4 GHz 相隔 500 MHz，超过允许的 300 MHz。工具提示 `instrument_resolution`，返回 3。若两版对齐需要在另一台仪器上重测量程外的已有点，则提示 `instrument_anchor`。未指定第二台仪器的参数时，两份报告沿用相同的仪器设置。
+
+#### 两台仪器使用不同频率刻度
+
+用同一份合成数据模拟两台仪器的初始记录。先按上文生成 reports/resweep.json，再执行以下命令。第一条预期返回 3，第二条返回 0。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/stability-resweep.json --out reports/resweep-b
+python3 ee-sim-verify/scripts/retest.py reports/resweep.json --align-with reports/resweep-b.json --frequency-step-hz 1e8 --peer-frequency-step-hz 1.5e8 --out reports/dual-grid.csv
+```
+
+- 第一份报告用 `--frequency-step-hz`，第二份报告用 `--peer-frequency-step-hz`。第二台的 `--peer-frequency-start-hz` 默认为 0，`--peer-frequency-stop-hz` 默认无上限。CSV 的 report 列指明负责补采的报告，按报告和 source_path 分配仪器任务。
+- 两版都缺少的新频点从两台仪器的共同刻度中选择。示例中 100 MHz 和 150 MHz 步进每 300 MHz 相交一次，输出六行，每台各补 1.2、1.5 和 2.1 GHz。标准输出的 instrument、peer_instrument 和 common_instrument 分别给出两台仪器和共同网格的设置。
+- 若 A 版已有 100 MHz 的失败点，只有 B 版需要补测，则只检查 B 仪器能否设置 100 MHz。即使两台仪器没有共同刻度，仍可能完成这种对齐。若两边都需要新点且没有共同刻度，unresolved 提示 `no_common_frequency`。有共同刻度但间距或量程不够时，沿用 `instrument_resolution` 或 `instrument_target`。必须同时核对退出码、未解决项和清单。
+- 这一步只检查频率可达性。两台仪器还应分别核实参考面、校准、功率、带宽与重复性。先用相同标准件和共同频点复核测量链，再解释不同版本之间的差值。
 
 ### 逐频对比放大器稳定性
 

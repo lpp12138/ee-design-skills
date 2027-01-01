@@ -423,3 +423,18 @@ class RetestTests(unittest.TestCase):
         from retest import exact, grid_gap
         plan = grid_gap(10,10.6,.25,exact(.2),10.05,10.47)
         self.assertEqual(list(plan),[(10.25,"gap"),(10.45,"gap")])
+
+    def test_two_instrument_grids_against_explicit_intersection(self):
+        from retest import exact, shared_grid
+        grids = [(step,start,stop) for step in range(1,6)
+                 for start in range(6) for stop in (start,8,19)]
+        for a,b in itertools.product(grids,repeat=2):
+            expected = sorted(set(range(a[1],a[2]+1,a[0])) & set(range(b[1],b[2]+1,b[0])))
+            common = shared_grid(a,b)
+            if not expected:
+                self.assertIsNone(common)
+            else:
+                step,start,stop = common
+                self.assertEqual(list(range(int(start),int(stop)+1,int(step))),expected)
+        self.assertEqual(shared_grid((exact(.2),exact(.05),10),(exact(.3),exact(.15),9)),
+                         (exact(.6),exact(.45),9))
