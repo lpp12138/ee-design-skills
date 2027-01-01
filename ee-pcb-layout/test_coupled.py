@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from xml.etree import ElementTree
 
+from scripts.coupled_sweep import intersect, valid_centers, window_minimum
 from scripts.coupled_wave import envelope, excursions
 
 ROOT = Path(__file__).resolve().parent
@@ -139,10 +140,42 @@ class CoupledTests(unittest.TestCase):
         self.assertTrue(any(row["passed"] and row["source_ohm"] == 50 for row in report["cases"]))
         self.assertFalse(next(c for c in report["candidates"] if c["source_ohm"] == 50)["passed"])
 
+    def test_window_rejects_nominal_sample_and_exports(self):
+        spec = json.loads((ROOT/"assets/coupled-window.json").read_text())
+        result = self.run_case(out=True, sweep=spec)
+        case = result["cases"][11]
+        self.assertEqual(case["id"], "case-012")
+        self.assertGreater(case["aggressor_far_v"], .4)
+        self.assertEqual((case["window_start_ps"], case["window_end_ps"]), (185, 240))
+        self.assertAlmostEqual(case["window_min_v"], .36704, delta=.0002)
+        self.assertEqual(case["limiting_check"], "signal")
+        self.assertFalse(case["passed"])
+        folder = self.path/"sim/case-012"
+        details = json.loads((folder/"report.json").read_text())
+        self.assertEqual(details["sampled_status"], "over")
+        self.assertEqual(details["signal_window"]["minimum_ps"], 185)
+        self.assertEqual(len(ElementTree.parse(folder/"wave.svg").findall(".//{*}polyline")), 3)
+        candidate = next(c for c in result["candidates"] if c["source_ohm"] == 65)
+        interval, = candidate["common_signal_centers_ps"]
+        self.assertAlmostEqual(interval[0], 229.203, delta=.1)
+        self.assertEqual(interval[1], 780)
+        self.assertFalse(candidate["noise_passed"])
+        self.assertIsNone(result["selected_ohm"])
+
+    def test_window_recovery(self):
+        self.cfg.update(rise_ps=80)
+        spec = dict(source_ohm=[65], rise_ps=[120], aggressor_sample_ps=220, aggressor_min_v=.4,
+                    setup_ps=30, hold_ps=15, jitter_peak_ps=5)
+        self.assertIsNone(self.run_case(sweep=spec)["selected_ohm"])
+        spec["aggressor_sample_ps"] = 235
+        self.assertEqual(self.run_case(0, sweep=spec)["selected_ohm"], 65)
+
     def test_sweep_invalid_and_no_partial_results(self):
         spec = dict(source_ohm=[65], rise_ps=[80], aggressor_sample_ps=220, aggressor_min_v=.4)
         for patch in (dict(rise_ps=[]), dict(source_ohm=[40,40]), dict(aggressor_sample_ps=901),
-                      dict(rise_ps=[70, 800]), dict(extra=True), dict(aggressor_min_v=False)):
+                      dict(rise_ps=[70, 800]), dict(extra=True), dict(aggressor_min_v=False),
+                      dict(setup_ps=220, jitter_peak_ps=1), dict(hold_ps=581), dict(setup_ps=-1),
+                      dict(hold_ps=True), dict(jitter_peak_ps=float("nan"))):
             self.run_case(2, out=True, sweep=dict(spec, **patch))
             self.assertFalse((self.path/"sim").exists())
 
@@ -175,3 +208,17 @@ class PulseTests(unittest.TestCase):
         rows = [(0, 0), (.1, 1), (.2, 5), (.3, -4), (.9, 0), (1, 2)]
         self.assertEqual(list(envelope(rows, 1, lambda t: t)),
                          [(0, 0), (5, .2), (-4, .3), (0, .9), (2, 1)])
+
+class WindowTests(unittest.TestCase):
+    def test_ringing_and_window_interpolation(self):
+        wave = [(t, 0, v) for t, v in [(-1, 0), (1, 2), (4, 2), (6, 0), (8, 2), (12, 2)]]
+        self.assertEqual(valid_centers(wave, 1, 2, 1, 12), [[2, 4], [9, 11]])
+        self.assertEqual(window_minimum(wave, 3, 9), (0, 6))
+        self.assertEqual(window_minimum(wave, 1.5, 5.25), (.75, 5.25))
+        self.assertEqual(window_minimum(wave, 7.25, 7.25), (1.25, 7.25))
+        self.assertEqual(intersect([[2, 4], [9, 11]], [[1, 2], [3, 10]]), [[2, 2], [3, 4], [9, 10]])
+
+    def test_exact_threshold_and_empty_window(self):
+        wave = [(0, 0, 0), (1, 0, 1), (3, 0, 1), (5, 0, 0)]
+        self.assertEqual(valid_centers(wave, 1, 1, 1, 5), [[2, 2]])
+        self.assertEqual(valid_centers(wave, 1, 1, 1.01, 5), [])

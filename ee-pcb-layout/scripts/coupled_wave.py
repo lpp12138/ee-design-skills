@@ -47,7 +47,9 @@ def envelope(rows, column, x):
 
 def plot(path, report, rows):
     ink, mute, red = "#142e42", "#466074", "#b32740"
-    out = ['<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="780" viewBox="0 0 1120 780" '
+    window = report.get("signal_window")
+    height = 1077 if window else 780
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="{height}" viewBox="0 0 1120 {height}" '
            'font-family="Arial, sans-serif" role="img"><title>Quiet line noise and threshold crossings</title>',
            '<rect width="1120" height="780" fill="white"/>']
 
@@ -107,6 +109,33 @@ def plot(path, report, rows):
         points = " ".join(f"{x(t):.2f},{mid-v*scale:.2f}" for v, t in envelope(rows, column, x))
         out.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.4"/>')
         out.append(f'<circle cx="{x(data["peak_ps"]):.2f}" cy="{mid-peak*scale:.2f}" r="4" fill="{color}"/>')
-    label(36, 714, "Time from start of drive edge (ps)     •     Dashed limits     •     Shaded intervals exceed limit", 15, mute)
-    label(36, 750, "Lossless modal model    /    "+report["model_source"][:78], 14, mute)
+    if window:
+        low, high = window["minimum_v"], window["required_v"]
+        color = red if low < high else "#12735a"
+        label(36, 718, "Drive far end  /  V", 18, ink, bold=True)
+        label(240, 718, f'Min {low:.5g} V at {window["minimum_ps"]:.5g} ps', 16, color, bold=True)
+        label(590, 718, f'Required ≥ {high:g} V', 16, mute)
+        label(1084, 718, f'Window {window["start_ps"]:.5g} – {window["end_ps"]:.5g} ps', 16, mute, "end")
+        vmin = min(0, min(r[2] for r in rows))
+        vmax = max(high, max(r[2] for r in rows))
+        def y_signal(value):
+            return 932-170*(value-vmin)/(vmax-vmin)
+        out.append('<rect x="92" y="747" width="972" height="200" fill="#f1f5f8"/>')
+        a, b = x(window["start_ps"]), x(window["end_ps"])
+        out.append(f'<rect x="{a:.3f}" y="747" width="{max(.5,b-a):.3f}" height="200" fill="#fce5ae"/>')
+        for i in range(9):
+            t = report["observe_ps"]*i/8
+            line(x(t), 747, x(t), 947, "#d1dfe9")
+            label(x(t), 968, f"{t:.5g}", 13, mute, "middle")
+        for value in (vmin, vmax):
+            label(80, y_signal(value)+5, f"{value:.4g}", 13, mute, "end")
+        line(92, y_signal(high), 1064, y_signal(high), red, "6 5")
+        line(x(window["sample_ps"]), 747, x(window["sample_ps"]), 947, ink, "3 3")
+        points = " ".join(f"{x(t):.2f},{y_signal(v):.2f}" for v, t in envelope(rows, 2, x))
+        out.append(f'<polyline points="{points}" fill="none" stroke="#057c75" stroke-width="2.4"/>')
+        out.append(f'<circle cx="{x(window["minimum_ps"]):.2f}" cy="{y_signal(low):.2f}" r="5" fill="{color}"/>')
+        label(36, 1011, "Time from drive edge (ps)     •     Pink = over noise limit     •     Gold = sampling window     •     Dotted line = sample", 15, mute)
+    else:
+        label(36, 714, "Time from start of drive edge (ps)     •     Dashed limits     •     Shaded intervals exceed limit", 15, mute)
+    label(36, height-30, "Lossless modal model    /    "+report["model_source"][:78], 14, mute)
     path.write_text("\n".join(out+["</svg>", ""]), encoding="utf-8")

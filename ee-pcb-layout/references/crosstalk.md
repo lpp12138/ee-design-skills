@@ -239,3 +239,24 @@ uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/crosstalk.kicad_pcb
 示例的 20 个组合中，65 Ω 在 80、100、120 ps 均通过，60 ps 时仍超出远端预算。继续增大电阻又会让 CLK 采样电压过低。因此本次扫描没有合格值，退出 1，`selected_ohm` 为 null。应回到布局或驱动器选型重新评估，不要删掉最快工况。若有合格值则退出 0，输入错误或任一仿真未完成则退出 2。
 
 从 `report.json` 的 `baseline_case` 和各候选的 `worst_case` 找到对应子目录，查看单次网表、波形及脉冲明细。根目录的 `cases.csv` 汇总各组合。这项扫描只确认采样瞬间的高电平与两端噪声，仍须验证下降沿、眼图、建立保持时间和器件工艺角。
+
+### 检查整个采样窗口
+
+若接收端要求数据提前稳定并在时钟之后继续保持，给扫描配置加入 `setup_ps`、`hold_ps` 与 `jitter_peak_ps`。三者均为非负数，缺省为 0。最后一项表示相对采样时刻的单侧最大偏差，不能直接填入 RMS 或峰峰值。不要重复计算已经计入建立、保持预算的抖动。
+
+```sh
+uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/crosstalk.kicad_pcb \
+  ee-pcb-layout/assets/coupled.json --sweep ee-pcb-layout/assets/coupled-window.json \
+  --out pair-window
+```
+
+[窗口示例](../assets/coupled-window.json)沿用 220 ps 名义采样点，建立时间 30 ps、保持时间 15 ps，采样时刻可能提前或延后 5 ps。检查范围为 [220 − 30 − 5, 220 + 15 + 5]，即 185 至 240 ps。请求窗口超出 0 至 observe_ps 时退出 2。程序对窗口两端插值，并检查中间全部仿真点，防止漏掉振铃形成的电压凹陷。
+
+![示例 012 的两端串扰和干扰线采样窗口](../assets/coupled-window.svg)
+
+在 `case-012` 中，源阻抗 65 Ω，上升时间 120 ps。上面两图的噪声都在限值内。下图的金色区域是采样窗口，竖虚线是名义采样点，红点是窗口最低电压。220 ps 时有 0.430 V，但 185 ps 时只有 0.367 V，低于 0.40 V。按窗口计算，裕量约为 −33 mV。示例整个扫描预期退出 1。
+
+- `cases.csv` 保留单点电压 `aggressor_far_v`，另给出 `window_min_v` 与 `window_min_ps`。判定使用窗口内最低电压。每个工况的 report.json 在 `signal_window` 下列出满足高电平要求的所有采样中心区间。
+- 对每段连续达标的波形，左端加上建立时间与峰值抖动，右端减去保持时间与峰值抖动。区间允许恰好等于阈值。振铃可能将区间分成几段，不能跨过中间的失效部分。
+- 根报告的 `common_signal_centers_ps` 是同一源阻抗下所有边沿的有效采样中心交集。65 Ω 的交集约为 229.20 至 780 ps，上界受 800 ps 仿真终点限制。其 `noise_passed` 仍为假，因为另一个 60 ps 工况的远端串扰超限。仅移动采样点无法修复该超限。
+- 该区间只描述单次上升阶跃的高电平，未计入下一次数据跳变、下降沿和码间干扰。实际接口仍需用完整数据图样核对眼图及时序。
