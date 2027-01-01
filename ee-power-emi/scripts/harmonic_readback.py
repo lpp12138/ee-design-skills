@@ -36,6 +36,65 @@ def read_sweeps(path, states, original=None):
     return sweeps
 
 
+def calibrate(path, traces):
+    """Add signed, piecewise-linear corrections before selecting any peak."""
+    tables = {}
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+        if next(reader, None) != ["trace", "hz", "correction_db"]:
+            raise ValueError("Expected trace,hz,correction_db")
+        for row in reader:
+            name, hz, db = map(str.strip, row)
+            freq, corrections = tables.setdefault(name, ([], []))
+            f = value(hz)
+            if f < 0 or (freq and f <= freq[-1]):
+                raise ValueError(f"Correction nodes must increase at line {reader.line_num}")
+            freq.append(f)
+            corrections.append(value(db))
+    if set(tables) != set(traces):
+        raise ValueError("Provide correction tables for exactly these traces: "+", ".join(traces))
+    corrected, evidence = {}, {}
+    for name, states in traces.items():
+        nodes, values = tables[name]
+        corrected[name], evidence[name] = {}, {}
+        for state, (freq, levels) in states.items():
+            adjusted, points = [], {}
+            for f, y in zip(freq, levels, strict=True):
+                i = bisect_left(nodes, f)
+                if i < len(nodes) and nodes[i] == f:
+                    delta = values[i]
+                elif i == 0 or i == len(nodes):
+                    raise ValueError(f"Missing correction for {name} state {state} at {float(f)} Hz")
+                else:
+                    t = (f-nodes[i-1])/(nodes[i]-nodes[i-1])
+                    delta = values[i-1]+t*(values[i]-values[i-1])
+                if float(f) in points:
+                    raise ValueError("Sweep frequencies collapse at output precision")
+                adjusted.append(y+delta)
+                points[float(f)] = dict(raw_dbuv=float(y), correction_db=float(delta))
+            corrected[name][state] = (freq, adjusted)
+            evidence[name][state] = points
+    return corrected, evidence
+
+
+def annotate(result, evidence):
+    """Retain original readings for the samples driving each decision."""
+    for window in result["windows"]:
+        state = window["state"]
+        for point in window.get("possible_peaks", [])+window["peaks"]:
+            point.update(evidence["on"][state][point["hz"]])
+            pair = point.get("background_pair", {})
+            for name in ("before", "after"):
+                off = pair.get(name)
+                if not pair and name == "before":
+                    off = point.get("background")
+                if off and "worst_hz" in off:
+                    off["worst_sample"] = evidence[name][state][off["worst_hz"]]
+                if "drift" in pair:
+                    drift = pair["drift"]
+                    drift[name+"_sample"] = evidence[name][state][drift["hz"]]
+
+
 def peak_bounds(sweep, span, step, threshold, bound, gain=0):
     """Bound every possible strict local maximum, including subthreshold rivals."""
     freq, levels = sweep
@@ -291,6 +350,7 @@ def main():
     parser.add_argument("--sweep-gain-db", nargs="+", metavar="DB",
                         help="Additional constant gain bound per trace in on, before, after order")
     parser.add_argument("--shared-gain-db", default="0", help="Additional gain bound common to all traces")
+    parser.add_argument("--corrections", type=Path, help="Signed correction curves for all supplied sweeps")
     parser.add_argument("--draft", type=Path)
     args = parser.parse_args()
     try:
@@ -305,6 +365,14 @@ def main():
             parser.error("Use distinct before, on and after sweeps")
         after = read_sweeps(args.background_after, report["states"]) if args.background_after else None
         off = read_sweeps(args.background, report["states"]) if args.background else None
+        if args.corrections:
+            traces = {"on": sweeps}
+            if off is not None:
+                traces["before"] = off
+            if after is not None:
+                traces["after"] = after
+            adjusted, evidence = calibrate(args.corrections, traces)
+            sweeps, off, after = adjusted["on"], adjusted.get("before"), adjusted.get("after")
         result = review(report, sweeps, value(args.max_step_hz), value(args.threshold_dbuv),
                         value(args.error_hz), off,
                         value(args.background_radius_hz) if args.background_radius_hz is not None else None,
@@ -313,6 +381,9 @@ def main():
                         [value(x) for x in args.level_bounds_db] if args.level_bounds_db else None,
                         [value(x) for x in args.sweep_gain_db] if args.sweep_gain_db else None,
                         value(args.shared_gain_db))
+        if args.corrections:
+            result["correction_file"] = args.corrections.name
+            annotate(result, evidence)
         if args.draft:
             if args.draft.suffix.lower() != ".csv":
                 parser.error("Use a new .csv for the draft")

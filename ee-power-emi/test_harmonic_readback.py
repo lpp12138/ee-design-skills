@@ -317,3 +317,59 @@ class ReadbackTests(unittest.TestCase):
                          dict(gains=[-1], bounds=[1]), dict(gains=[1, 2], bounds=[1])):
             with self.assertRaises(ValueError):
                 review(self.report, self.sweep, 250, 35, 500, **settings)
+
+    def test_frequency_correction_cli(self):
+        cmd = [sys.executable, ROOT/"scripts/harmonic_readback.py", OBS, ROOT/"assets/harmonics-marginal.csv",
+               "--max-order", "10", "--mix-order", "3", "--retest-padding-hz", "1000",
+               "--max-step-hz", "250", "--threshold-dbuv", "35", "--error-hz", "500",
+               "--background", ROOT/"assets/harmonics-before.csv", "--background-radius-hz", "500",
+               "--min-contrast-db", "6", "--background-after", ROOT/"assets/harmonics-after.csv",
+               "--max-background-drift-db", "15", "--corrections", ROOT/"assets/harmonics-corrections.csv",
+               "--draft", self.path]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        result = json.loads(proc.stdout)
+        self.assertIn("multiple_peaks", result["proposals"][1]["issues"])
+        peak = result["windows"][2]["peaks"][0]
+        self.assertEqual((peak["hz"], peak["raw_dbuv"], peak["correction_db"], peak["level_dbuv"]),
+                         (490250, 46, 3, 49))
+        pair = peak["background_pair"]
+        self.assertEqual(pair["before"]["contrast_db"], 18)
+        self.assertEqual(pair["after"]["contrast_db"], 16)
+        self.assertEqual(pair["before"]["worst_sample"]["correction_db"], -1)
+        self.assertEqual(pair["drift"]["change_db"], 14)
+        self.assertEqual(pair["drift"]["after_sample"]["raw_dbuv"], 32)
+        self.assertIn("peak,Beat,C,490250,500", self.path.read_text())
+        self.assertNotIn("peak,IM3,C", self.path.read_text())
+
+    def test_exact_correction_and_unchanged_input(self):
+        from scripts.harmonic_readback import calibrate
+        from fractions import Fraction as F
+        self.path.write_text("trace,hz,correction_db\non,0.1,-0.1\non,0.4,0.1\n")
+        freq = [F("0.1"), F("0.2"), F("0.4")]
+        sweep = {"on": {"A": (freq, [1, 1, 1])}}
+        edited, _ = calibrate(self.path, sweep)
+        self.assertEqual(edited["on"]["A"][1], [F("0.9"), F(29, 30), F("1.1")])
+        self.assertEqual(sweep["on"]["A"][1], [1, 1, 1])
+
+    def test_invalid_correction_coverage(self):
+        from scripts.harmonic_readback import calibrate
+        for rows in ("on,19000,0\non,2000000,0", "on,0,0\non,500000,0",
+                     "on,0,0\non,0,1", "on,1,2\non,0,1", "on,0,NaN",
+                     "before,0,0", "on,0,0\non,2000000,0\nafter,0,0"):
+            self.path.write_text("trace,hz,correction_db\n"+rows)
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                calibrate(self.path, {"on": self.sweep})
+
+    def test_correction_single_background_and_bounds(self):
+        from scripts.harmonic_readback import calibrate, annotate
+        self.path.write_text("trace,hz,correction_db\non,0,2\non,2000000,2\nbefore,0,-2\nbefore,2000000,-2\n")
+        off = read_sweeps(ROOT/"assets/harmonics-off.csv", self.report["states"])
+        sweeps, evidence = calibrate(self.path, {"on": self.sweep, "before": off})
+        result = review(self.report, sweeps["on"], 250, 35, 500, sweeps["before"], 500, 6, bounds=[1, 1])
+        annotate(result, evidence)
+        w = result["windows"][1]
+        self.assertEqual(w["possible_peaks"][0]["range_dbuv"], [49, 51])
+        bg = w["peaks"][0]["background"]
+        self.assertEqual(bg["worst_sample"]["raw_dbuv"], 45)
+        self.assertEqual(bg["contrast_range_db"], [5, 9])

@@ -1,0 +1,12 @@
+trace,hz,correction_db
+on,18000,2
+on,22000,2
+on,28000,0
+on,490000,0
+on,490500,6
+on,491500,0
+on,1532000,0
+before,18000,-1
+before,1532000,-1
+after,18000,1
+after,1532000,1

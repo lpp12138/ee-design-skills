@@ -271,3 +271,22 @@ python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonic
 合成案例的开机总上界仍为 1 dB。490 kHz 峰和右侧样点相差 2 dB，最差差值为 2 − 2 × 0.25 = 1.5 dB，因此 Beat 可以追加。20 kHz 弱峰的绝对上界仍为 35 dBµV，IM3 仍需复核，命令预期退出码为 1。gain_budget 记录各项输入，on_level_bound_db 记录开机总上界。
 
 比较两次关机记录时，设逐点误差上界之和为 P，两条记录各自增益上界之和为 G。共同增益抵消。若标称逐点变化的最小值和最大值为 L、H，令 D 为两者绝对值中的较大者。最大绝对漂移的上界为 D + G + P，下界为 max(0, (H − L)/2 − P, D − G − P)。例如两个频点分别变化 −12 和 +12 dB，整条记录的增益偏移不能同时缩小这两处变化。仅有增益误差时，下界仍为 12 dB。
+
+## 按频率修正复扫读数
+
+若输入 CSV 的 level_dbuv 是接收机原始电压读数，使用 --corrections 把每条记录校正到同一个电压测量面。已经校正的记录不要重复修正。该选项不适用于输出单位为 dBµV/m 的场强换算。校正方向参见[测量链修正](prescan.md#校正幅值)。
+
+```sh
+python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonics-marginal.csv \
+  --max-order 10 --mix-order 3 --retest-padding-hz 1000 \
+  --max-step-hz 250 --threshold-dbuv 35 --error-hz 500 \
+  --background assets/harmonics-before.csv --background-after assets/harmonics-after.csv \
+  --background-radius-hz 500 --min-contrast-db 6 --max-background-drift-db 15 \
+  --corrections assets/harmonics-corrections.csv --draft corrected-draft.csv
+```
+
+校准文件表头为 trace,hz,correction_db。on、before、after 分别代表开机、第一次关机、第二次关机。只列出实际提交的记录，每条记录必须有自己的曲线。读数加上带符号的净修正量，线损为正，前放增益为负。每条曲线按 Hz 严格递增，在频率轴上线性插值，覆盖该记录所有工况的全部采样点。超出范围、重复节点或缺少曲线时退出 2，不写草稿。若不同工况使用不同校准，应先分别校正再合并。
+
+示例故意使用变化较大的合成修正量。490 kHz 处原始读数 48 dBµV，修正量为零。490.25 kHz 处读数 46 dBµV，在 490 kHz 的 0 dB 和 490.5 kHz 的 +6 dB 之间插值得到 +3 dB。后者校正为 49 dBµV，成为新峰。若只对原峰加修正量就会错过这次峰位变化。
+
+两次关机的局部最高读数分别校正为 31 和 33 dBµV，对比度分别为 18 和 16 dB。20 kHz 处的候选也因修正达到找峰门限，IM3 有多个竞争峰，预期退出码为 1。查看开机峰的 raw_dbuv 与 correction_db、背景的 worst_sample 以及漂移点的 before_sample 和 after_sample 可逐项复核。修正曲线只改变标称读数，剩余校准误差仍需单独提供。
