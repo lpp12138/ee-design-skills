@@ -507,6 +507,14 @@ def markdown(report):
                 details += (f'<br>最短 {setup["minimum_ns"]:.6g} ns，'
                             f'裕量 {setup["worst"]["margin_ns"]:.6g} ns，'
                             f'SCL 上升起点 {setup["worst"]["scl_start_s"]:.9g} s')
+        if spec.get("tool") == "i2c" and row.get("data", {}).get("data_hold"):
+            hold = row["data"]["data_hold"]
+            details += (f'<br>SDA 保持时间测量 {hold["count"]} 次，'
+                        f'稳定区间 {hold["stable_intervals"]} 个，中断 {hold["interruptions"]} 次')
+            if hold["worst"]:
+                details += (f'<br>最短保持 {hold["minimum_ns"]:.6g} ns，'
+                            f'裕量 {hold["worst"]["margin_ns"]:.6g} ns，'
+                            f'SCL 到达低门限 {hold["worst"]["scl_low_s"]:.9g} s')
         if spec.get("tool") == "i2c" and row.get("data", {}).get("sampling"):
             sampling = row["data"]["sampling"]
             worst = sampling["worst"]

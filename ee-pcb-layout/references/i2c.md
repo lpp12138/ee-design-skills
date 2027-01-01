@@ -65,7 +65,7 @@ python3 scripts/i2c.py assets/i2c.json --scope assets/i2c.csv --vdd 3.3
 - design 下的 nominal_min_ohm 和 nominal_max_ohm 为考虑容差后的**标称并联等效阻值**窗口。feasible 表示存在满足所列约束的阻值，status 表示所选装配的结果。若窗口为空，检查灌电流与上升时间是否冲突。超出表列电容时也会标为不可行，具体例外需另行评估。
 - [网表](../assets/i2c.cir) 固定为 SDA 示例的两个 4935 Ω 与 140 pF。修改 JSON 不会改动网表。预测与仿真均为 292.7 ns，二者共享理想 RC 假设。
 - [CSV](../assets/i2c.csv) 使用递增秒数 time_s 和两列电压 scl_v、sda_v。--vdd 填入捕获时的实际供电。每个完整边沿按门限两侧样本线性插值，worst_ns 和 fastest_ns 分别记录最慢和最快时间，at_s 和 fastest_at_s 定位对应边沿的起始门限。示例 SDA 上升最慢 350 ns。优先核实探头、负载清单和电阻实装值。
-- 两门限之间没有内部样本时计入 coarse_count，截断或折返计入 incomplete_count。缺少完整边沿或有上述情况时保留 incomplete 标志。max_gap_ns 为已解析边沿内最大的采样间隔，仅一个内部样本仍可能有显著插值误差。默认只检查边沿。需要 SCL 时序时另加 --clock。加 --data-setup 可筛查建立时间。工具不解码协议，起停和保持时间仍需单独验证。
+- 两门限之间没有内部样本时计入 coarse_count，截断或折返计入 incomplete_count。缺少完整边沿或有上述情况时保留 incomplete 标志。max_gap_ns 为已解析边沿内最大的采样间隔，仅一个内部样本仍可能有显著插值误差。默认只检查边沿。需要 SCL 时序时另加 --clock。加 --data-setup 可筛查建立时间。用 --data-hold-ns 检查外部保持下限。起停条件和协议内容仍需单独验证。
 - 退出码 0 表示所选检查范围内满足要求，1 表示已发现超限，2 表示输入或执行错误，3 表示未发现超限但采样证据不足。省略 --scope 和 --vdd 时只评估设计参数。
 
 ## 检查时钟脉宽与最快周期
@@ -119,4 +119,22 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/i2c-setup.json --o
 
 - --data-setup 要求显式指定 --max-gap-ns。--clock 可独立选用。data_setup.count 只统计测到 SDA 跳变的完整脉冲。取进入采样高电平前最后一次有效跳变，负值表示 SDA 在 SCL 离开低门限后才有效。worst 保存最差起止时间和裕量。
 - SDA 保持同一电平时，从可确认的 SCL 低电平开始计算稳定时长下界。满足下限的脉冲单列为 stable_pulses，最小下界为 stable_min_ns。仅有此类脉冲时无法验证跳变，返回证据不足。
-- SCL 高电平期间单次 SDA 跳变列入 control_candidates，排除该脉冲并人工确认 START、重复 START 或 STOP，也可能存在意外跳变。重复越阈、未完成脉冲和缺口会打断判断。interruptions 记录中断，已有的超限仍保留。此检查无法确认地址、应答归属、保持时间或完整事务合规性。
+- SCL 高电平期间单次 SDA 跳变列入 control_candidates，排除该脉冲并人工确认 START、重复 START 或 STOP，也可能存在意外跳变。重复越阈、未完成脉冲和缺口会打断判断。interruptions 记录中断，已有的超限仍保留。建立时间检查无法确认地址、应答归属或完整事务合规性。
+
+## 测量数据保持时间
+
+按 [NXP UM10204 Rev. 7.0 表 11、脚注 1–3 与图 38](https://www.nxp.com/docs/en/user-guide/UM10204.pdf#page=44)，在接收端测量 SCL 下降到 30% VDD 至 SDA 首次离开原有效电平的间隔。SDA 上升时取 30%，下降时取 70%。Sm、Fm、Fm+ 普通 I²C 器件的外部 tHD;DAT 下限均为 0 ns。若 SDA 先进入不确定区，得到负保持时间。临界值必须结合通道时延差、探头误差和采样分辨率复测。
+
+在仓库根目录运行[合成波形](../assets/i2c-hold.csv)与[报告示例](../../ee-sim-verify/assets/i2c-hold.json)，两条命令都应返回 1。
+
+```sh
+python3 ee-pcb-layout/scripts/i2c.py ee-pcb-layout/assets/i2c.json \
+  --scope ee-pcb-layout/assets/i2c-hold.csv --vdd 3.3 --max-gap-ns 20 --clock --data-hold-ns 0
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/i2c-hold.json --out review
+```
+
+第一次保持时间为 120 ns。第二次 SDA 在 3.185 µs 下降离开高门限，SCL 在 3.210 µs 才到低门限。保持时间为 −25 ns，尽管 SDA 在 3.225 µs 才完全进入低电平。复查控制器输出延时、SCL 下降斜率、接收端位置及两通道偏斜。延后数据输出后，必须同时检查下一位的建立裕量。
+
+- --data-hold-ns 指定非负保持下限，须提供 --max-gap-ns，可与 --data-setup 同时使用。仅在器件手册采用相同参考门限时直接代入更严格的外部要求。引脚波形无法验证器件内部保持能力。
+- data_hold.worst 给出 SCL 低门限、SDA 起始与结束交点和保持裕量。低电平期间没有跳变且满足观察时长的完整区间计入 stable_intervals，不能推断实际跳变时刻。未测到任何可配对跳变时证据不足。采样中断、低电平内多次跳变或截断会保留中断标记。
+- 本项只筛查外部保持下限，未核验数据或应答有效时间上限、时钟拉伸、起停时序和 CBUS 特例。捕获应覆盖完整的下降沿、后续数据位及应答，另用协议解码结果核对每次转换的驱动方。

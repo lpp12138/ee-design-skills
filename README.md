@@ -76,7 +76,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [选型与波形示例](ee-pcb-layout/references/i2c.md) 演示如何合并模块上的两颗 4.7 kΩ 上拉，计算公差和总线电容角点，再测量 SCL、SDA。示例 SDA 最慢预测值为 292.7 ns，合成采样为 350 ns，超过快速模式上限 50 ns。加入 40 µA 流出漏电后，最慢预测值升至 315.1 ns，见[漏电角点与 ngspice 对照](ee-pcb-layout/references/i2c.md#把漏电流计入阻值窗口)。另一个示例用 `--clock` 定位到 400 kHz 时钟里仅持续 500 ns 的高电平。使用 [--max-gap-ns](ee-pcb-layout/references/i2c.md#排除跨采样缺口的假周期) 可排除跨采样缺口的假周期。
 
-[数据建立时间示例](ee-pcb-layout/references/i2c.md#测量数据建立时间) 的时钟周期和脉宽均合格，SDA 建立时间却只有 75 ns，比 Fm 要求少 25 ns。
+[数据建立时间示例](ee-pcb-layout/references/i2c.md#测量数据建立时间) 的时钟周期和脉宽均合格，SDA 建立时间却只有 75 ns，比 Fm 要求少 25 ns。[保持时间示例](ee-pcb-layout/references/i2c.md#测量数据保持时间) 演示如何定位 SCL 尚未降到低门限时就已变化的 SDA。
 
 ## 从 KiCad 走线估算多负载压降
 

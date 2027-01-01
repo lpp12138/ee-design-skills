@@ -33,15 +33,18 @@ class Setup:
                     self.interrupt()
                     return
                 self.control = True
-            elif self.low is not None and start >= self.low:
+            elif self.low is not None and start >= self.low - 1e-18:
                 self.change = (rising, start, end)
             elif self.rise or (self.low is not None and end > self.low):
                 self.interrupt()
                 return
         if scl.event and not scl.event[0]:
             _, fall_start, fall_end = scl.event
+            # A new data edge can begin after SCL reaches 30% in the same
+            # sample interval. Compare interpolated crossings, not row indices.
+            overlaps = sda.start is not None and sda.start < fall_end - 1e-18
             if self.rise:
-                if sda.start is not None or (sda.event and sda.event[2] > fall_start):
+                if overlaps or (sda.event and sda.event[2] > fall_start):
                     self.interrupt()
                 elif self.control:
                     self.row["control_candidates"] += 1
@@ -56,7 +59,7 @@ class Setup:
                 else:
                     self.interrupt()
             self.reset()
-            if sda.side and sda.start is None:
+            if sda.side and not overlaps:
                 self.low = fall_end
 
     def measure(self):
