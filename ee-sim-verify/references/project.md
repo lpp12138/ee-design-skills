@@ -455,6 +455,26 @@ python3 ee-sim-verify/scripts/retest.py reports/resweep.json --align-with report
 - 若 A 版已有 100 MHz 的失败点，只有 B 版需要补测，则只检查 B 仪器能否设置 100 MHz。即使两台仪器没有共同刻度，仍可能完成这种对齐。若两边都需要新点且没有共同刻度，unresolved 提示 `no_common_frequency`。有共同刻度但间距或量程不够时，沿用 `instrument_resolution` 或 `instrument_target`。必须同时核对退出码、未解决项和清单。
 - 这一步只检查频率可达性。两台仪器还应分别核实参考面、校准、功率、带宽与重复性。先用相同标准件和共同频点复核测量链，再解释不同版本之间的差值。
 
+### 把复测清单转换为分段扫频表
+
+参考 [Keysight E5063A 分段扫频设置](https://helpfiles.keysight.com/csg/e5063a/measurement/optimizing_measurements/performing_a_segment_by_segment_sweep_segment_sweep.htm) 核对仪器的起止频率、点数、中频带宽、源功率与延时。下面输出通用参数表，未包含具体仪器的命令或校准设置。
+
+按上节生成 dual-grid.csv 后，从仓库根目录执行。输出路径须为新文件。201 点和 16 段是演示参数，实际按仪器与测试计划设置。
+
+```sh
+python3 ee-sim-verify/scripts/segments.py reports/dual-grid.csv --max-points 201 --max-segments 16 --out reports/dual-segments.csv
+```
+
+| 模式 | 起点 | 终点 | 点数 | 步进 |
+|---|---:|---:|---:|---:|
+| linear | 1.2 GHz | 1.5 GHz | 2 | 300 MHz |
+| spot | 2.1 GHz | 2.1 GHz | 1 | 0 |
+
+- 两台仪器各有表中两行，按 report 和全局 batch 编号分开。CSV 频率一律以 Hz 表示。`--max-points` 限制每段的点数，`--max-segments` 限制每批段数，单点也计一段。批内 segment 从 1 开始。若仪器另有每批总点数上限，还须核对各批点数之和。
+- 按 check_id、report、stage、file、reason 和 source_path 分组，各组单独分批。只合并排序后相邻且等间隔的点，先最小化段数，再减少单点数。逐段展开复核频率，不补入原清单外的新点。重复请求或不合法的频率返回 2。仅支持普通频率复测 CSV。
+- `spot` 需要安排单点测量。若仪器的分段模式不支持单点，按设备手册单独采集。不要把单点扩成一个未核对的频段。扫频前确认每批的功率、带宽、端口设置和校准范围。工具不会连接仪器或推断这些参数。
+- 先检查上一步 retest.py 的退出码与 unresolved。分段程序只处理 CSV 中实际存在的请求，成功生成表格或清单为空都不能证明原计划没有未解决项。采集完成后按实测频率重跑工程验收。
+
 ### 逐频对比放大器稳定性
 
 从仓库根目录运行下列命令，均预期返回 1。示例沿用相同的频点、参考阻抗、端接条件和判据，交换合成数据中两个频点的 S 参数，演示失败总数不变时怎样定位变化。
