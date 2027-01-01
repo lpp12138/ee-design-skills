@@ -102,10 +102,17 @@ def sweep(path):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plan",type=Path)
+    parser.add_argument("--svg", type=Path, help="New SVG of the signed tone grid and image bounds")
     args = parser.parse_args()
     try:
         report = sweep(args.plan)
-        print(json.dumps(report,indent=2,allow_nan=False))
+        payload = json.dumps(report,indent=2,allow_nan=False)
+        if args.svg:
+            from iq_plot import svg
+            plot = svg(report)
+            with args.svg.open("x", encoding="utf-8") as stream:
+                stream.write(plot)
+        print(payload)
     except (ValueError, OSError, TypeError, KeyError, ArithmeticError, AttributeError,
             np.linalg.LinAlgError) as exc:
         parser.error(str(exc))
