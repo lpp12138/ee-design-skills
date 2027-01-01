@@ -499,6 +499,14 @@ def markdown(report):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
+        if spec.get("tool") == "i2c" and row.get("data", {}).get("data_setup"):
+            setup = row["data"]["data_setup"]
+            details += (f'<br>SDA 建立时间测量 {setup["count"]} 次，'
+                        f'稳定脉冲 {setup["stable_pulses"]} 个，起停候选 {setup["control_candidates"]} 个')
+            if setup["worst"]:
+                details += (f'<br>最短 {setup["minimum_ns"]:.6g} ns，'
+                            f'裕量 {setup["worst"]["margin_ns"]:.6g} ns，'
+                            f'SCL 上升起点 {setup["worst"]["scl_start_s"]:.9g} s')
         if spec.get("tool") == "i2c" and row.get("data", {}).get("sampling"):
             sampling = row["data"]["sampling"]
             worst = sampling["worst"]

@@ -1,0 +1,17 @@
+{
+  "title": "I²C 数据建立时间（合成波形）",
+  "checks": [{
+    "id": "BUS-SETUP",
+    "tool": "i2c",
+    "name": "Fm 接收端建立时间",
+    "input_indices": [2],
+    "args": ["../../ee-pcb-layout/assets/i2c.json", "--scope", "../../ee-pcb-layout/assets/i2c-setup.csv",
+             "--vdd", "3.3", "--max-gap-ns", "25", "--clock", "--data-setup"],
+    "evidence": "3.3 V 同步合成采样，步长 25 ns",
+    "source": "NXP UM10204 Rev. 7.0 表 11、图 38",
+    "metrics": [
+      {"path": "clock.period.minimum_ns", "label": "最短周期", "unit": "ns", "min": 2500},
+      {"path": "data_setup.worst.margin_ns", "label": "建立裕量", "unit": "ns", "min": 0}
+    ]
+  }]
+}

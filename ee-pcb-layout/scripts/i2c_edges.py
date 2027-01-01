@@ -71,6 +71,8 @@ class _Line:
             self.clock.interrupt()
 
     def sample(self, t, v):
+        self.event = None
+        self.invalid = False
         # Decimal CSV values at exactly 30% or 70% can differ by one float ULP.
         if math.isclose(v, self.low, rel_tol=1e-15):
             v = self.low
@@ -88,6 +90,7 @@ class _Line:
             if side == self.side:
                 if self.start is not None:
                     result["incomplete_count"] += 1
+                    self.invalid = True
                     if self.clock:
                         self.clock.interrupt()
                     self.start = None
@@ -107,6 +110,7 @@ class _Line:
                 else:
                     if self.start is None:
                         # Both thresholds in one interval, no interior sample.
+                        self.invalid = True
                         result["coarse_count"] += 1
                         if self.clock:
                             self.clock.interrupt()
@@ -115,6 +119,7 @@ class _Line:
                         duration = (end - self.start) * 1e9
                         if not math.isfinite(duration) or duration <= 0:
                             raise ValueError("Use relative timestamps resolving threshold crossings")
+                        self.event = (rising, self.start, end)
                         if self.clock:
                             self.clock.edge(rising, self.start, end)
                         result["count"] += 1
@@ -168,7 +173,7 @@ class Coverage:
         return True
 
 
-def analyze(path, vdd, tr_ns, tf_ns, clock=None, coverage=None):
+def analyze(path, vdd, tr_ns, tf_ns, clock=None, coverage=None, setup=None):
     """Return scl/sda results by direction. Only resolved edges contribute to count."""
     if not all(math.isfinite(x) and x > 0 for x in (vdd, tr_ns, tf_ns)):
         raise ValueError("Supply voltage and rise/fall limits must be finite and positive")
@@ -192,8 +197,12 @@ def analyze(path, vdd, tr_ns, tf_ns, clock=None, coverage=None):
             if coverage and coverage.sample(row["time_s"], rows.line_num):
                 scl.interrupt()
                 sda.interrupt()
+                if setup:
+                    setup.interrupt()
             scl.sample(t, clock_v)
             sda.sample(t, data)
+            if setup:
+                setup.sample(t, scl, sda)
             last = t
             count += 1
     if count < 2:

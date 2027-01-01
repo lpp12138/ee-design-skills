@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 
+from i2c_setup import Setup
 from i2c_edges import Clock, Coverage, analyze
 
 # UM10204 Table 11: rise max, fall max, rise min (ns), capacitance (pF)
@@ -117,7 +118,7 @@ def line(config, limits, vmax, vmin=None):
                 status="within" if all(checks.values()) else "over")
 
 
-def check(config, scope, vdd, measure_clock=False, max_gap_ns=None):
+def check(config, scope, vdd, measure_clock=False, max_gap_ns=None, data_setup=False):
     mode = config["mode"]
     limits = MODES[mode]
     vmax = number(config["vdd_max_v"])
@@ -130,14 +131,21 @@ def check(config, scope, vdd, measure_clock=False, max_gap_ns=None):
     incomplete = False
     report = dict(mode=mode, design=design)
     coverage = Coverage(max_gap_ns) if max_gap_ns is not None else None
+    if data_setup and not coverage:
+        raise ValueError("--data-setup requires --max-gap-ns")
     if coverage and scope is None:
         raise ValueError("--max-gap-ns requires --scope and --vdd")
     if scope is not None:
         clock = Clock(mode) if measure_clock else None
-        traces = analyze(scope, number(vdd), *limits[:2], clock=clock, coverage=coverage)
+        setup = Setup(mode) if data_setup else None
+        traces = analyze(scope, number(vdd), *limits[:2], clock=clock, coverage=coverage, setup=setup)
         if coverage:
             report["sampling"] = coverage.report
             incomplete = bool(coverage.report["gaps"])
+        if setup:
+            row = report["data_setup"] = setup.finish()
+            over |= row["status"] == "over"
+            incomplete |= bool(row["interruptions"] or not row["count"])
         if clock:
             report["clock"] = clock.finish()
             for row in clock.rows.values():
@@ -170,6 +178,8 @@ if __name__ == "__main__":
     parser.add_argument("--vdd", type=float, help="Measured pull-up rail in volts")
     parser.add_argument("--max-gap-ns", type=float,
                         help="Break both traces at sampling intervals exceeding this many ns")
+    parser.add_argument("--data-setup", action="store_true",
+                        help="Check SDA setup to SCL rising 30%% with --max-gap-ns")
     parser.add_argument("--clock", action="store_true",
                         help="Measure SCL high, low and falling-to-falling period from --scope")
     args = parser.parse_args()
@@ -178,7 +188,7 @@ if __name__ == "__main__":
     if (args.scope is None) != (args.vdd is None):
         parser.error("Supply --scope and --vdd together")
     try:
-        result = check(json.loads(args.config.read_text(encoding="utf-8-sig")), args.scope, args.vdd, args.clock, args.max_gap_ns)
+        result = check(json.loads(args.config.read_text(encoding="utf-8-sig")), args.scope, args.vdd, args.clock, args.max_gap_ns, args.data_setup)
         print(json.dumps(result, indent=2, allow_nan=False))
     except (ValueError, OSError, TypeError, KeyError, ArithmeticError) as exc:
         parser.error(str(exc))

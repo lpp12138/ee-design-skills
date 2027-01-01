@@ -65,7 +65,7 @@ python3 scripts/i2c.py assets/i2c.json --scope assets/i2c.csv --vdd 3.3
 - design 下的 nominal_min_ohm 和 nominal_max_ohm 为考虑容差后的**标称并联等效阻值**窗口。feasible 表示存在满足所列约束的阻值，status 表示所选装配的结果。若窗口为空，检查灌电流与上升时间是否冲突。超出表列电容时也会标为不可行，具体例外需另行评估。
 - [网表](../assets/i2c.cir) 固定为 SDA 示例的两个 4935 Ω 与 140 pF。修改 JSON 不会改动网表。预测与仿真均为 292.7 ns，二者共享理想 RC 假设。
 - [CSV](../assets/i2c.csv) 使用递增秒数 time_s 和两列电压 scl_v、sda_v。--vdd 填入捕获时的实际供电。每个完整边沿按门限两侧样本线性插值，worst_ns 和 fastest_ns 分别记录最慢和最快时间，at_s 和 fastest_at_s 定位对应边沿的起始门限。示例 SDA 上升最慢 350 ns。优先核实探头、负载清单和电阻实装值。
-- 两门限之间没有内部样本时计入 coarse_count，截断或折返计入 incomplete_count。缺少完整边沿或有上述情况时保留 incomplete 标志。max_gap_ns 为已解析边沿内最大的采样间隔，仅一个内部样本仍可能有显著插值误差。默认只检查边沿。需要 SCL 时序时另加 --clock。工具不解码协议，起停和建立保持时间仍需单独验证。
+- 两门限之间没有内部样本时计入 coarse_count，截断或折返计入 incomplete_count。缺少完整边沿或有上述情况时保留 incomplete 标志。max_gap_ns 为已解析边沿内最大的采样间隔，仅一个内部样本仍可能有显著插值误差。默认只检查边沿。需要 SCL 时序时另加 --clock。加 --data-setup 可筛查建立时间。工具不解码协议，起停和保持时间仍需单独验证。
 - 退出码 0 表示所选检查范围内满足要求，1 表示已发现超限，2 表示输入或执行错误，3 表示未发现超限但采样证据不足。省略 --scope 和 --vdd 时只评估设计参数。
 
 ## 检查时钟脉宽与最快周期
@@ -102,3 +102,21 @@ python3 scripts/i2c.py assets/i2c.json --scope assets/i2c-gap.csv --vdd 3.3 --cl
 - sampling.gaps 记录超限间隔总数。first_gap 指向第一处，worst 指向最长采样间隔，即使没有缺口也会给出最长间隔。end_line 是间隔终点在 CSV 中的行号，含标题行。
 - 本例第 15 至 16 行从 2.3 µs 跳到 3.4 µs。两个 600 ns 高电平仍可测量，跨缺口的低电平和周期均不计，max_hz 为 null。没有最大间隔约束时，同一文件会报告 400 kHz。
 - 无需开启 --clock 也能检查缺口。只要出现缺口，incomplete 就为 true，已确认超限的结果仍返回 1。未提供 --max-gap-ns 时沿用原有边沿检查，不验证平台采样间隔。即使检查通过，仍可能漏掉采样点之间的窄脉冲。
+
+## 测量数据建立时间
+
+在同一接收端同步采集 SCL、SDA，先用共同信号核对通道延时差，记录探头负载与插值误差。按 [NXP UM10204 Rev. 7.0 表 11 与图 38](https://www.nxp.com/docs/en/user-guide/UM10204.pdf#page=44)，tSU;DAT 从 SDA 上升达到 70% 或下降达到 30% 开始，到 SCL 上升离开 30% 为止。Sm、Fm、Fm+ 下限依次为 250、100、50 ns。按实际总线档位选择，包括应答位。若接收器要求更严，另按器件规格核对。
+
+在仓库根目录运行以下两条命令。直接分析和[项目报告](../../ee-sim-verify/assets/i2c-setup.json)均预期返回 1。
+
+```sh
+python3 ee-pcb-layout/scripts/i2c.py ee-pcb-layout/assets/i2c.json \
+  --scope ee-pcb-layout/assets/i2c-setup.csv --vdd 3.3 --max-gap-ns 25 --data-setup --clock
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/i2c-setup.json --out review
+```
+
+[合成波形](../assets/i2c-setup.csv) 的最短时钟周期为 2500 ns，高低电平分别为 760 和 1660 ns。第一次 SDA 跳变提前 150 ns。第二次下降在 3.925 µs 达到 0.99 V，SCL 于 4.000 µs 上升至同一门限，建立时间仅 75 ns。检查数据驱动器的输出延时、两线负载差和控制器的低电平时长。改动后复测双向传输和 ACK。
+
+- --data-setup 要求显式指定 --max-gap-ns。--clock 可独立选用。data_setup.count 只统计测到 SDA 跳变的完整脉冲。取进入采样高电平前最后一次有效跳变，负值表示 SDA 在 SCL 离开低门限后才有效。worst 保存最差起止时间和裕量。
+- SDA 保持同一电平时，从可确认的 SCL 低电平开始计算稳定时长下界。满足下限的脉冲单列为 stable_pulses，最小下界为 stable_min_ns。仅有此类脉冲时无法验证跳变，返回证据不足。
+- SCL 高电平期间单次 SDA 跳变列入 control_candidates，排除该脉冲并人工确认 START、重复 START 或 STOP，也可能存在意外跳变。重复越阈、未完成脉冲和缺口会打断判断。interruptions 记录中断，已有的超限仍保留。此检查无法确认地址、应答归属、保持时间或完整事务合规性。
