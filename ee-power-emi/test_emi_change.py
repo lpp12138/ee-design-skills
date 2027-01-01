@@ -320,3 +320,50 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(result["frequency_hz"], [30e6, 75e6, 120e6])
         self.assertIsNone(result["issues"][0]["before"])
         self.assertIn("missing_budget", result["issues"][0]["after"])
+
+    def test_peak_bounds_against_all_pairs(self):
+        args = SHARED+["--peak-band", "30e6", "120e6", "15e6", "3", "--svg", "p.svg"]
+        result = self.compare(args, target=-5, code=0)
+        band = result["peak_bands"][0]
+        self.assertEqual(band["after"]["possible_hz"], [60e6, 75e6, 120e6])
+        self.assertIn("Hz peak", (self.tmp/"p.svg").read_text())
+        def uncertainty(f):
+            return 2*math.sqrt(.16+(.6+(f-30e6)/150e6)**2+.04+.01+.09)
+        for sign, key in ((-1, "lower_db"), (1, "upper_db")):
+            expected = max(min(a["before_level"]-b["after_level"]+sign*(
+                a["expanded_db"] if a == b else uncertainty(a["hz"])+uncertainty(b["hz"]))
+                for b in result["rows"]) for a in result["rows"])
+            self.assertAlmostEqual(band[key], expected)
+
+    def test_moving_and_tied_peaks(self):
+        self.after = self.after.replace("75,40", "75,50")
+        args = SHARED+["--peak-band", "30e6", "120e6", "15e6", "4"]
+        result = self.compare(args, target=-15)
+        self.assertFalse(result["failed_hz"])
+        band = result["peak_bands"][0]
+        self.assertEqual(band["nominal_shift_hz"], 15e6)
+        self.assertEqual(band["reduction_db"], -1.5)
+        self.assertEqual(band["status"], "over")
+        self.after = self.after.replace("75,50", "75,41.5")
+        band = self.compare(args, target=-15, code=3)["peak_bands"][0]
+        self.assertIsNone(band["nominal_shift_hz"])
+        self.assertEqual(band["after"]["hz"], [60e6, 75e6])
+
+    def test_local_peak_retest(self):
+        args = SHARED+["--peak-band", "45e6", "75e6", "8e6", "2",
+                       "--peak-band", "52.5e6", "60e6", "4e6", "1"]
+        report = self.compare(args, target=-5, code=3)
+        self.assertIsNone(report["peak_bands"][0]["lower_db"])
+        self.assertEqual(report["peak_bands"][1]["missing_edges_hz"], [52.5e6])
+        summary, rows = self.retest(args, -5, [30e6], 0)
+        self.assertEqual(summary["requests"], 6)
+        self.assertEqual([r[0] for r in rows], [52.5e6]*2+[56.25e6]*2+[67.5e6]*2)
+        self.assertEqual(rows[0][2], "band_edge")
+
+    def test_peak_gap_and_invalid_band(self):
+        self.after = self.after.replace("60,43\n", "")
+        args = SHARED+["--peak-band", "30e6", "120e6", "45e6", "2"]
+        result = self.compare(args, target=-5, code=3)
+        self.assertEqual(result["peak_bands"][0]["blocked_hz"], [60e6])
+        self.compare(SHARED+["--peak-band", "1", "1", "1", "0"], code=2)
+        self.compare(SHARED+["--peak-band", "1", "2", "0", "0"], code=2)

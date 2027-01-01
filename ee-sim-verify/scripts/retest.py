@@ -192,6 +192,14 @@ def additions(rows, step=None, origin=0, ceiling=math.inf):
                 edges.update((lo,hi))
                 limits.append(limit)
         anchors.update(edges)
+    bands = [b for row in rows if row["spec"].get("tool") == "emi_change"
+             for b in row["data"].get("peak_bands", [])]
+    for band in bands:
+        lo, hi, spacing = (band[k] for k in ("lo_hz", "hi_hz", "max_gap_hz"))
+        if not all(map(valid, (lo, hi, spacing))) or not 0 < lo < hi or not spacing:
+            raise ValueError("Invalid EMI peak band")
+        edges.update((lo, hi))
+    anchors.update(edges)
     required = set()
     for row in rows:
         rule = row["spec"].get("sweep", {})
@@ -212,14 +220,21 @@ def additions(rows, step=None, origin=0, ceiling=math.inf):
     if stability and any(not lower<=f<=upper for f in anchors):
         yield None,"incompatible_stability_band"
         return
-    if (stability or step is not None) and limit and anchors:
-        ordered = sorted(anchors)
-        extra = sum(math.ceil((hz_decimal(b)-hz_decimal(a))/hz_decimal(limit))-1
-                    for a,b in zip(ordered,ordered[1:]))
-        if step is not None:
-            extra = 0
-            for a,b in zip(ordered,ordered[1:]):
-                ticks = gap_ticks(a,b,limit,step,origin,ceiling)
+    def interval_limit(a, b):
+        return min((rule["max_gap_hz"] for rule in bands
+                    if rule["lo_hz"] <= a and b <= rule["hi_hz"]), default=math.inf)
+
+    ordered = sorted(anchors)
+    if (stability or step is not None or bands) and (limit or bands):
+        extra = 0
+        for a, b in zip(ordered, ordered[1:]):
+            spacing = min(limit or math.inf, interval_limit(a, b))
+            if spacing == math.inf:
+                continue
+            if step is None:
+                extra += math.ceil((hz_decimal(b)-hz_decimal(a))/hz_decimal(spacing))-1
+            else:
+                ticks = gap_ticks(a,b,spacing,step,origin,ceiling)
                 if ticks is None:
                     yield None,"instrument_resolution"
                     return
@@ -228,12 +243,14 @@ def additions(rows, step=None, origin=0, ceiling=math.inf):
             yield None,"use_segmented_sweep"
             return
     previous = None
-    for f in sorted(anchors):
-        if previous is not None and limit is not None:
-            if step is None:
-                yield from fill_gap(previous, f, limit)
-            else:
-                yield from grid_gap(previous,f,limit,step,origin,ceiling)
+    for f in ordered:
+        if previous is not None and (limit or bands):
+            spacing = min(limit or math.inf, interval_limit(previous, f))
+            if spacing != math.inf:
+                if step is None:
+                    yield from fill_gap(previous, f, spacing)
+                else:
+                    yield from grid_gap(previous,f,spacing,step,origin,ceiling)
         if f in prior_failures and len(rows)>1:
             yield f, "peer_failure"
         elif f in edges:
@@ -371,10 +388,12 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
             if row["spec"]["tool"] == "emi_change":
                 data = row["data"]
                 changes, review = change_plan(data)
-                if review or data["uncertain_hz"]:
+                uncertain_bands = [b for b in data.get("peak_bands", []) if b["status"] == "uncertain"]
+                if review or data["uncertain_hz"] or uncertain_bands:
                     unresolved[key] = "review_emi_change"
                     change_issues.setdefault(key, []).append(dict(
-                        report=str(path), issues=review, uncertain_hz=data["uncertain_hz"]))
+                        report=str(path), issues=review, uncertain_hz=data["uncertain_hz"],
+                        uncertain_bands=uncertain_bands))
             background = row["data"].get("ambient", {}) if row["spec"]["tool"] == "prescan" else {}
             repeat = row["data"].get("attenuation", {}) if row["spec"]["tool"] == "prescan" else {}
             floors = {stage:(set(meta["valid_hz"]),{p["hz"]:p["reason"] for p in meta["issues"]})

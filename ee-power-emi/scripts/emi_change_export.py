@@ -38,7 +38,8 @@ def plot(path, report):
     step *= next(m for m in (1, 2, 2.5, 5, 10) if 6*m*step >= high-low)
     lo, hi = math.floor(low/step-.1), math.ceil(high/step+.1)
     bottom = 154+44*len(rows)
-    height = bottom+104
+    bands = report.get("peak_bands", [])
+    height = bottom+104+34*len(bands)
     ink, muted, blue = "#17324a", "#49657b", "#2557ba"
     states = {"within": ("#007861", "Met"), "over": ("#b42342", "Miss"),
               "uncertain": ("#985305", "Review")}
@@ -85,6 +86,16 @@ def plot(path, report):
         label(967, y+5, status, color, weight=700)
     label(30, bottom+68, f'Positive means lower emissions. Dashed line = reduction target.'
           f'     After reserve = separate {report["reserve_db"]:g} dB requirement.', muted, 14)
+    for i, band in enumerate(bands):
+        y = bottom+103+i*34
+        label(30, y, f'{band["lo_hz"]:g}–{band["hi_hz"]:g} Hz peak', weight=700)
+        if band["status"] == "incomplete":
+            label(380, y, "Incomplete coverage", muted)
+            continue
+        color, status = states[band["status"]]
+        label(380, y, f'{band["reduction_db"]:+.4g} dB   [{band["lower_db"]:.4g}, {band["upper_db"]:.4g}]')
+        label(740, y, f'Target ≥ {band["min_reduction_db"]:g} dB')
+        label(967, y, status, color, weight=700)
     path.write_text("\n".join(out+["</svg>", ""]), encoding="utf-8")
 
 

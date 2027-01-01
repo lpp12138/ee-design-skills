@@ -267,7 +267,7 @@ python3 ee-power-emi/scripts/emi_change.py \
 
 使用上述独立或完全共用模型时，两次独立部分的标准不确定度分别为 u₀ 和 u₁，差值的扩展不确定度为 k × √(u₀² + u₁²)。下界达到目标即满足，上界低于目标即未满足，其余待定。目标 0 dB 要求不恶化。示例在 60 MHz 降低 7 ± 1.13 dB，但改板后能否留足 3 dB 仍待确认。90 MHz 升高 3 dB，导致命令退出 1。30 和 75 MHz 的区间跨过目标。
 
-退出码只评估改善目标。0 表示全部满足，1 表示存在明确未满足点，2 表示输入错误，3 表示仍缺证据。另看 `after_reserve` 并用 prescan.py 单独核查绝对预留。两次均未测的频点需通过项目的 sweep 约束检查。
+退出码评估逐点改善目标和显式指定的频段峰值目标。0 表示全部满足，1 表示存在明确未满足点，2 表示输入错误，3 表示仍缺证据。另看 `after_reserve` 并用 prescan.py 单独核查绝对预留。两次均未测的频点需通过项目的 sweep 约束检查。
 
 ### 改板后重新校准
 
@@ -326,3 +326,21 @@ python3 ee-sim-verify/scripts/retest.py /tmp/emi-change.json --out /tmp/emi-requ
 ```
 
 复测表的 stage 指向 before 或 after。单侧缺测只补该侧，计划要求且两侧均未采集的点分别列出。接收机状态或设置违反配置时只重测有异常的记录。若两次设置各自有效但互不一致，先在 change_issues 中核对原始设置，再决定重测哪一侧。预算缺失和降幅区间跨界也需人工复核。示例第二条命令退出 3，复测表只有表头，30 和 75 MHz 仍需复核。
+
+### 检查频段峰值迁移
+
+原峰值处电平下降时，还要检查邻近频点。运行[峰值迁移项目](../../ee-sim-verify/assets/emi-peak-project.json)，或在仓库根目录执行以下命令。
+
+```sh
+python3 ee-power-emi/scripts/emi_change.py \
+  ee-power-emi/assets/prescan.csv ee-power-emi/assets/prescan-shift.csv \
+  ee-power-emi/assets/prescan-budget.json --min-reduction-db -15 --reserve-db 3 \
+  --shared antenna --shared cable --shared amplifier --shared pad \
+  --peak-band 30e6 120e6 15e6 4 --svg /tmp/peak.svg
+```
+
+每个 `--peak-band` 依次指定起止频率、最大采样间隔（均为 Hz）和峰值最小降幅（dB）。可重复，分段和逐点要求同时生效。这里为突出峰值迁移，合成示例故意放宽逐点要求。60 MHz 降低 7 dB，但最高电平由 60 MHz 的 47 dBµV/m 变成 75 MHz 的 48.5 dBµV/m，降幅 −1.5 dB，未达到 4 dB 目标，退出 1。
+
+按闭区间取校正后电平最大值。两端必须有配对读数，区间内不能存在未解决的缺测、设置或预算问题。证据不足时不输出峰值结论。retest.py 会补齐端点，并按各段最大间隔规划补测。重叠区取更严的间隔，已采集但缺预算的点保留人工复核。名义峰值并列时 hz 列出全部位置，nominal_shift_hz 留空。possible_hz 列出在逐点电平区间内仍可能成为最高点的频率。
+
+设两次电平为 x 和 y，峰值降幅等于 maxᵢ minⱼ (xᵢ − yⱼ)。同频差值使用配对误差模型，异频差值使用两侧各自电平区间的最不利组合。对差值下界和上界分别应用上述最大最小运算。结果是给定区间下的筛查范围，不能据此声称全频段具有指定的联合置信水平。工具只检查已采样点，无法排除采样间窄峰，也不能由峰值位置变化断定两次峰值来自同一噪声源。实际扫频间隔需结合 RBW 和信号特性确定。

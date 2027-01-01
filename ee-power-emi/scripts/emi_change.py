@@ -6,6 +6,7 @@ import math
 from fractions import Fraction
 from pathlib import Path
 
+from emi_peaks import band_result
 from prescan import analyze, number, receiver_check
 from prescan_uncertainty import CorrelationTable, combine, correlations, validate_psd
 
@@ -206,15 +207,17 @@ def compare(a):
                     issue["cross_table"] = evidence
     failed = [r["hz"] for r in rows if r["status"] == "over"]
     uncertain = [r["hz"] for r in rows if r["status"] == "uncertain"]
-    pending = bool(issues or uncertain)
+    bands = [band_result(rule, rows, issues, u0, u1) for rule in a.peak_band]
+    violations = len(failed) + sum(b["status"] == "over" for b in bands)
+    pending = bool(issues or uncertain or any(b["status"] in ("incomplete", "uncertain") for b in bands))
     return dict(before=base, after=revised, profile=cfg, after_profile=other if a.after_profile else None,
                 cross_correlations=cross, shared=sorted(shared), unit=cfg["unit"],
                 reserve_db=a.reserve_db, min_reduction_db=a.min_reduction_db, compared=len(rows),
                 rows=rows, issues=issues, failed_hz=failed, uncertain_hz=uncertain,
                 frequency_hz=[r["hz"] for r in rows], receiver_dwell_ms=[r["dwell_ms"] for r in rows],
                 worst=min(rows, key=lambda r: r["lower_db"], default=None),
-                violations=len(failed), incomplete=pending,
-                sampled_status="over" if failed else "unconfirmed" if pending else "within")
+                peak_bands=bands, violations=violations, incomplete=pending,
+                sampled_status="over" if violations else "unconfirmed" if pending else "within")
 
 
 if __name__ == "__main__":
@@ -223,6 +226,9 @@ if __name__ == "__main__":
         parser.add_argument(key, type=Path)
     parser.add_argument("--after-profile", type=Path, help="Separate calibration and budget for the revised sweep")
     parser.add_argument("--min-reduction-db", type=number, required=True)
+    parser.add_argument("--peak-band", type=number, nargs=4, action="append", default=[],
+                        metavar=("START_HZ", "STOP_HZ", "MAX_GAP_HZ", "MIN_DB"),
+                        help="Also require reduction of the sampled band maximum, repeatable")
     parser.add_argument("--reserve-db", type=number, default=0)
     model = parser.add_mutually_exclusive_group(required=True)
     model.add_argument("--shared", action="append", help="Component ID identical across both sweeps, repeatable")

@@ -1,0 +1,63 @@
+{
+  "title": "频段峰值迁移（合成数据）",
+  "checks": [
+    {
+      "id": "EMI-PEAK",
+      "name": "检查改板后的频段峰值",
+      "tool": "emi_change",
+      "args": [
+        "../../ee-power-emi/assets/prescan.csv",
+        "../../ee-power-emi/assets/prescan-shift.csv",
+        "../../ee-power-emi/assets/prescan-budget.json",
+        "--min-reduction-db",
+        "-15",
+        "--reserve-db",
+        "3",
+        "--shared",
+        "antenna",
+        "--shared",
+        "cable",
+        "--shared",
+        "amplifier",
+        "--shared",
+        "pad",
+        "--peak-band",
+        "30e6",
+        "120e6",
+        "15e6",
+        "4"
+      ],
+      "sweep": {
+        "required_hz": [
+          30000000,
+          120000000
+        ],
+        "max_gap_hz": 15000000
+      },
+      "source": "示例要求峰值降低至少 4 dB，单点最多恶化 15 dB",
+      "evidence": "假设只有接收机读数误差在两次采集间独立",
+      "metrics": [
+        {
+          "path": "peak_bands.0.nominal_shift_hz",
+          "unit": "Hz",
+          "label": "名义峰值频率变化"
+        },
+        {
+          "path": "peak_bands.0.reduction_db",
+          "unit": "dB",
+          "label": "峰值降幅"
+        },
+        {
+          "path": "peak_bands.0.lower_db",
+          "unit": "dB",
+          "label": "降幅下界"
+        },
+        {
+          "path": "peak_bands.0.upper_db",
+          "unit": "dB",
+          "label": "降幅上界"
+        }
+      ]
+    }
+  ]
+}
