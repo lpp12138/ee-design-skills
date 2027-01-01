@@ -126,3 +126,27 @@ class StabilityRetest(unittest.TestCase):
                                cwd=self.base,capture_output=True,text=True)
             self.assertEqual(p.returncode,2)
             self.assertIn("positive finite",p.stderr)
+
+    def test_offset_tuning_range(self):
+        self.project("a",["--lo","9e8","--max-gap-hz","3e8"],3)
+        args = ["--frequency-step-hz","2e8","--frequency-start-hz","1.1e9","--frequency-stop-hz"]
+        rows,_ = self.generate(*args,"2.15e9")
+        self.assertEqual([hz for _,hz,_ in rows],[1.1e9,1.3e9,1.5e9,2.1e9])
+        self.assertEqual(self.generate(*args,"2.09e9",code=3),([],{"RF-GAP":"instrument_resolution"}))
+
+    def test_offset_peer_anchor(self):
+        self.project("a",[],1)
+        self.project("b",[],0,self.source[:2]+self.source[3:])
+        args = ["--align-with","b.json","--frequency-step-hz","2e8","--frequency-start-hz"]
+        self.assertEqual(self.generate(*args,"1e8")[0],[("b.s2p",1e8,"peer_failure")])
+        self.assertEqual(self.generate(*args,"3e8",code=3),([],{"RF-GAP":"instrument_anchor"}))
+
+    def test_invalid_tuning_range(self):
+        for options in (["--frequency-start-hz","0"],["--frequency-stop-hz","0"],
+                        ["--frequency-step-hz","1","--frequency-start-hz","-1"],
+                        ["--frequency-step-hz","1","--frequency-stop-hz","inf"],
+                        ["--frequency-step-hz","1","--frequency-start-hz","2","--frequency-stop-hz","1"]):
+            p = subprocess.run([sys.executable,ROOT/"scripts/retest.py","a.json",*options,"--out","plan.csv"],
+                               cwd=self.base,text=True,capture_output=True)
+            self.assertEqual(p.returncode,2)
+            self.assertNotIn("No such file",p.stderr)

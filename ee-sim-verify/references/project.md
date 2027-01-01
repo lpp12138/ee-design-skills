@@ -426,10 +426,20 @@ python3 ee-sim-verify/scripts/retest.py reports/resweep.json --out reports/reswe
 python3 ee-sim-verify/scripts/retest.py reports/resweep.json --frequency-step-hz 2e8 --out reports/grid-step.csv
 ```
 
-- 普通频率计划支持 `--frequency-step-hz`，可和 `--align-with` 一起使用。数值必须有限且大于零，表示新增频率必须为该步进的非负整数倍。零点固定为 0 Hz，不适用于有偏移的频率网格、I/Q 或测试券模式。只有新增请求受限，已测的 900 MHz 数据仍可作为间隔起点。
+- 普通频率计划支持 `--frequency-step-hz`，可和 `--align-with` 一起使用。数值必须有限且大于零，默认新增频率为该步进的非负整数倍。可指定起点与上限，I/Q 和测试券模式不使用该参数。只有新增请求受限，已测的 900 MHz 数据仍可作为间隔起点。
 - 按最大间隔 300 MHz，原计划中的 1.5 GHz 和 2.1 GHz 无法直接设置。重新规划得到 1.2、1.4、1.6、2.0 和 2.2 GHz。每次选取当前间隔可到达的最远刻度，保留原始端点。用导出的实际测量频率复跑，检查所有相邻间隔。
 - 对 `required_hz` 按 `tolerance_hz` 的闭区间匹配，已测点和新刻度均可参与，同一检查的一次匹配不能复用频点。先按频率顺序分配，再去掉冗余请求。计划不保证两版合并后的总请求数最少。
 - 无法覆盖必测目标时返回 `instrument_target`，无法填补过宽间隔时返回 `instrument_resolution`，明确要求对齐的频点或带边无法设置时返回 `instrument_anchor`。这三种情况返回 3。不会把指定带边或另一版的失败频点四舍五入，CSV 中可能保留其他可执行请求，务必同时查看标准输出的 unresolved。单项预计补入超过 100000 个间隔点时改用分段扫频。
+
+#### 起始频率和仪器可调范围
+
+`--frequency-start-hz` 指定第一个可用频率，默认 0 Hz。`--frequency-stop-hz` 是包含端点的上限，省略时不设上限。两个选项均需配合 `--frequency-step-hz`。新增频点必须等于起点加上步进的非负整数倍。若仪器以全局固定刻度工作，起点应填量程内的第一个实际刻度。上限可以落在两刻度之间。标准输出的 `instrument` 保留三项设置。
+
+```sh
+python3 ee-sim-verify/scripts/retest.py reports/resweep.json --frequency-step-hz 2e8 --frequency-start-hz 1.1e9 --frequency-stop-hz 2.15e9 --out reports/offset.csv
+```
+
+示例新增 1.1、1.3、1.5 和 2.1 GHz。已有的 900 MHz、1.8 GHz 和 2.4 GHz 都可以沿用。把上限降至 2.09 GHz 后，最高可调频点变为 1.9 GHz，与已有的 2.4 GHz 相隔 500 MHz，超过允许的 300 MHz。工具提示 `instrument_resolution`，返回 3。若两版对齐需要在另一台仪器上重测量程外的已有点，则提示 `instrument_anchor`。所给范围应用于当前 CSV 的所有新增请求，执行前核对两台仪器均能到达这些频点。
 
 ### 逐频对比放大器稳定性
 

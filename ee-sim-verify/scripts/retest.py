@@ -71,8 +71,10 @@ def exact(value):
     return Fraction(str(value))
 
 
-def grid_targets(anchors, targets, tolerance, step, lower, upper):
+def grid_targets(anchors, targets, tolerance, step, lower, upper, origin=0):
     """Match ordered windows to the earliest unused anchor or instrument tick."""
+    origin = exact(origin)
+    upper = exact(upper) if upper!=math.inf else upper
     known = sorted(map(exact,anchors))
     tol = exact(tolerance)
     last = None
@@ -80,11 +82,11 @@ def grid_targets(anchors, targets, tolerance, step, lower, upper):
     for target in sorted(set(targets)):
         lo,hi = exact(target)-tol,exact(target)+tol
         i = bisect_left(known,lo)
-        tick = math.ceil(max(lo,exact(lower))/step)
+        tick = math.ceil((max(lo,exact(lower),origin)-origin)/step)
         if last is not None:
             i = max(i,bisect_right(known,last))
-            tick = max(tick,last//step+1)
-        candidate = tick*step
+            tick = max(tick,(last-origin)//step+1)
+        candidate = origin+tick*step
         if i<len(known) and known[i]<=hi and (known[i]<=candidate or candidate>upper):
             last = known[i]
         elif candidate<=hi and candidate<=upper:
@@ -104,19 +106,40 @@ def grid_targets(anchors, targets, tolerance, step, lower, upper):
     return extra
 
 
-def grid_gap(start,stop,limit,step):
-    """Advance by the furthest reachable tick without exceeding the gap."""
+def gap_ticks(start,stop,limit,step,origin,ceiling):
+    """Return the first and last needed ticks, stride and count, or None if infeasible."""
     left,right,bound = map(exact,(start,stop,limit))
-    while right-left>bound:
-        point = ((left+bound)//step)*step
-        if point<=left or exact(float(point))!=point:
+    if right-left<=bound:
+        return (0,0,0,0)
+    origin = exact(origin)
+    first = origin+((left+bound-origin)//step)*step
+    last = origin+((right-origin)//step)*step
+    if ceiling!=math.inf:
+        last = min(last,origin+((exact(ceiling)-origin)//step)*step)
+    first = min(first,last)
+    stride = (bound//step)*step
+    if first<origin or first<=left or right-last>bound or (not stride and right-first>bound):
+        return None
+    count = 1 + (math.ceil((right-first-bound)/stride) if right-first>bound else 0)
+    return first,last,stride,count
+
+
+def grid_gap(start,stop,limit,step,origin=0,ceiling=math.inf):
+    """Advance by the furthest reachable tick without exceeding the gap."""
+    ticks = gap_ticks(start,stop,limit,step,origin,ceiling)
+    if ticks is None:
+        yield None,"instrument_resolution"
+        return
+    first,last,stride,count = ticks
+    for index in range(count):
+        point = min(last,first+index*stride)
+        if exact(float(point))!=point:
             yield None,"instrument_resolution"
             return
         yield float(point),"gap"
-        left = point
 
 
-def additions(rows, step=None):
+def additions(rows, step=None, origin=0, ceiling=math.inf):
     # A comparison requires the same points in every input of both revisions.
     all_hz = set().union(*(row["coverage"]["hz"] for row in rows))
     anchors = all_hz.copy() if len(rows) > 1 else direct(rows[0])
@@ -172,7 +195,7 @@ def additions(rows, step=None):
         if step is None:
             required.update(missing_targets(sorted(anchors), targets, tol))
         elif missing_targets(sorted(anchors|required),targets,tol):
-            points = grid_targets(anchors|required,targets,tol,step,lower,upper)
+            points = grid_targets(anchors|required,targets,tol,step,lower,min(upper,ceiling),origin)
             if points is None:
                 yield None,"instrument_target"
                 return
@@ -189,18 +212,13 @@ def additions(rows, step=None):
         extra = sum(math.ceil((hz_decimal(b)-hz_decimal(a))/hz_decimal(limit))-1
                     for a,b in zip(ordered,ordered[1:]))
         if step is not None:
-            bound = exact(limit)
-            stride = (bound//step)*step
             extra = 0
             for a,b in zip(ordered,ordered[1:]):
-                a,b = exact(a),exact(b)
-                if b-a<=bound:
-                    continue
-                first = ((a+bound)//step)*step
-                if first<=a or (not stride and b-first>bound):
+                ticks = gap_ticks(a,b,limit,step,origin,ceiling)
+                if ticks is None:
                     yield None,"instrument_resolution"
                     return
-                extra += 1 + (math.ceil((b-first-bound)/stride) if b-first>bound else 0)
+                extra += ticks[-1]
         if extra > 100000:
             yield None,"use_segmented_sweep"
             return
@@ -210,7 +228,7 @@ def additions(rows, step=None):
             if step is None:
                 yield from fill_gap(previous, f, limit)
             else:
-                yield from grid_gap(previous,f,limit,step)
+                yield from grid_gap(previous,f,limit,step,origin,ceiling)
         if f in prior_failures and len(rows)>1:
             yield f, "peer_failure"
         elif f in edges:
@@ -236,7 +254,7 @@ def load(path):
     return {r["spec"]["id"]: r for r in data["results"]}
 
 
-def write_plan(paths, stream, step=None):
+def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf):
     reports = [load(path) for path in paths]
     keys = dict.fromkeys(key for report in reports for key in report)
     writer = csv.writer(stream, lineterminator="\n")
@@ -291,7 +309,7 @@ def write_plan(paths, stream, step=None):
                            set(repeat.get("valid_hz", [])),
                            {p["hz"]: p["reason"] for p in repeat.get("issues", [])},floors,insufficient,flagged))
         counts[key] = 0
-        for f, reason in additions(rows,step):
+        for f, reason in additions(rows,step,origin,ceiling):
             if f is None:
                 unresolved[key] = reason
                 continue
@@ -328,12 +346,15 @@ def write_plan(paths, stream, step=None):
                         why = "align"
                     if f in flagged.get(stage,()):
                         why = "receiver_status"
-                    if step is not None and exact(f)%step:
+                    if step is not None and (not origin<=exact(f)<=ceiling or (exact(f)-origin)%step):
                         unresolved[key] = "instrument_anchor"
                         continue
                     writer.writerow([key, str(path), stage, file, f, why, source])
                     counts[key] += 1
     summary = dict(requests=sum(counts.values()), by_check=counts, unresolved=unresolved)
+    if step is not None:
+        summary["instrument"] = dict(start_hz=float(origin),step_hz=float(step),
+                                     stop_hz=None if ceiling==math.inf else float(ceiling))
     if calibration_issues:
         summary["calibration_issues"] = calibration_issues
     return summary
@@ -378,10 +399,24 @@ def main():
     mode.add_argument("--iq", action="store_true", help="List I/Q tone and calibration requests")
     mode.add_argument("--coupons", action="store_true", help="List out-of-limit or unresolved coupons")
     mode.add_argument("--align-with", type=Path, help="Also request a shared direct grid for a second report")
-    parser.add_argument("--frequency-step-hz",type=float,help="New frequencies must be integer multiples of this step")
+    parser.add_argument("--frequency-step-hz",type=float,help="Spacing between available instrument frequencies")
+    parser.add_argument("--frequency-start-hz",type=float,help="First available instrument frequency (default 0)")
+    parser.add_argument("--frequency-stop-hz",type=float,help="Inclusive upper tuning bound")
     parser.add_argument("--out", type=Path, required=True, help="CSV of requested points by input")
     args = parser.parse_args()
     step = args.frequency_step_hz
+    origin,ceiling = 0,math.inf
+    if args.frequency_start_hz is not None or args.frequency_stop_hz is not None:
+        if step is None:
+            parser.error("Instrument bounds require --frequency-step-hz")
+        if args.frequency_start_hz is not None:
+            if not valid(args.frequency_start_hz):
+                parser.error("Expected a finite nonnegative first frequency")
+            origin = exact(args.frequency_start_hz)
+        if args.frequency_stop_hz is not None:
+            if not valid(args.frequency_stop_hz) or exact(args.frequency_stop_hz)<origin:
+                parser.error("Expected a finite stop frequency at or above the first frequency")
+            ceiling = exact(args.frequency_stop_hz)
     if step is not None:
         if not 0<step<math.inf or args.coupons or args.iq:
             parser.error("Use a positive finite instrument step for frequency plans only")
@@ -401,7 +436,7 @@ def main():
                 if args.iq:
                     summary = write_iq(load(args.report), stream, fill_gap)
                 else:
-                    summary = write_coupons(args.report, stream) if args.coupons else write_plan(paths, stream, step)
+                    summary = write_coupons(args.report, stream) if args.coupons else write_plan(paths, stream, step, origin, ceiling)
             staged.replace(args.out)
     except (OSError, ValueError, KeyError, TypeError, ArithmeticError, csv.Error) as exc:
         parser.error(str(exc))

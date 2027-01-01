@@ -389,3 +389,37 @@ class RetestTests(unittest.TestCase):
         from retest import exact, grid_gap
         plan = list(grid_gap(2400000000.0,2400000000.3,.1,exact(.1)))
         self.assertEqual(plan,[(2400000000.1,"gap"),(2400000000.2,"gap")])
+
+    def test_offset_gaps_against_all_tunable_ticks(self):
+        from retest import exact, grid_gap
+        for start,stop in itertools.combinations(range(9),2):
+            for origin,ceiling in itertools.combinations_with_replacement(range(9),2):
+                for limit,step in itertools.product(range(1,5),repeat=2):
+                    plan = list(grid_gap(start,stop,limit,exact(step),origin,ceiling))
+                    ticks = [x for x in range(origin,ceiling+1,step) if start<x<stop]
+                    all_points = [start,*ticks,stop]
+                    feasible = all(b-a<=limit for a,b in zip(all_points,all_points[1:]))
+                    self.assertEqual(all(x is not None for x,_ in plan),feasible)
+                    if feasible:
+                        added = [x for x,_ in plan]
+                        self.assertTrue(set(added)<=set(ticks))
+                        points = [start,*added,stop]
+                        self.assertTrue(all(0<b-a<=limit for a,b in zip(points,points[1:])))
+
+    def test_offset_targets_match_available_frequencies(self):
+        from retest import exact, grid_targets
+        sets = [set(c) for n in range(3) for c in itertools.combinations(range(6),n)]
+        for known,targets,tol in itertools.product(sets,sets,(0,1,2)):
+            for start,stop in ((1,4),(2,2),(3,5)):
+                ticks = set(range(start,stop+1,2))
+                proposed = grid_targets(known,targets,tol,exact(2),0,stop,start)
+                feasible = not missing_targets(sorted(known|ticks),targets,tol)
+                self.assertEqual(proposed is not None,feasible,(known,targets,tol,start,stop))
+                if feasible:
+                    self.assertTrue(proposed<=ticks-known)
+                    self.assertFalse(missing_targets(sorted(known|proposed),targets,tol))
+
+    def test_fractional_offset_with_non_tick_stop(self):
+        from retest import exact, grid_gap
+        plan = grid_gap(10,10.6,.25,exact(.2),10.05,10.47)
+        self.assertEqual(list(plan),[(10.25,"gap"),(10.45,"gap")])
