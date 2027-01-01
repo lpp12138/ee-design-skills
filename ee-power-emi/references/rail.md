@@ -79,3 +79,19 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/rail-reset.json --
 2. 连续故障短于检测延时才被过滤，恰好达到时计为触发。复位有效后，必须连续正常达到保持时间才释放。保持期间再次出现故障，即使很短也重新计时。恰逢释放时刻的故障按连续复位处理。这是模型约定，器件若有独立计时器或其他重触发规则须另行验证。
 3. 示例第一次欠压始于 0.5 µs，复位于 1.5 µs 生效。第二次欠压在释放前到来，至 3.6 µs 恢复。随后保持 1.5 µs，于 5.1 µs 释放，连续复位 3.6 µs，超过 `--max-reset-s` 指定的单次上限 0.6 µs。
 4. `reset.pulses` 记录各脉冲的起止、持续时间和关联故障，`sources` 中的序号从 0 开始，`reset.filtered` 列出被滤掉的故障。输入有断档或故障初态不明时暂停推算。记录结束时检测尚未完成或复位尚未释放，标记覆盖不全。已观测时长下界超限仍返回 1。若仅需检测所有复位触发，直接检查 `reset.count`，零宽度的边界触发也会计数。
+
+## 用同步 RESET 波形核对预测边沿
+
+用同一时基同步采集电压和 RESET 引脚，校正通道时差，保留触发前和复位释放后的稳定区间。按验收规范选择引脚电压门限与时间容差。确认采样步长和带宽足以分辨待测边沿及短脉冲，特别留意开漏上拉造成的缓慢上升。示例数据为人工构造的分段直线，采样间隔与容差仅用于算法演示，实际记录不能仅凭线性插值保证时间精度。
+
+从仓库根目录运行 [双通道示例](../assets/rail-pin.csv)。两个命令均预期返回 1。
+
+```sh
+python3 ee-power-emi/scripts/rail.py ee-power-emi/assets/rail-pin.csv --target-v 3.3 --max-gap-s 1e-6 --below-v 3.28 --sense-delay-s 1e-6 --reset-hold-s 1.5e-6 --reset-col RESET_N --reset-active low --reset-threshold-v 1.65 --reset-tolerance-s 2e-7
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/rail-pin.json --out rail-pin
+```
+
+- 在定时模型参数之外，同时指定独立电压列、有效极性（low 或 high）、交越门限、双边沿时间容差和最大采样间隔。门限两侧做线性插值。恰好落在门限上的单点，须有两侧样点证明交越方向。
+- 仅在记录完整、交越明确且脉冲数量相同时按时间顺序逐一比较。JSON 的 `reset_pin.edges` 中 `index` 从 0 开始，`delta_s` 等于观测时间减预测时间，正值表示偏晚。示例中生效沿均为 1.5 µs，释放沿预测 5.1 µs，观测 5.5 µs，偏晚 0.4 µs，超出容差 0.2 µs。
+- 数量不一致返回 1，`count_delta` 为观测数减预测数，不推断具体哪次漏触发或多触发。双方都无脉冲时 `both_idle` 表示数量一致，没有验证任何边沿。数量相同也不能排除漏触发和额外触发彼此抵消。
+- 断档、截断或门限停留等歧义会暂停边沿核对，原始分段值仅供排查。结合 `reset_pin.status` 和整个报告的 `incomplete` 判读。原有 `--max-reset-s` 仍限制模型脉冲时长。若还需要约束引脚脉宽，在工程配置中给 `reset_pin.measured.longest_s` 设置上限。

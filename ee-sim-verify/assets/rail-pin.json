@@ -1,0 +1,14 @@
+{
+  "title":"RESET 双通道边沿核对（合成数据）",
+  "checks":[{
+    "id":"PWR-PIN",
+    "name":"欠压监控器 RESET_N",
+    "tool":"rail",
+    "args":["../../ee-power-emi/assets/rail-pin.csv","--target-v","3.3","--max-gap-s","1e-6",
+            "--below-v","3.28","--sense-delay-s","1e-6","--reset-hold-s","1.5e-6",
+            "--reset-col","RESET_N","--reset-active","low","--reset-threshold-v","1.65","--reset-tolerance-s","2e-7"],
+    "source":"合成直线波形，低有效，1.65 V 交越，双边沿容差 ±0.2 µs",
+    "evidence":"同步电源与 RESET_N 数据，初始复位已释放",
+    "metrics":[{"path":"reset_pin.measured.longest_s","label":"最长观测脉冲","unit":"s"}]
+  }]
+}

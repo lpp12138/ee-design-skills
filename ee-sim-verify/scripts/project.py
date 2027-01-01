@@ -653,6 +653,20 @@ def markdown(report):
                     check = rail["checks"]["reset_s"]
                     verdict = "超限" if check["observed_over"] else "证据不足" if check["margin"] is None else "满足"
                     details += f'，复位上限 {check["limit"]:.7g} s（{verdict}）'
+            pin = rail.get("reset_pin")
+            if pin:
+                label = {"extra":"脉冲偏多","missing":"脉冲偏少","outside":"边沿偏差超限",
+                         "within":"边沿偏差满足","both_idle":"双方均无脉冲，未评估边沿",
+                         "unconfirmed":"证据不足"}[pin["status"]]
+                details += f'<br>{cell(pin["column"])} {label}，观测 {pin["measured"]["count"]} 段'
+                if pin.get("reason") == "ambiguous_threshold":
+                    details += f'，门限交越不明确 {pin["at_s"]:.7g} s'
+                if pin["worst"]:
+                    hit = pin["worst"]
+                    edge = "生效" if hit["edge"]=="assert" else "释放"
+                    details += (f'，最差第 {hit["index"]+1} 次{edge}沿，预测 {hit["predicted_s"]:.7g} s，'
+                                f'观测 {hit["measured_s"]:.7g} s，偏差 {hit["delta_s"]:+.7g} s，'
+                                f'容差 ±{pin["tolerance_s"]:.7g} s')
         if spec.get("tool") == "spi" and row.get("data",{}).get("criteria"):
             spi = row["data"]
             details += (f'<br>SPI 模式 {spi["criteria"]["mode"]}，检查 {spi["checked"]} 个数据位，'

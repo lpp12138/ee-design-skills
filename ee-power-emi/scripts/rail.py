@@ -22,13 +22,15 @@ def finite(value):
 def window(a):
     start, end = a.start_s, a.end_s
     first = last = None
-    data = []
+    data, pin = [], []
     with a.file.open(encoding="utf-8-sig", newline="") as f:
         rows = csv.DictReader(f)
         header = rows.fieldnames or []
         if (a.time_col == a.voltage_col or len(header)!=len(set(header)) or
                 not {a.time_col, a.voltage_col}.issubset(header)):
             raise ValueError("Check --time-col and --voltage-col against the CSV header")
+        if a.reset_col is not None and (a.reset_col not in header or a.reset_col in (a.time_col,a.voltage_col)):
+            raise ValueError("Specify a distinct RESET voltage column")
         for row in rows:
             if None in row:
                 raise ValueError(f"Line {rows.line_num}: extra CSV fields")
@@ -40,9 +42,11 @@ def window(a):
             last = t
             if (start is None or t >= start) and (end is None or t <= end):
                 data.append((t, v))
+                if a.reset_col is not None:
+                    pin.append((t,finite(row[a.reset_col])))
     if len(data) < 2 or (start is not None and start < first) or (end is not None and end > last):
         raise ValueError("Choose an interval inside the trace with at least two samples")
-    return data
+    return data,pin
 
 
 def time_statistics(data):
@@ -166,8 +170,53 @@ def reset_timing(out, sense, hold, limit):
                                         observed_over=margin<0)
 
 
+def check_pin(out, pin, a):
+    """Compare ordered edges only when both complete pulse counts agree."""
+    level = a.reset_threshold_v
+    direction = -1 if a.reset_active == "low" else 1
+    measured = excursions(pin,level,direction,a.max_gap_s)
+    predicted = out["reset"]
+    tol = Fraction(a.reset_tolerance_s)
+    audit = out["reset_pin"] = dict(column=a.reset_col, active=a.reset_active,
+        threshold_v=level, tolerance_s=tol, status="unconfirmed", measured=measured,
+        edges=[], worst=None)
+    check = out["checks"]["reset_edges"] = dict(limit=tol,margin=None,observed_over=False)
+    for i,(t,v) in enumerate(pin):
+        if v == level and (i==0 or i==len(pin)-1 or
+                not (pin[i-1][1]<level<pin[i+1][1] or pin[i-1][1]>level>pin[i+1][1])):
+            audit.update(reason="ambiguous_threshold",at_s=t)
+            out["incomplete"] = True
+            return
+    if predicted["status"] != "modeled" or measured["clipped"] or out["gaps"]:
+        audit["reason"] = "incomplete_capture"
+        out["incomplete"] = True
+        return
+    diff = measured["count"]-predicted["count"]
+    audit["count_delta"] = diff
+    if diff:
+        audit["status"] = "extra" if diff>0 else "missing"
+        check["observed_over"] = True
+        return
+    for i,(model,event) in enumerate(zip(predicted["pulses"],measured["events"])):
+        for key,name in (("start_s","assert"),("end_s","release")):
+            delta = Fraction(event[key])-model[key]
+            entry = dict(index=i,edge=name,predicted_s=model[key],measured_s=event[key],
+                         delta_s=delta,margin_s=tol-abs(delta))
+            audit["edges"].append(entry)
+            if audit["worst"] is None or entry["margin_s"] < audit["worst"]["margin_s"]:
+                audit["worst"] = entry
+    if audit["worst"] is None:
+        audit["status"] = "both_idle"
+        check["margin"] = None
+        check["not_applicable"] = True
+        return
+    margin = audit["worst"]["margin_s"]
+    check.update(margin=margin,observed_over=margin<0)
+    audit["status"] = "outside" if margin<0 else "within"
+
+
 def analyze(a):
-    data = window(a)
+    data,pin = window(a)
     times, volts = zip(*data)
     low, high = min(volts), max(volts)
     mean = statistics.mean(volts)
@@ -208,6 +257,8 @@ def analyze(a):
                                     observed_over=margin<0)
     if a.sense_delay_s is not None:
         reset_timing(out,a.sense_delay_s,a.reset_hold_s,a.max_reset_s)
+    if pin:
+        check_pin(out,pin,a)
     if a.max_time_ac_rms_mv is not None:
         checks["time_ac_rms_mv"] = dict(limit=a.max_time_ac_rms_mv,
             margin=None if gaps else a.max_time_ac_rms_mv-time_rms)
@@ -231,7 +282,7 @@ def analyze(a):
             checks["settling_s"] = dict(limit=a.max_settle_s, margin=margin,
                                         outside_at_or_after_deadline=late)
     status = "within" if checks else "unrated"
-    if out["incomplete"] or any(c["margin"] is None for c in checks.values()):
+    if out["incomplete"] or any(c["margin"] is None and not c.get("not_applicable") for c in checks.values()):
         status = "unconfirmed"
     if any(c.get("outside_at_or_after_deadline") or c.get("observed_over") or
            (c["margin"] is not None and c["margin"] < 0) for c in checks.values()):
@@ -245,12 +296,22 @@ def main():
     p.add_argument("file", type=Path)
     p.add_argument("--time-col", default="time_s")
     p.add_argument("--voltage-col", default="voltage_v")
+    p.add_argument("--reset-col")
+    p.add_argument("--reset-active",choices=("low","high"))
+    p.add_argument("--reset-threshold-v",type=finite)
+    p.add_argument("--reset-tolerance-s",type=finite)
     p.add_argument("--target-v", type=finite, required=True)
     for key in ("start-s", "end-s", "band-mv", "hold-s", "max-settle-s", "max-pkpk-mv",
                 "max-gap-s", "max-time-ac-rms-mv", "below-v", "above-v", "max-below-s", "max-above-s",
                 "below-release-v", "above-release-v", "sense-delay-s", "reset-hold-s", "max-reset-s"):
         p.add_argument("--"+key, type=finite)
     a = p.parse_args()
+    options = (a.reset_col,a.reset_active,a.reset_threshold_v,a.reset_tolerance_s)
+    if any(v is not None for v in options):
+        if any(v is None for v in options) or a.sense_delay_s is None:
+            p.error("Pin comparison requires reset timing, column, polarity, threshold and tolerance")
+        if not a.reset_col.strip() or a.reset_tolerance_s<0 or a.max_gap_s is None:
+            p.error("Specify a RESET column, nonnegative edge tolerance and --max-gap-s")
     if (a.band_mv is None) != (a.hold_s is None) or (a.max_settle_s is not None and a.band_mv is None):
         p.error("Settling analysis requires both --band-mv and --hold-s")
     if (a.max_below_s is not None and a.below_v is None) or (a.max_above_s is not None and a.above_v is None):
