@@ -1,0 +1,8 @@
+{
+  "detector": "peak",
+  "rbw_hz": 300,
+  "filter": "3dB",
+  "min_dwell_ms": 10,
+  "plane": "LISN-L",
+  "status": "OK"
+}

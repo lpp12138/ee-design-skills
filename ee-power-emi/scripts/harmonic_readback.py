@@ -8,25 +8,34 @@ import json
 from pathlib import Path
 
 if __package__:
+    from .harmonic_receiver import FIELDS, Receiver
     from .harmonics import outward, screen, value
 else:
+    from harmonic_receiver import FIELDS, Receiver
     from harmonics import outward, screen, value
 
 
-def read_sweeps(path, states, original=None):
+def read_sweeps(path, states, original=None, receiver=None, role="on"):
     sweeps = {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
-        if next(reader, None) != ["state", "hz", "level_dbuv"]:
-            raise ValueError("Expected state,hz,level_dbuv")
+        header = ["state", "hz", "level_dbuv"]
+        if receiver:
+            header.extend(FIELDS)
+        if next(reader, None) != header:
+            raise ValueError("Expected "+",".join(header))
         for row in reader:
-            state, hz, level = map(str.strip, row)
+            if len(row) != len(header):
+                raise ValueError(f"Wrong sweep field count at line {reader.line_num}")
+            state, hz, level, *settings = map(str.strip, row)
             if state not in states:
                 raise ValueError(f"Unknown state at line {reader.line_num}")
             f, y = value(hz), value(level)
             freq, levels = sweeps.setdefault(state, ([], []))
             if f < 0 or (freq and f <= freq[-1]):
                 raise ValueError(f"Frequencies must increase within each state at line {reader.line_num}")
+            if receiver:
+                receiver.record(role, state, len(freq), f, settings, reader.line_num)
             if original is not None:
                 original[state, float(f)] = hz
             freq.append(f)
@@ -260,7 +269,7 @@ def paired_background(before, after, peak, level, step, radius, minimum, drift_l
 
 
 def review(report, sweeps, step, threshold, error, background=None, radius=None, minimum=None,
-           after=None, drift_limit=None, bounds=None, gains=None, shared=0):
+           after=None, drift_limit=None, bounds=None, gains=None, shared=0, receiver=None):
     if step <= 0 or error < 0:
         raise ValueError("Require positive maximum step and nonnegative frequency error")
     if background is None:
@@ -288,6 +297,11 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
         state = window["state"]
         sweep = sweeps.get(state, ([], []))
         result = inspect_window(window, sweep, step, threshold)
+        if receiver:
+            failures = receiver.inspect("on", state, sweep, window["span_hz"], step)
+            if failures:
+                result["receiver_mismatches"] = failures
+                result["issues"].append("receiver_on")
         possible = {}
         if bounds is not None and not {"missing_span", "coarse_step"}.intersection(result["issues"]):
             possible = peak_bounds(sweep, window["span_hz"], step, threshold, bounds[0], gains[0]+shared)
@@ -307,6 +321,15 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
                                        sum(bounds)+sum(gains) if bounds is not None else None)
                 point["background"] = off
                 checks[f] = [off["issue"]] if off["issue"] else []
+            if receiver and background is not None:
+                for role, data in (("before", background), ("after", after)):
+                    if data is None:
+                        continue
+                    failures = receiver.inspect(role, state, data.get(state, ([], [])),
+                                                (max(0, f-radius), f+radius), step)
+                    if failures:
+                        point.setdefault("receiver_mismatches", []).extend(failures)
+                        checks[f] = [*checks[f], "receiver_"+role]
             result["peaks"].append(point)
         windows.append(result)
         for target in window["targets"]:
@@ -371,6 +394,7 @@ def main():
     parser.add_argument("--sweep-gain-db", nargs="+", metavar="DB",
                         help="Additional constant gain bound per trace in on, before, after order")
     parser.add_argument("--shared-gain-db", default="0", help="Additional gain bound common to all traces")
+    parser.add_argument("--receiver", type=Path, help="Check per-bin settings against a JSON receiver profile")
     parser.add_argument("--corrections", type=Path, help="Signed correction curves for all supplied sweeps")
     parser.add_argument("--draft", type=Path)
     args = parser.parse_args()
@@ -378,14 +402,15 @@ def main():
         report = screen(args.observations, args.max_order, mix_order=args.mix_order,
                         padding=args.retest_padding_hz)
         original = {} if args.draft else None
-        sweeps = read_sweeps(args.sweeps, report["states"], original)
+        receiver = Receiver(args.receiver) if args.receiver else None
+        sweeps = read_sweeps(args.sweeps, report["states"], original, receiver)
         if args.background and args.background.samefile(args.sweeps):
             parser.error("Use a distinct off-state sweep")
         if args.background_after and (args.background_after.samefile(args.sweeps) or
                                       (args.background and args.background_after.samefile(args.background))):
             parser.error("Use distinct before, on and after sweeps")
-        after = read_sweeps(args.background_after, report["states"]) if args.background_after else None
-        off = read_sweeps(args.background, report["states"]) if args.background else None
+        after = read_sweeps(args.background_after, report["states"], receiver=receiver, role="after") if args.background_after else None
+        off = read_sweeps(args.background, report["states"], receiver=receiver, role="before") if args.background else None
         if args.corrections:
             traces = {"on": sweeps}
             if off is not None:
@@ -401,7 +426,9 @@ def main():
                         value(args.max_background_drift_db) if args.max_background_drift_db is not None else None,
                         [value(x) for x in args.level_bounds_db] if args.level_bounds_db else None,
                         [value(x) for x in args.sweep_gain_db] if args.sweep_gain_db else None,
-                        value(args.shared_gain_db))
+                        value(args.shared_gain_db), receiver)
+        if receiver:
+            result["receiver"] = receiver.summary()
         if args.corrections:
             result["correction_file"] = args.corrections.name
             annotate(result, evidence)

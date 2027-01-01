@@ -305,3 +305,22 @@ python3 scripts/harmonic_readback.py assets/harmonics-states.csv assets/harmonic
 合成示例用工况 A、B 确定二次谐波候选，C、D 的 Buck 基频都是 510 kHz。两次复扫在 1.02 MHz 的原始读数均为 34 dBµV。C 的修正量为 +2 dB，校正后比门限高 1 dB。D 的修正量为 −2 dB，校正后比门限低 3 dB。草稿只补入 C，D 仍需复核，预期退出码为 1。
 
 报告的 correction_trace 和 correction_state 标明使用的曲线，三列共用格式的 correction_state 为 null。correction_nodes_hz 给出插值节点，恰好命中节点时两个值相同。对已覆盖且有采样点的窗口，可查看 highest_sample 和 threshold_margin_db。最高样点可能在窗口边缘或位于平顶，不能直接当作已确认的局部峰。
+
+## 核对复扫接收机设置
+
+复扫仪器若能导出逐点设置与状态，用 --receiver 载入本次实验的预期设置。先核对测试计划和仪器手册，明确检波器、RBW、滤波器带宽定义、驻留时间和测量面。以下参数为合成示例，不代表任何标准的限值或测量方法。
+
+```sh
+python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonics-receiver.csv \
+  --max-order 10 --mix-order 3 --retest-padding-hz 1000 --max-step-hz 250 \
+  --threshold-dbuv 35 --error-hz 500 --receiver assets/harmonics-receiver.json \
+  --draft receiver-draft.csv
+```
+
+启用时，开机和所有关机频谱均须使用表头 `state,hz,level_dbuv,detector,rbw_hz,filter,dwell_ms,plane,status`。不同工况共用同一份预期设置。detector、filter、plane、status 按去除首尾空格后的文本严格比较。rbw_hz 按数值相等核对，dwell_ms 不得低于 min_dwell_ms。缺失或非法的设置值进入复核。不能从频谱反推出的设置请保留空白，避免照抄预期值。未启用该选项时沿用三列频谱格式，需人工检查设置。
+
+- 开机数据检查整个候选窗口、两端包围点和找峰使用的紧邻点。异常会将该窗口相关轨迹标记为 receiver_on。即使该窗口没有峰，也不能据此排除其他候选。
+- 关机数据检查各开机候选峰的背景搜索带及两端包围点。异常分别标记为 receiver_before、receiver_after。搜索带外的其他背景采样点不会阻止该峰回填。
+- receiver.checked 和 mismatch_rows 统计各份文件的总检查行数及所有不匹配行数。窗口和峰上的 receiver_mismatches 记录相关文件角色、工况、行号、频率、不符字段和原始设置。报告中的幅值仍可供排查，受影响轨迹不写入草稿。
+
+合成示例中，20 kHz 的驻留时间为 5 ms，低于要求的 10 ms。490.25 kHz 记录了 6dB 滤波器和 OVERLOAD 状态，预期为 3dB 和 OK。只有 Sum 写入草稿，预期退出码为 1。即使记录标签一致，仍须另查实际布置、测量链与校准有效性。
