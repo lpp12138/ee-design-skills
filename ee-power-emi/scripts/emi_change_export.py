@@ -1,0 +1,95 @@
+"""Review paired pre-scans without interpolating between acquisitions."""
+import csv
+import json
+import math
+from pathlib import Path
+import tempfile
+
+
+def table(path, report):
+    columns = ["hz", "unit", "min_reduction_db", "reserve_db", "before_level", "after_level",
+               "reduction_db", "expanded_db", "lower_db", "upper_db", "status",
+               "before_reserve", "after_reserve", "dwell_ms", "shared", "issue"]
+    meta = {key: report[key] for key in ("unit", "min_reduction_db", "reserve_db")}
+    meta["shared"] = json.dumps(report["shared"], ensure_ascii=False)
+    entries = report["rows"] + [dict(hz=i["hz"], status="unpaired",
+                                     issue=json.dumps(i, ensure_ascii=False)) for i in report["issues"]]
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=columns)
+        writer.writeheader()
+        for row in sorted(entries, key=lambda r: r["hz"]):
+            writer.writerow({**meta, **row})
+
+
+def plot(path, report):
+    rows = sorted(report["rows"], key=lambda r: r["lower_db"])[:25]
+    target = report["min_reduction_db"]
+    low = min([target, 0] + [r["lower_db"] for r in rows])
+    high = max([target, 0] + [r["upper_db"] for r in rows])
+    step = 10**math.floor(math.log10(max(high-low, 1)/6))
+    step *= next(m for m in (1, 2, 2.5, 5, 10) if 6*m*step >= high-low)
+    lo, hi = math.floor(low/step-.1), math.ceil(high/step+.1)
+    bottom = 154+44*len(rows)
+    height = bottom+104
+    ink, muted, blue = "#17324a", "#49657b", "#2557ba"
+    states = {"within": ("#007861", "Met"), "over": ("#b42342", "Miss"),
+              "uncertain": ("#985305", "Review")}
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="{height}" '
+           f'viewBox="0 0 1120 {height}" font-family="Arial, sans-serif" role="img">',
+           '<title>EMI reduction by lower bound, worst first</title>',
+           '<rect width="100%" height="100%" fill="white"/>']
+
+    def label(x, y, value, color=ink, size=15, anchor="start", weight=400):
+        out.append(f'<text x="{x:.2f}" y="{y}" text-anchor="{anchor}" fill="{color}" '
+                   f'font-size="{size}" font-weight="{weight}">{value}</text>')
+
+    def x(v):
+        return 190 + 460*(v/step-lo)/(hi-lo)
+
+    label(30, 42, "EMI reduction   /   Before − after", size=26, weight=700)
+    label(1090, 41, f"Target ≥ {target:g} dB", blue, 19, "end", 700)
+    label(30, 77, f'{len(rows)} of {report["compared"]} paired points by lowest lower bound'
+          f'     •     {len(report["issues"])} unpaired     •     {len(report["failed_hz"])} missed'
+          f'     •     {len(report["uncertain_hz"])} need review', muted)
+    for a, title in [(30, "Frequency (Hz)"), (190, "Reduction interval (dB)"),
+                     (680, "Change ± U (dB)"), (865, "Target"), (967, "After reserve")]:
+        label(a, 128, title, muted, 14, weight=700)
+    if not rows:
+        label(30, 171, "No comparable readings. See CSV for acquisition and budget issues.")
+    else:
+        for i in range(lo, hi+1):
+            a = x(i*step)
+            out.append(f'<path d="M{a:.2f} 148 V{bottom}" stroke="#dae3ee"/>')
+            label(a, bottom+22, f"{i*step:g}", muted, 13, "middle")
+        out.append(f'<path d="M{x(target):.2f} 148 V{bottom}" stroke="{blue}" '
+                   'stroke-width="2" stroke-dasharray="5 4"/>')
+    for index, row in enumerate(rows):
+        y = 176+44*index
+        color, status = states[row["status"]]
+        left, right = x(row["lower_db"]), x(row["upper_db"])
+        label(30, y+5, f'{row["hz"]:.12g}')
+        out.append(f'<path d="M{left:.2f} {y} H{right:.2f} M{left:.2f} {y-6} v12 '
+                   f'M{right:.2f} {y-6} v12" stroke="{color}" stroke-width="2.5"/>')
+        out.append(f'<circle cx="{x(row["reduction_db"]):.2f}" cy="{y}" r="5" fill="{color}"/>')
+        label(680, y+5, f'{row["reduction_db"]:+.4g} ± {row["expanded_db"]:.4g}')
+        label(865, y+5, status, color, weight=700)
+        color, status = states[row["after_reserve"]]
+        label(967, y+5, status, color, weight=700)
+    label(30, bottom+68, f'Positive means lower emissions. Dashed line = reduction target.'
+          f'     After reserve = separate {report["reserve_db"]:g} dB requirement.', muted, 14)
+    path.write_text("\n".join(out+["</svg>", ""]), encoding="utf-8")
+
+
+def export(args, report):
+    outputs = [(p, ext, fn) for p, ext, fn in ((args.svg, ".svg", plot), (args.csv, ".csv", table)) if p]
+    inputs = [args.before, args.after, args.profile]
+    for path, ext, _ in outputs:
+        if path.suffix.lower() != ext or path.is_dir() or not path.parent.is_dir():
+            raise ValueError(f"Expected {ext} path in an existing directory")
+        if any(path.resolve() == p.resolve() or (path.exists() and path.samefile(p)) for p in inputs):
+            raise ValueError("Choose distinct input and output files")
+    for path, _, fn in outputs:
+        with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+            staged = Path(tmp)/path.name
+            fn(staged, report)
+            staged.replace(path)

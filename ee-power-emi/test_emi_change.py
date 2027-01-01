@@ -134,3 +134,41 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(summary["change_issues"]["EMI-CHANGE"][0]["issues"][0]["reason"], "settings")
         self.assertNotIn(150000, {r[0] for r in rows})
         self.assertIn((154000, "after", "receiver_settings", "after.csv"), rows)
+
+    def test_export_order_and_render(self):
+        from xml.etree import ElementTree
+        args = SHARED + ["--csv", "delta.csv", "--svg", "delta.svg"]
+        report = self.compare(args)
+        svg = self.tmp/"delta.svg"
+        self.assertEqual(svg.read_text(), (ASSETS/"emi-change.svg").read_text())
+        self.assertEqual(len(ElementTree.parse(svg).findall(".//{*}circle")), 7)
+        with (self.tmp/"delta.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual([float(r["hz"]) for r in rows], report["frequency_hz"])
+        self.assertEqual(rows[2]["after_reserve"], "uncertain")
+        self.assertEqual(rows[2]["status"], "within")
+        self.assertEqual(json.loads(rows[2]["shared"]), report["shared"])
+        self.assertEqual(float(rows[4]["lower_db"]), report["worst"]["lower_db"])
+
+    def test_export_disjoint_acquisitions(self):
+        self.before = self.before.replace("90,29\n", "")
+        self.after = "\n".join(self.after.splitlines()[:2]+["90,32"])
+        self.compare(SHARED+["--csv", "delta.csv", "--svg", "delta.svg"], code=3)
+        self.assertIn("No comparable", (self.tmp/"delta.svg").read_text())
+        with (self.tmp/"delta.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 7)
+        self.assertTrue(all(r["status"] == "unpaired" and not r["lower_db"] for r in rows))
+        self.assertEqual(json.loads(rows[4]["issue"])["before"], "absent")
+
+    def test_export_limit_and_collisions(self):
+        self.before = self.after = "\n".join(self.before.splitlines()[:2]+[f"{i},32" for i in range(30, 60)])
+        self.compare(SHARED+["--csv", "delta.csv", "--svg", "delta.svg"], code=3)
+        self.assertEqual((self.tmp/"delta.svg").read_text().count("<circle "), 25)
+        self.assertEqual(len((self.tmp/"delta.csv").read_text().splitlines()), 31)
+        for args in (["--csv", "before.csv"], ["--svg", "bad.csv"], ["--csv", "alias.csv"]):
+            (self.tmp/"alias.csv").unlink(missing_ok=True)
+            (self.tmp/"alias.csv").symlink_to("after.csv")
+            self.compare(SHARED+args, code=2)
+            self.assertEqual((self.tmp/"before.csv").read_text(), self.before)
+            self.assertEqual((self.tmp/"after.csv").read_text(), self.after)

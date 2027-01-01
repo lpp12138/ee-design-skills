@@ -111,9 +111,14 @@ if __name__ == "__main__":
     model = parser.add_mutually_exclusive_group(required=True)
     model.add_argument("--shared", action="append", help="Component ID identical across both sweeps, repeatable")
     model.add_argument("--independent", action="store_true", help="All errors independent between acquisitions")
+    parser.add_argument("--svg", type=Path, help="Plot up to 25 lowest reduction bounds")
+    parser.add_argument("--csv", type=Path, help="Export all frequencies and unresolved issues")
     args = parser.parse_args()
     try:
         data = compare(args)
+        if args.svg or args.csv:
+            from emi_change_export import export
+            export(args, data)
         print(json.dumps(data, ensure_ascii=False, allow_nan=False, indent=2))
     except (ValueError, TypeError, KeyError, OSError, AttributeError, ArithmeticError, csv.Error) as exc:
         parser.error(str(exc))

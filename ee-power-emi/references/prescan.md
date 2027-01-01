@@ -257,7 +257,8 @@ python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/prescan.csv \
 python3 ee-power-emi/scripts/emi_change.py \
   ee-power-emi/assets/prescan.csv ee-power-emi/assets/prescan-revision.csv \
   ee-power-emi/assets/prescan-budget.json --min-reduction-db 0 --reserve-db 3 \
-  --shared antenna --shared cable --shared amplifier --shared pad
+  --shared antenna --shared cable --shared amplifier --shared pad \
+  --svg /tmp/emi-change.svg --csv /tmp/emi-change.csv
 ```
 
 先核对板卡工况、线束位置、天线方向、接收机设置和校准链。两次采集必须适用同一份配置。配置含接收机字段时工具会核对逐行设置，包括驻留时间。示例文件只含频率与读数，需自行核对仪器记录。按两份数据的频率并集检查，缺测、无有效预算或设置不一致的点列在 `issues` 中，不对频谱插值。
@@ -267,6 +268,12 @@ python3 ee-power-emi/scripts/emi_change.py \
 两次独立部分的标准不确定度分别为 u₀ 和 u₁，差值的扩展不确定度为 k × √(u₀² + u₁²)。下界达到目标即满足，上界低于目标即未满足，其余待定。目标 0 dB 要求不恶化。示例在 60 MHz 降低 7 ± 1.13 dB，但改板后能否留足 3 dB 仍待确认。90 MHz 升高 3 dB，导致命令退出 1。30 和 75 MHz 的区间跨过目标。
 
 退出码只评估改善目标。0 表示全部满足，1 表示存在明确未满足点，2 表示输入错误，3 表示仍缺证据。另看 `after_reserve` 并用 prescan.py 单独核查绝对预留。两次均未测的频点需通过项目的 sweep 约束检查。
+
+### 查看改善量区间
+
+[区间图](../assets/emi-change.svg)按改善量下界从小到大排列，最多展示 25 个可比点。圆点为名义降幅，横线为扩展不确定度区间，蓝色虚线为目标。Target 和 After reserve 分别检查降幅与改板后的绝对预留。图中数字经过舍入，临界点以原始判定为准。
+
+CSV 按频率升序保留全部记录，包括未配对的点。用 status 筛选 over 或 uncertain，按 lower_db 升序排查风险。unpaired 行的 issue 列保存 JSON 详情，数值空白表示无法评价。保留原始配置和 JSON 报告以追溯预算。
 
 ### 按改板前后分别补采
 
