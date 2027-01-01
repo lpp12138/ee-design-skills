@@ -1,0 +1,77 @@
+{
+  "title": "关机背景漂移与不确定度（合成数据）",
+  "checks": [
+    {
+      "id": "EMI-DRIFT-U",
+      "name": "核对背景漂移区间",
+      "tool": "emi_change",
+      "args": [
+        "../../ee-power-emi/assets/prescan.csv",
+        "../../ee-power-emi/assets/prescan-improved.csv",
+        "../../ee-power-emi/assets/prescan-budget.json",
+        "--min-reduction-db",
+        "0",
+        "--reserve-db",
+        "3",
+        "--shared",
+        "antenna",
+        "--shared",
+        "cable",
+        "--shared",
+        "amplifier",
+        "--shared",
+        "pad",
+        "--ambient-pair",
+        "../../ee-power-emi/assets/prescan-before-off.csv",
+        "../../ee-power-emi/assets/prescan-drift-off.csv",
+        "--min-on-off-db",
+        "6",
+        "--max-off-drift-db",
+        "3",
+        "--off-budget",
+        "../../ee-power-emi/assets/off-budget.json"
+      ],
+      "sweep": {
+        "required_hz": [
+          30000000,
+          120000000
+        ],
+        "max_gap_hz": 15000000
+      },
+      "source": "示例要求逐点不恶化，开关机差至少 6 dB，关机背景变化绝对值不超过 3 dB",
+      "evidence": "合成关机预算独立提供，开机校准分量按共用处理",
+      "metrics": [
+        {
+          "path": "worst.lower_db",
+          "unit": "dB",
+          "label": "最小改善量下界"
+        },
+        {
+          "path": "background.stages.before_off.worst.on_minus_off_db",
+          "unit": "dB",
+          "label": "改板前最小开关机电平差"
+        },
+        {
+          "path": "background.stages.after_off.worst.on_minus_off_db",
+          "unit": "dB",
+          "label": "改板后最小开关机电平差"
+        },
+        {
+          "path": "background.drift.worst.hz",
+          "unit": "Hz",
+          "label": "背景变化最大频点"
+        },
+        {
+          "path": "background.drift.worst.delta_db",
+          "unit": "dB",
+          "label": "改板后关机背景减原关机背景"
+        },
+        {
+          "path": "background.drift.worst_bound.absolute_upper_db",
+          "unit": "dB",
+          "label": "最大绝对漂移上界"
+        }
+      ]
+    }
+  ]
+}

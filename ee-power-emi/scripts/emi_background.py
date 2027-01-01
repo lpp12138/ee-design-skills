@@ -1,4 +1,7 @@
 """Check paired on/off contrast without subtracting background from the measured spectrum."""
+from bisect import bisect_left
+from fractions import Fraction
+import json
 import math
 
 from prescan import number, read_sweep
@@ -33,10 +36,49 @@ def inspect(path, cfg, points, frequencies, minimum):
                 rows=rows, issues=issues, worst=min(rows, key=lambda p: p["on_minus_off_db"], default=None))
 
 
-def drift_check(stages, before, after, frequencies, maximum):
+class DriftBudget:
+    """Interpolate the covariance matrix, projected onto the signed difference."""
+    def __init__(self, path):
+        self.spec = json.loads(path.read_text(encoding="utf-8-sig"))
+        if not isinstance(self.spec, dict) or set(self.spec) != {"k", "max_gap_hz", "knots"}:
+            raise ValueError("Expected off budget k, max_gap_hz and knots")
+        self.k = number(self.spec["k"])
+        self.gap = number(self.spec["max_gap_hz"])
+        knots = self.spec["knots"]
+        if self.k <= 0 or self.gap < 0 or not isinstance(knots, list) or not knots:
+            raise ValueError("Invalid off budget coverage factor, gap or knots")
+        self.grid, self.variance = [], []
+        fields = ("hz", "before_db", "after_db", "rho")
+        for knot in knots:
+            if not isinstance(knot, dict) or set(knot) != set(fields):
+                raise ValueError("Expected hz, before_db, after_db and rho at each knot")
+            hz, a, b, rho = (number(knot[k]) for k in fields)
+            if hz <= 0 or (self.grid and hz <= self.grid[-1]) or min(a, b) < 0 or abs(rho) > 1:
+                raise ValueError("Expected increasing positive Hz, nonnegative uncertainties and |rho| <= 1")
+            self.grid.append(hz)
+            # Preserve exact decimal cancellations and perfect anti-correlation.
+            a, b, rho = (Fraction(str(v)) for v in (a, b, rho))
+            self.variance.append(a*a+b*b-2*rho*a*b)
+
+    def at(self, hz):
+        i = bisect_left(self.grid, hz)
+        if i < len(self.grid) and self.grid[i] == hz:
+            return dict(bounds_hz=[hz, hz], weight=0, expanded_db=number(self.k*math.sqrt(self.variance[i])))
+        if not i or i == len(self.grid):
+            return dict(reason="outside_table")
+        lo, hi = self.grid[i-1:i+1]
+        x, y, f, gap = (Fraction(str(v)) for v in (lo, hi, hz, self.gap))
+        if y-x > gap:
+            return dict(reason="gap", bounds_hz=[lo, hi])
+        t = (f-x)/(y-x)
+        sigma = math.sqrt((1-t)*self.variance[i-1]+t*self.variance[i])
+        return dict(bounds_hz=[lo, hi], weight=float(t), expanded_db=number(self.k*sigma))
+
+
+def drift_check(stages, before, after, frequencies, maximum, budget):
     left, right = ({p["hz"]: p["raw"] for p in stages[key]["rows"]}
                    for key in ("before_off", "after_off"))
-    rows, unavailable, changed = [], [], []
+    rows, unavailable, changed, uncertain, missing = [], [], [], [], []
     for hz in sorted(frequencies):
         if hz not in left or hz not in right:
             unavailable.append(dict(hz=hz, reason="missing_pair"))
@@ -45,10 +87,30 @@ def drift_check(stages, before, after, frequencies, maximum):
             unavailable.append(dict(hz=hz, reason="settings"))
             continue
         delta = number(math.fsum((right[hz], -left[hz], after[hz]["correction_db"], -before[hz]["correction_db"])))
-        if abs(delta) > maximum:
+        row = dict(hz=hz, delta_db=delta, excess_db=number(abs(delta)-maximum))
+        rows.append(row)
+        if budget:
+            evidence = budget.at(hz)
+            row["budget"] = evidence
+            if "reason" in evidence:
+                row["status"] = "missing_budget"
+                missing.append(dict(hz=hz, **evidence))
+                continue
+            width = evidence["expanded_db"]
+        else:
+            width = 0
+        low = max(0, abs(delta)-width)
+        high = number(abs(delta)+width)
+        status = "within" if high <= maximum else "over" if low > maximum else "uncertain"
+        row.update(status=status, absolute_lower_db=low, absolute_upper_db=high)
+        if status == "over":
             changed.append(hz)
-        rows.append(dict(hz=hz, delta_db=delta, excess_db=number(abs(delta)-maximum)))
+        elif status == "uncertain":
+            uncertain.append(hz)
     return dict(max_db=maximum, rows=rows, changed_hz=changed, unavailable=unavailable,
+                budget=budget.spec if budget else None, missing_budget=missing, uncertain_hz=uncertain,
+                worst_bound=max((p for p in rows if "absolute_upper_db" in p),
+                                key=lambda p: p["absolute_upper_db"], default=None),
                 worst=max(rows, key=lambda p: abs(p["delta_db"]), default=None))
 
 
@@ -57,6 +119,8 @@ def check(args, cfg, other, before, after, frequencies):
         raise ValueError("Use --ambient-pair together with --min-on-off-db")
     if args.max_off_drift_db is not None and (not args.ambient_pair or args.max_off_drift_db < 0):
         raise ValueError("A nonnegative --max-off-drift-db requires --ambient-pair")
+    if args.off_budget and args.max_off_drift_db is None:
+        raise ValueError("--off-budget requires --max-off-drift-db")
     if not args.ambient_pair:
         return None
     if args.min_on_off_db < 0:
@@ -71,7 +135,10 @@ def check(args, cfg, other, before, after, frequencies):
     affected = contrast_hz.copy()
     drift = None
     if args.max_off_drift_db is not None:
-        drift = drift_check(stages, before, after, frequencies, args.max_off_drift_db)
+        budget = DriftBudget(args.off_budget) if args.off_budget else None
+        drift = drift_check(stages, before, after, frequencies, args.max_off_drift_db, budget)
+        affected.update(drift["uncertain_hz"])
+        affected.update(p["hz"] for p in drift["missing_budget"])
         affected.update(drift["changed_hz"])
         affected.update(p["hz"] for p in drift["unavailable"])
     return dict(min_on_off_db=args.min_on_off_db, stages=stages, contrast_hz=sorted(contrast_hz),

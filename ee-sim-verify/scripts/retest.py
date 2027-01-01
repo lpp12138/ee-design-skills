@@ -336,6 +336,12 @@ def change_plan(data):
             if why == "ambient_contrast":
                 tasks[stage.removesuffix("_off")] = why
     drift = (data.get("background") or {}).get("drift") or {}
+    for hz in drift.get("uncertain_hz", []):
+        requests.setdefault(hz, {})
+        review.append(dict(hz=hz, reason="uncertain_drift"))
+    for missing in drift.get("missing_budget", []):
+        requests.setdefault(missing["hz"], {})
+        review.append(dict(hz=missing["hz"], reason="missing_off_budget", evidence=missing))
     for hz in drift.get("changed_hz", []):
         tasks = requests.setdefault(hz, {})
         for stage in ("before", "after", "before_off", "after_off"):

@@ -23,8 +23,11 @@ def table(path, report):
             contrast.setdefault(hz, {})["background_review"] = True
         if background["drift"]:
             for point in background["drift"]["rows"]:
-                contrast[point["hz"]].update(off_drift_db=point["delta_db"],
-                                              off_drift_issue="ambient_drift" if point["excess_db"] > 0 else "")
+                reason = {"within": "", "over": "ambient_drift"}.get(point["status"], point["status"])
+                contrast[point["hz"]].update(off_drift_db=point["delta_db"], off_drift_issue=reason,
+                    off_drift_expanded_db=point.get("budget", {}).get("expanded_db"),
+                    off_drift_abs_low_db=point.get("absolute_lower_db"),
+                    off_drift_abs_high_db=point.get("absolute_upper_db"))
             for issue in background["drift"]["unavailable"]:
                 contrast.setdefault(issue["hz"], {}).update(off_drift_issue=issue["reason"], background_review=True)
     columns = ["hz", "unit", "min_reduction_db", "reserve_db", "before_raw", "after_raw",
@@ -32,6 +35,7 @@ def table(path, report):
                "limit", "before_margin_db", "after_margin_db", "reduction_db", "expanded_db", "lower_db", "upper_db", "status",
                "min_on_off_db", "background_review", "before_off_delta_db", "after_off_delta_db",
                "before_off_issue", "after_off_issue", "before_off_level", "after_off_level",
+               "off_drift_expanded_db", "off_drift_abs_low_db", "off_drift_abs_high_db",
                "max_off_drift_db", "off_drift_db", "off_drift_issue",
                "require_after_reserve", "after_remaining_lower_db", "after_remaining_upper_db",
                "before_reserve", "after_reserve", "dwell_ms", "shared", "cross_correlations", "cross_bounds_hz", "cross_weight", "issue"]
@@ -151,9 +155,11 @@ def plot(path, report):
     if drift:
         y += 34
         changed, missing = len(drift["changed_hz"]), len(drift["unavailable"])
-        color, status = states["uncertain" if changed or missing else "within"]
+        missing += len(drift["missing_budget"])
+        uncertain = len(drift["uncertain_hz"])
+        color, status = states["uncertain" if changed or missing or uncertain else "within"]
         label(30, y, "Background drift", weight=700)
-        label(380, y, f"{changed} above threshold   •   {missing} unavailable")
+        label(380, y, f"{changed} over   •   {uncertain} uncertain   •   {missing} unavailable")
         label(740, y, f'|Δ off| ≤ {drift["max_db"]:g} dB')
         label(967, y, status, color, weight=700)
     path.write_text("\n".join(out+["</svg>", ""]), encoding="utf-8")
@@ -163,6 +169,8 @@ def export(args, report):
     outputs = [(p, ext, fn) for p, ext, fn in ((args.svg, ".svg", plot), (args.csv, ".csv", table)) if p]
     inputs = [args.before, args.after, args.profile]
     inputs.extend(args.ambient_pair or [])
+    if args.off_budget:
+        inputs.append(args.off_budget)
     if args.after_profile:
         inputs.append(args.after_profile)
     if args.cross_correlations:

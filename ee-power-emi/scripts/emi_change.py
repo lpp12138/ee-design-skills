@@ -272,6 +272,7 @@ if __name__ == "__main__":
     parser.add_argument("--ambient-pair", nargs=2, type=Path, metavar=("BEFORE_OFF", "AFTER_OFF"))
     parser.add_argument("--min-on-off-db", type=number, help="Minimum powered minus background reading in dB")
     parser.add_argument("--max-off-drift-db", type=number, help="Maximum absolute change in corrected off levels")
+    parser.add_argument("--off-budget", type=Path, help="Frequency-dependent uncertainty of the two corrected off levels")
     model = parser.add_mutually_exclusive_group(required=True)
     model.add_argument("--shared", action="append", help="Component ID identical across both sweeps, repeatable")
     model.add_argument("--cross-correlations", type=Path, help="JSON rows [before_id, after_id, rho] or frequency table")

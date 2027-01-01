@@ -581,3 +581,74 @@ class ChangeTests(unittest.TestCase):
         self.assertFalse(drift["changed_hz"])
         self.assertIsNone(drift["worst"])
         self.assertEqual(drift["unavailable"], [dict(hz=150000, reason="settings")])
+
+    def budget_args(self):
+        args = self.background_args()
+        (self.tmp/"after-off.csv").write_text((ASSETS/"prescan-drift-off.csv").read_text())
+        self.budget = json.loads((ASSETS/"off-budget.json").read_text())
+        self.off_path = self.tmp/"budget.json"
+        self.off_path.write_text(json.dumps(self.budget))
+        return args+["--max-off-drift-db", "3", "--off-budget", "budget.json"]
+
+    def test_off_budget_interpolation_and_review(self):
+        args = self.budget_args()
+        report = self.compare(args+["--svg", "audit.svg", "--csv", "audit.csv"], code=3)
+        drift = report["background"]["drift"]
+        self.assertEqual(drift["uncertain_hz"], [45e6])
+        self.assertEqual(drift["changed_hz"], [60e6])
+        self.assertEqual(drift["worst_bound"]["hz"], 60e6)
+        self.assertEqual(drift["rows"][0]["absolute_lower_db"], 0)
+        width = 2*math.sqrt((.16+.25)/2)
+        self.assertAlmostEqual(drift["rows"][1]["budget"]["expanded_db"], width)
+        self.assertAlmostEqual(drift["rows"][1]["absolute_lower_db"], 3-width)
+        self.assertAlmostEqual(drift["rows"][1]["absolute_upper_db"], 3+width)
+        with (self.tmp/"audit.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(rows[1]["off_drift_issue"], "uncertain")
+        self.assertAlmostEqual(float(rows[1]["off_drift_expanded_db"]), width)
+        self.assertIn("1 uncertain", (self.tmp/"audit.svg").read_text())
+        summary, requests = self.retest(args, 0, [30e6], 3)
+        self.assertEqual(len(requests), 4)
+        self.assertEqual({r[0] for r in requests}, {60e6})
+        self.assertEqual(summary["change_issues"]["EMI-CHANGE"][0]["issues"],
+                         [dict(hz=45e6, reason="uncertain_drift")])
+
+    def test_off_budget_gaps_preserve_nominal(self):
+        args = self.budget_args()
+        self.budget["knots"][0]["hz"] = 40e6
+        self.budget["max_gap_hz"] = 0
+        self.off_path.write_text(json.dumps(self.budget))
+        drift = self.compare(args, code=3)["background"]["drift"]
+        self.assertEqual(drift["missing_budget"][0]["reason"], "outside_table")
+        self.assertEqual(drift["missing_budget"][1]["reason"], "gap")
+        self.assertEqual(drift["rows"][1]["delta_db"], -3)
+        self.assertEqual(drift["rows"][1]["status"], "missing_budget")
+        summary, requests = self.retest(args, 0, [30e6], 3)
+        self.assertEqual(len(requests), 4)
+        self.assertEqual(len(summary["change_issues"]["EMI-CHANGE"][0]["issues"]), 5)
+
+    def test_off_budget_full_correlation_and_boundaries(self):
+        args = self.budget_args()
+        for knot in self.budget["knots"]:
+            knot.update(before_db=.5, after_db=.5, rho=1)
+        self.budget["knots"][-1].update(before_db=2, after_db=2, rho=-1)
+        self.off_path.write_text(json.dumps(self.budget))
+        drift = self.compare(args, code=3)["background"]["drift"]
+        self.assertEqual(drift["rows"][1]["status"], "within")
+        self.assertEqual(drift["rows"][1]["budget"]["expanded_db"], 0)
+        self.assertEqual(drift["worst"]["hz"], 60e6)
+        self.assertEqual(drift["worst_bound"]["hz"], 120e6)
+        self.assertEqual(drift["worst_bound"]["absolute_upper_db"], 8)
+
+    def test_invalid_off_budget(self):
+        args = self.budget_args()
+        self.compare(args[:-4]+args[-2:], code=2)
+        for bad in (dict(rho=-1.1), dict(before_db=-1), dict(hz=60e6), dict(after_db=True), dict(extra=1)):
+            table = json.loads(json.dumps(self.budget))
+            table["knots"][0].update(bad)
+            self.off_path.write_text(json.dumps(table))
+            self.compare(args, code=2)
+        self.off_path.write_text(json.dumps(self.budget))
+        alias = self.tmp/"alias.csv"
+        alias.symlink_to(self.off_path)
+        self.compare(args+["--csv", alias], code=2)

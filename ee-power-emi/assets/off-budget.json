@@ -1,0 +1,9 @@
+{
+  "k": 2,
+  "max_gap_hz": 60000000,
+  "knots": [
+    {"hz": 30000000, "before_db": 0.4, "after_db": 0.4, "rho": 0.5},
+    {"hz": 60000000, "before_db": 0.5, "after_db": 0.5, "rho": 0.5},
+    {"hz": 120000000, "before_db": 0.6, "after_db": 0.8, "rho": 0.25}
+  ]
+}

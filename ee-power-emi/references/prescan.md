@@ -410,4 +410,21 @@ python3 ee-sim-verify/scripts/retest.py /tmp/emi-drift.json --out /tmp/emi-drift
 
 合成示例的开关机差均至少为 6 dB。45 MHz 关机背景下降 3 dB，恰好达到允许边界。60 MHz 升高 6 dB，超出示例的 3 dB 上限。项目保留开机降幅，标记证据不足并退出 3。复测计划在 60 MHz 为两版各安排一次开机和关机采集，以便在稳定环境下重新比较。若同时存在开关机差不足，同一频点和采集阶段只列一次。只有一侧关机缺测时仅补缺少的记录。
 
-JSON 的 background.drift 中，changed_hz 列出超出阈值的点，unavailable 列出无法对照的频点，worst 按绝对值选择但保留变化方向。CSV 的 before_off_level、after_off_level 使用校正后单位，off_drift_db 保存有符号差值。阈值仅用于名义值筛查，未对背景漂移建立单独的不确定度预算，不能据此推断设备自身发射量。
+JSON 的 background.drift 中，changed_hz 列出超出阈值的点，unavailable 列出无法对照的频点，worst 按绝对值选择但保留变化方向。CSV 的 before_off_level、after_off_level 使用校正后单位，off_drift_db 保存有符号差值。默认按名义值筛查，不能据此推断设备自身发射量。另有背景预算时可按下一节检查漂移区间。
+
+### 关机背景漂移不确定度
+
+在 `--max-off-drift-db` 基础上加 `--off-budget ee-power-emi/assets/off-budget.json`。这里的[独立预算文件](../assets/off-budget.json)描述两次校正后关机电平的合成标准不确定度和相互关系。每个节点填写频率 hz、两侧标准不确定度 before_db 与 after_db，以及两次误差的相关系数 rho。不得将已乘覆盖因子的扩展不确定度直接填入。此文件不改变开机降幅、绝对预留或开关机差的判定。
+
+从仓库根目录运行[项目示例](../../ee-sim-verify/assets/emi-drift-budget-project.json)。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/emi-drift-budget-project.json --out /tmp/emi-drift-u
+python3 ee-sim-verify/scripts/retest.py /tmp/emi-drift-u.json --out /tmp/emi-drift-u.csv
+```
+
+两次关机标准不确定度为 a、b 时，差值方差为 a² + b² − 2ρab。示例假设节点之间的协方差矩阵随频率线性变化，因此在跨度不超过 max_gap_hz 时线性插值差值方差，再开方并乘覆盖因子 k。超出节点范围或跨度过大时保留名义变化并记录 missing_budget。节点处直接采用该点预算。
+
+设有符号漂移为 Δ，扩展不确定度为 U。漂移绝对值区间为 [max(0, |Δ| − U), |Δ| + U]。上界不超过阈值时通过，下界超过阈值时列入 changed_hz，其余列入 uncertain_hz。worst 仍按名义绝对值选择，worst_bound 按可评估的上界选择。两种最差点可能不同。
+
+合成示例在 45 MHz 的漂移为 −3 dB，绝对值区间约为 [2.09, 3.91] dB，跨过 3 dB 阈值。60 MHz 的漂移为 +6 dB，绝对值区间为 [5, 7] dB。两条命令均退出 3。复测工具在 60 MHz 列出四条采集请求，在 45 MHz 只安排人工复核。缺少预算时先补资料。CSV 的 off_drift_expanded_db、off_drift_abs_low_db 和 off_drift_abs_high_db 可用于逐点复算。
