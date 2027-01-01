@@ -38,7 +38,7 @@ TOOLS = {
     "frontend": "ee-rf",
     "blockers": "ee-rf",
     "receiver": "ee-rf",
-    "spectrum": "ee-rf", "iq": "ee-rf",
+    "spectrum": "ee-rf", "iq": "ee-rf", "iq_balance": "ee-rf",
     "transducer": "ee-rf",
     "osl": "ee-rf",
     "feed": "ee-rf",
@@ -570,7 +570,14 @@ def markdown(report):
             worst = sampling["worst"]
             details += (f'<br>采样缺口 {sampling["gaps"]} 处，最大间隔 {worst["gap_ns"]:g} ns'
                         f'（限值 {sampling["limit_ns"]:g} ns，结束于 CSV 第 {worst["end_line"]} 行）')
-        if spec.get("tool") == "iq" and row.get("data", {}).get("sigmf", {}).get("rail_samples"):
+        if spec.get("tool") == "iq_balance" and row.get("data"):
+            fit = row["data"]
+            if "upper_pct" in fit:
+                details += (f'<br>镜像幅度比 {fit["lower_pct"]:.5g}% 至 {fit["upper_pct"]:.5g}%'
+                            f'，上限 {fit["limit_pct"]:.5g}%')
+            if fit["reasons"]:
+                details += "<br>待复核 " + "、".join(fit["reasons"])
+        if spec.get("tool") in ("iq", "iq_balance") and row.get("data", {}).get("sigmf", {}).get("rail_samples"):
             details += f'<br>整数码触及量程端点 {row["data"]["sigmf"]["rail_samples"]} 个样点'
         if spec.get("tool") == "spectrum" and row.get("incomplete") and "data" in row:
             span = row["data"]["occupied"]

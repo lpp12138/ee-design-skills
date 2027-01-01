@@ -38,7 +38,7 @@ def definition(row):
             criteria[key]["uncertainty_ohm"] = item.get("uncertainty_ohm", 0)
     profile = row.get("data", {}).get("profile") if spec.get("tool") == "prescan" else None
     spectrum = row.get("data", {}) if spec.get("tool") == "spectrum" else {}
-    iq = row.get("data", {}) if spec.get("tool") == "iq" else {}
+    iq = row.get("data", {}) if spec.get("tool") in ("iq", "iq_balance") else {}
     fmt = iq.get("sigmf", {})
     staircase = row.get("data", {}) if spec.get("tool") == "staircase" else {}
     plan = row.get("data", {}) if spec.get("tool") == "staircase_plan" else {}
