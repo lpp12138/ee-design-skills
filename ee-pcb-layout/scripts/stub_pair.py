@@ -1,5 +1,6 @@
 """Model two independent open shunt stubs from a backdrill section report."""
 import argparse
+import heapq
 import itertools
 import json
 import math
@@ -58,11 +59,11 @@ def phase(theta, k):
     return turns*math.tau + math.atan2(k*math.sin(angle), math.cos(angle)) % math.tau
 
 
-def interior_peak(a, legs):
+def interior_peak(a, legs, grid=None):
     # T = (1 + exp(-2j*phase))/2. Endpoint differences already occur in
     # the corner sweeps. Only an odd half-pi phase difference can beat them.
     k = 25/a.stub_ohm
-    for f in frequencies(a):
+    for f in frequencies(a) if grid is None else grid:
         if not f:
             continue
         scale = 2*math.pi*f*math.sqrt(a.er)*1e-9/C
@@ -78,10 +79,73 @@ def interior_peak(a, legs):
     return None
 
 
-def sweep(a, pair, stream=None):
+def band_search(a, legs, value, peak, pair):
+    """Bound both phase-difference endpoints between frequencies by linear interpolation."""
+    k = 25/a.stub_ohm
+    scale = math.tau*math.sqrt(a.er)*1e-9/C
+    rates = [(lo*scale, hi*scale) for _, lo, hi in legs]
+    curvature = k*abs(k*k-1)/min(1., k*k)**2
+    queue = []
+
+    def edges(f):
+        (p0, p1), (m0, m1) = [(phase(lo*f, k), phase(hi*f, k)) for lo, hi in rates]
+        return p0-m1, p1-m0
+
+    def enqueue(lo, hi, left, right):
+        # For g = phi(a*f)-phi(b*f), |g''| <= curvature*(a²+b²).
+        def error(x, y):
+            return 0 if x == y else curvature*((x*(hi-lo))**2 + (y*(hi-lo))**2)/8
+
+        low = min(left[0], right[0]) - error(rates[0][0], rates[1][1])
+        high = max(left[1], right[1]) + error(rates[0][1], rates[1][0])
+        if high-low >= math.pi or (math.ceil(low/math.pi-.5)+.5)*math.pi <= high:
+            upper = db(.5)
+        else:
+            upper = db(max(abs(math.sin(low)), abs(math.sin(high)))/2)
+        if upper > value:
+            heapq.heappush(queue, (-upper, lo, hi, left, right))
+
+    grid = iter(frequencies(a))
+    lo = next(grid)
+    left = edges(lo)
+    for hi in grid:
+        right = edges(hi)
+        enqueue(lo, hi, left, right)
+        lo, left = hi, right
+    count = 0
+    while queue and count < a.max_splits:
+        upper = -queue[0][0]
+        # Continue past the requested accuracy if the bound straddles the limit.
+        if upper-value <= a.band_tol_db and not value <= a.max_scd_db < upper:
+            break
+        _, lo, hi, left, right = queue[0]
+        mid = (lo+hi)/2
+        if not lo < mid < hi:
+            break
+        heapq.heappop(queue)
+        count += 1
+        center = edges(mid)
+        witness = interior_peak(a, legs, [mid])
+        if witness is None:
+            i = 0 if abs(math.sin(center[0])) >= abs(math.sin(center[1])) else 1
+            witness = [legs[0][1+i], legs[1][2-i]]
+        p, m = [leg(scale*mid*x, 2*k)[0] for x in witness]
+        actual = db((p-m)/2)
+        if actual > value:
+            value, peak, pair = actual, mid, witness
+        enqueue(lo, mid, left, center)
+        enqueue(mid, hi, center, right)
+    upper = max(value, -queue[0][0]) if queue else value
+    return dict(lower_db=value, upper_db=upper, gap_db=upper-value, splits=count,
+                converged=upper-value <= a.band_tol_db, worst_hz=peak, lengths_mm=pair,
+                unresolved_limit=value <= a.max_scd_db < upper)
+
+
+def sweep(a, pair, stream=None, extra=None):
     delay = [length*math.sqrt(a.er)*1e-9/C for length in pair]
     worst, minimum, peak = -math.inf, math.inf, None
-    for f in frequencies(a):
+    grid = frequencies(a) if extra is None else sorted(set(frequencies(a)) | {extra})
+    for f in grid:
         (p, rp), (m, rm) = [leg(2*math.pi*f*t, 50/a.stub_ohm) for t in delay]
         cd, dd = db((p-m)/2), db((p+m)/2)
         if cd > worst:
@@ -121,10 +185,22 @@ def analyze(a):
             cases[worst] = pair
             results[worst] = interior
         value = db(.5)
+    band = None
+    if a.band_tol_db is not None:
+        if number(a.band_tol_db) <= 0 or not 0 <= a.max_splits <= 100000:
+            raise ValueError("Expected positive band tolerance and 0 to 100000 splits")
+        band = band_search(a, legs, value, results[worst]["worst_hz"], cases[worst])
+        if band["lower_db"] > value:
+            worst = "adaptive"
+            cases[worst] = band["lengths_mm"]
+            results[worst] = sweep(a, cases[worst], extra=band["worst_hz"])
+            value = band["lower_db"]
     source = report["sampled_status"]
     if source not in ("within", "over", "unconfirmed"):
         raise ValueError("Invalid source report status")
     incomplete = source == "unconfirmed" or bool(report.get("incomplete"))
+    if band and (band["unresolved_limit"] or not band["converged"]):
+        incomplete = True
     outside = value > a.max_scd_db or source == "over"
     export = worst if a.export_case == "worst" else a.export_case
     if a.touchstone:
@@ -132,8 +208,8 @@ def analyze(a):
             raise ValueError("Expected .s4p output")
         with a.touchstone.open("x", encoding="ascii") as stream:
             stream.write(f"! Ideal independent shunt stubs, {export}, near+ near- far+ far-\n# Hz S RI R 50\n")
-            sweep(a, cases[export], stream)
-    return dict(sample=a.sample, nets=a.nets, source_status=source, cases=results,
+            sweep(a, cases[export], stream, band["worst_hz"] if export == "adaptive" else None)
+    return dict(band=band, sample=a.sample, nets=a.nets, source_status=source, cases=results,
                 er=a.er, stub_ohm=a.stub_ohm, points=a.points, start_hz=a.start_hz, stop_hz=a.stop_hz,
                 max_scd_db=value, worst_case=worst, limit_db=a.max_scd_db,
                 five_case_max_scd_db=corner_max, worst_hz=results[worst]["worst_hz"],
@@ -149,6 +225,8 @@ if __name__ == "__main__":
     for arg in ("er", "stub-ohm", "start-hz", "stop-hz", "max-scd-db"):
         parser.add_argument("--"+arg, type=float, required=True)
     parser.add_argument("--points", type=int, required=True)
+    parser.add_argument("--band-tol-db", type=float, help="Bound continuous-band peak to this dB gap")
+    parser.add_argument("--max-splits", type=int, default=10000)
     parser.add_argument("--touchstone", type=Path)
     parser.add_argument("--export-case", choices=("worst", "center", "low_low", "low_high", "high_low", "high_high"),
                         default="center")

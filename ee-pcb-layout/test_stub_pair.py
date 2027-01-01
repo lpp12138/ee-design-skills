@@ -110,3 +110,43 @@ class PairModelTests(unittest.TestCase):
         data = self.model("--export-case", "worst", "--touchstone", self.out)
         self.assertEqual(data["export_case"], "low_high")
         self.assertEqual(data["five_case_max_scd_db"], data["max_scd_db"])
+
+    def test_continuous_band_detects_intersample_peak(self):
+        args = ["--start-hz", "0", "--stop-hz", "300e9", "--points", "2", "--max-scd-db", "-10"]
+        self.assertLess(self.model(*args)["max_scd_db"], -10)
+        data = self.model(*args, "--band-tol-db", ".001", "--export-case", "worst",
+                          "--touchstone", self.out, code=1)
+        band = data["band"]
+        self.assertTrue(band["converged"])
+        self.assertLessEqual(band["gap_db"], .001)
+        self.assertGreater(band["lower_db"], -7)
+        self.assertEqual(data["export_case"], "adaptive")
+        lines = self.out.read_text().splitlines()[2:]
+        self.assertEqual(len(lines), 12)
+        self.assertEqual(float(lines[4].split()[0]), band["worst_hz"])
+        dense = self.model(*args, "--points", "3001", code=1)
+        self.assertLessEqual(dense["max_scd_db"], band["upper_db"] + 1e-10)
+        self.assertGreaterEqual(dense["max_scd_db"], band["lower_db"] - .001)
+
+    def test_search_budget_and_straddled_limit(self):
+        args = ["--start-hz", "0", "--stop-hz", "300e9", "--points", "2",
+                "--max-scd-db", "-10", "--band-tol-db", "5"]
+        data = self.model(*args, "--max-splits", "0", code=3)
+        self.assertTrue(data["band"]["unresolved_limit"])
+        self.assertTrue(data["band"]["converged"])
+        self.assertTrue(data["incomplete"])
+        data = self.model(*args, code=1)
+        self.assertFalse(data["band"]["unresolved_limit"])
+        self.assertGreater(data["band"]["splits"], 0)
+        data = self.model(*args, "--max-scd-db", "-20", "--band-tol-db", ".0001",
+                          "--max-splits", "0", code=1)
+        self.assertTrue(data["incomplete"])
+        self.assertFalse(data["band"]["converged"])
+
+    def test_band_equal_legs_and_invalid_options(self):
+        for row in self.report["sections"]["rows"]:
+            row.update(residual_mm=.3, uncertainty_mm=0)
+        band = self.model("--band-tol-db", ".01")["band"]
+        self.assertEqual((band["lower_db"], band["upper_db"], band["splits"]), (-300, -300, 0))
+        self.model("--band-tol-db", "0", code=2)
+        self.model("--band-tol-db", ".01", "--max-splits", "-1", code=2)
