@@ -181,3 +181,61 @@ class HarmonicsTests(unittest.TestCase):
         fit = screen(path, 10, ["Sum", "Beat"], 3)["joint"]
         self.assertEqual(fit["model"], "harmonics_only")
         self.assertEqual(fit["status"], "inconsistent")
+
+    def test_joint_mix_cli(self):
+        path = ROOT/"assets/harmonics-mix.csv"
+        proc = subprocess.run([sys.executable, ROOT/"scripts/harmonics.py", path, "--max-order", "10",
+                               "--mix-order", "3", "--joint-mix", "Sum", "Beat", "IM3"],
+                              capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        joint = json.loads(proc.stdout)["joint"]
+        self.assertEqual(joint["status"], "unique")
+        example = joint["examples"][0]
+        self.assertEqual(example["lines"]["IM3"], {"buck": 2, "clock": -1})
+        self.assertEqual([v["signed_hz"]["IM3"] for v in example["witness"].values()],
+                         [-20000, 20000, 30000])
+
+    def test_joint_mix_incompatible_harmonic(self):
+        rows = CLOCKS+"source,g,A,155,1\nsource,g,B,175,1\npeak,x,A,198,0\npeak,x,B,220,0\n"
+        self.path.write_text(HEADER+rows+"peak,y,A,257,0\npeak,y,B,285,0\n")
+        report = screen(self.path, 3, mix_order=2, joint_mix=["x", "y"])
+        self.assertEqual([t["status"] for t in report["tracks"]], ["harmonic_candidate", "mix_candidate"])
+        self.assertEqual(report["joint"]["status"], "inconsistent")
+        self.assertEqual(report["joint"]["conflicts"][0]["state"], "A")
+        self.path.write_text(self.path.read_text().replace("257,", "255,"))
+        fit = screen(self.path, 3, mix_order=2, joint_mix=["x", "y"])["joint"]
+        self.assertEqual(fit["status"], "unique")
+        self.assertEqual(fit["examples"][0]["witness"]["A"]["source_hz"], {"f": 99, "g": 156})
+
+    def test_joint_mix_multiple_signs_count_once(self):
+        self.path.write_text(HEADER+CLOCKS+"source,g,A,100,1\nsource,g,B,110,1\n"
+                             "peak,sum,A,200,0\npeak,sum,B,220,0\npeak,diff,A,2,0\npeak,diff,B,2,0\n")
+        fit = screen(self.path, 1, mix_order=2, joint_mix=["sum", "diff"])["joint"]
+        self.assertEqual(fit["fits_found"], 1)
+        self.assertEqual(abs(fit["examples"][0]["witness"]["A"]["signed_hz"]["diff"]), 2)
+
+    def test_joint_mix_three_sources(self):
+        rows = HEADER+CLOCKS+"source,g,A,144,2\nsource,g,B,155,2\nsource,h,A,181,2\nsource,h,B,197,2\n"
+        rows += "peak,p,A,244,0\npeak,p,B,265,0\npeak,q,A,325,0\npeak,q,B,352,0\n"
+        rows += "peak,r,A,281,0\npeak,r,B,307,0\n"
+        self.path.write_text(rows)
+        fit = screen(self.path, 1, mix_order=2, joint_mix=list("pqr"))["joint"]
+        self.assertEqual(fit["status"], "unique")
+        self.assertEqual(fit["examples"][0]["witness"]["A"]["source_hz"], {"f": 100, "g": 144, "h": 181})
+        self.path.write_text(rows.replace("281,", "284,"))
+        self.assertEqual(screen(self.path, 1, mix_order=2, joint_mix=list("pqr"))["joint"]["status"],
+                         "inconsistent")
+
+    def test_joint_mix_search_limits(self):
+        from scripts.harmonic_fit import mixed_fit
+        path = ROOT/"assets/harmonics-mix.csv"
+        report = screen(path, 3, mix_order=3)
+        _, sources, peaks = read(path)
+        keys = ["Sum", "Beat"]
+        limited = mixed_fit(keys, report["tracks"], peaks, sources, budget=2)
+        self.assertEqual(limited["status"], "search_limit")
+        self.assertNotIn("supported", limited)
+        with self.assertRaises(ValueError):
+            screen(path, 3, joint_mix=keys)
+        with self.assertRaises(ValueError):
+            screen(path, 3, joint=keys, mix_order=3, joint_mix=keys)

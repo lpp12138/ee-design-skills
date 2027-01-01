@@ -147,9 +147,11 @@ def mixed_lines(series, sources, limit):
     return matches
 
 
-def screen(path, max_order, joint=None, mix_order=None):
+def screen(path, max_order, joint=None, mix_order=None, joint_mix=None):
     if not 1 <= max_order <= 10000:
         raise ValueError("max-order must be 1 to 10000")
+    if joint_mix is not None and (joint is not None or mix_order is None):
+        raise ValueError("--joint-mix requires --mix-order and excludes --joint")
     states, sources, peaks = read(path)
     if mix_order is not None:
         if type(mix_order) is not int or not 2 <= mix_order <= 32 or len(sources) < 2:
@@ -202,6 +204,12 @@ def screen(path, max_order, joint=None, mix_order=None):
         report["joint"] = joint_fit(joint, tracks, peaks, sources)
         if mix_order is not None:
             report["joint"]["model"] = "harmonics_only"
+    if joint_mix is not None:
+        if __package__:
+            from .harmonic_fit import mixed_fit
+        else:
+            from harmonic_fit import mixed_fit
+        report["joint"] = mixed_fit(joint_mix, tracks, peaks, sources)
     return report
 
 
@@ -211,9 +219,10 @@ def main():
     parser.add_argument("--max-order", type=int, required=True)
     parser.add_argument("--mix-order", type=int, help="Also screen two-source sums and differences up to this total order")
     parser.add_argument("--joint", nargs="+", metavar="PEAK", help="Fit distinct harmonic tracks together")
+    parser.add_argument("--joint-mix", nargs="+", metavar="PEAK", help="Fit harmonics and mixes together")
     args = parser.parse_args()
     try:
-        report = screen(args.observations, args.max_order, args.joint, args.mix_order)
+        report = screen(args.observations, args.max_order, args.joint, args.mix_order, args.joint_mix)
         print(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2))
     except (ValueError, InvalidOperation, OSError, csv.Error) as exc:
         parser.error(str(exc))
