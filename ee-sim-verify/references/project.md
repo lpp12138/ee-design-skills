@@ -487,6 +487,21 @@ python3 ee-sim-verify/scripts/segments.py reports/dual-grid.csv --max-points 201
 
 例如 12 个等间隔点，每段最多 4 点，每批最多 2 段且最多 6 点。原先三段各 4 点，需要 3 批。改成每批一段 2 点和一段 4 点后，只需 2 批。实际操作时还要核对每批的校准设置和数据拼接顺序。
 
+### 核对分段扫频回读与漏点重测
+
+先按上节生成未设置每批总点数上限的 dual-segments.csv，使用 [合成频率回读](../assets/segment-readback.csv) 核对六个计划点。第一条命令预期返回 3，第二条返回 0。输出清单和分段表须使用新路径。
+
+```sh
+python3 ee-sim-verify/scripts/audit_segments.py reports/dual-segments.csv ee-sim-verify/assets/segment-readback.csv --tolerance-hz 0.1 --retry reports/missing.csv > reports/readback.json
+python3 ee-sim-verify/scripts/segments.py reports/missing.csv --max-points 201 --max-segments 16 --out reports/missing-segments.csv
+```
+
+1. 把仪器导出的频率轴整理为 UTF-8 CSV，必需列为 batch 和 hz。按原计划的全局批号填写 batch，每行一个实测频率，保留每批原始顺序。可附加 segment、report、stage、source_path、check_id 核对段号与来源。只提供批号和频率时，若两批频率相同，工具无法发现对调。原始 S 参数和校准信息仍需单独保存。
+2. `--tolerance-hz` 默认为 0，允许偏差含边界。同一批内相邻计划点的容差窗口不能相交，避免一个读数对应多个目标。逐点匹配使用十进制频率，JSON 中的频率和偏差为字符串。每批 worst 给出最大绝对偏差对应的行号及有符号差值，正值表示读数偏高。
+3. 示例第一批第一个频点偏高 0.1 Hz，恰好满足容差。第二批第一段漏测 1.5 GHz，故只匹配五点。missing.csv 保留原报告和源文件信息，重新分段后仅含一个 spot 请求。新清单的批号重新起算，合并回读时按原批次和频率映射回原计划。
+4. 全部匹配返回 0。未知批次、段号或来源错误、同批重复或乱序、额外频率返回 1。文件格式、容差或分段参数错误返回 2。仅有漏点或计划为空时返回 3。一次最多展开一百万个计划点。先核对 issues，再决定是否执行漏点清单。单独的多测、乱序或重复可能不会产生补测请求。
+5. 回读检查只验证频率与可用的来源字段。补测后仍须用实际测得的复数 S 参数运行工程计划，复核稳定性、校准和工作条件。
+
 ### 逐频对比放大器稳定性
 
 从仓库根目录运行下列命令，均预期返回 1。示例沿用相同的频点、参考阻抗、端接条件和判据，交换合成数据中两个频点的 S 参数，演示失败总数不变时怎样定位变化。
