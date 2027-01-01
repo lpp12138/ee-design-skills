@@ -26,18 +26,18 @@ def read_bins(path):
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream)
         fields = reader.fieldnames or []
-        levels = {"psd_dbm_hz", "power_dbm"}.intersection(fields)
+        levels = {"psd_dbm_hz", "power_dbm", "psd_mw_hz"}.intersection(fields)
         if len(fields) != len(set(fields)) or not {"lo_hz", "hi_hz"} <= set(fields) or len(levels) != 1:
-            raise ValueError("Expected lo_hz, hi_hz and exactly one of psd_dbm_hz or power_dbm")
+            raise ValueError("Expected lo_hz, hi_hz and exactly one of psd_dbm_hz, psd_mw_hz or power_dbm")
         mode = levels.pop()
         for row in reader:
             lo, hi = band([row["lo_hz"], row["hi_hz"]])
             if None in row or (bins and lo < bins[-1][1]):
                 raise ValueError(f"Check column count or overlapping bins at {lo} Hz")
-            density = 10**(number(row[mode])/10)
+            density = number(row[mode]) if mode == "psd_mw_hz" else 10**(number(row[mode])/10)
             if mode == "power_dbm":
                 density /= hi-lo
-            if number(density) <= 0:
+            if number(density) < 0 or (density == 0 and mode != "psd_mw_hz"):
                 raise ValueError("Spectral power underflow")
             bins.append((lo, hi, density))
     if not bins:
@@ -58,7 +58,7 @@ def integrate(bins, edges, max_bin):
         if right-left > max_bin:
             coarse.append([left, right])
         power = number((b-a)*density)
-        if power <= 0:
+        if power <= 0 and density != 0:
             raise ValueError("Integrated power underflow")
         pieces.append((a, b, power))
         cursor = b
@@ -66,14 +66,14 @@ def integrate(bins, edges, max_bin):
         gaps.append([cursor, hi])
     total = None if gaps or coarse else math.fsum(p[2] for p in pieces)
     result = dict(edges_hz=edges, bins=len(pieces), gaps_hz=gaps, coarse_bins_hz=coarse,
-                  power_dbm=10*math.log10(total) if total else None)
+                  zero_power=total == 0, power_dbm=10*math.log10(total) if total else None)
     return result, pieces
 
 
 def edge(pieces, tail, reverse=False):
     remaining = tail
     for a, b, power in reversed(pieces) if reverse else pieces:
-        if remaining <= power:
+        if power and remaining <= power:
             offset = (b-a)*(remaining/power)
             return b-offset if reverse else a+offset
         remaining -= power
@@ -132,7 +132,8 @@ def analyze(path, cfg):
                 if aclr < minimum:
                     violations.append(dict(metric="aclr", channel=name))
         results[name] = row
-    incomplete = occupied["width_hz"] is None
+    incomplete = (occupied["width_hz"] is None or reference["zero_power"] or
+                  any(row["zero_power"] for row in results.values()))
     status = ("over" if violations else "partial" if incomplete else
               "unrated" if minimum is None and width_limit is None else "within")
     return dict(file=path.name, source_path=str(path), input_mode=mode, criteria=cfg,

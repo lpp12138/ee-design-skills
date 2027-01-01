@@ -38,7 +38,8 @@ def definition(row):
             criteria[key]["uncertainty_ohm"] = item.get("uncertainty_ohm", 0)
     profile = row.get("data", {}).get("profile") if spec.get("tool") == "prescan" else None
     spectrum = row.get("data", {}) if spec.get("tool") == "spectrum" else {}
-    return dict(spectrum_criteria=spectrum.get("criteria"), spectrum_mode=spectrum.get("input_mode"),
+    iq = row.get("data", {}) if spec.get("tool") == "iq" else {}
+    return dict(iq_criteria=iq.get("criteria"), iq_samples=iq.get("samples"), spectrum_criteria=spectrum.get("criteria"), spectrum_mode=spectrum.get("input_mode"),
                 spectrum_bins=spectrum.get("bins_hz"), prescan_profile=profile, coupon_criteria=criteria, standard_models=data.get("models", {}), calibration_criteria=data.get("criteria"),
                 calibration_references=data.get("references"), reference_ohm=data.get("z0_ohm"),
                 tool=spec.get("tool"), source=spec.get("source"), args=args,
@@ -95,6 +96,9 @@ def upstream_stage(parent):
             return None
         grid = [(row["start"], row["stop"], tick)
                 for row, tick in zip(data["rows"], data["validated_table"])]
+    elif parent["spec"]["tool"] == "iq":
+        grid = [(float(r["lo_hz"]), float(r["hi_hz"]))
+                for r in csv.DictReader(io.StringIO(parent["export_csv"]))]
     elif "export_csv" in parent:
         samples = csv.DictReader(io.StringIO(parent["export_csv"]))
         grid = [(float(r["hz"]), r.get("status", "ok")) for r in samples]

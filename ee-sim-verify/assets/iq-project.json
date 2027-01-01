@@ -1,0 +1,28 @@
+{
+  "title": "I/Q 到射频功率谱（合成三音）",
+  "checks": [
+    {
+      "id": "IQ", "tool": "iq", "name": "功率归一化复核",
+      "args": ["../../ee-rf/assets/iq.csv", "../../ee-rf/assets/iq.json"],
+      "input_indices": [0],
+      "evidence": "50 Ω 有效值复包络，周期 Hann 窗",
+      "source": "示例要求导出功率与加窗时域功率相对差不超过 1e-8",
+      "metrics": [
+        {"path": "relative_power_error", "label": "功率相对差", "max": 1e-8},
+        {"path": "enbw_hz", "label": "等效噪声带宽", "unit": "Hz"}
+      ]
+    },
+    {
+      "id": "TX", "tool": "spectrum", "input_from": "IQ",
+      "args": ["../../ee-rf/assets/spectrum.json"],
+      "source": "示例要求邻道泄漏比至少 35 dB、99% OBW 不超过 2 MHz",
+      "evidence": "合成三音的双边功率密度积分",
+      "metrics": [
+        {"path": "main.power_dbm", "unit": "dBm"},
+        {"path": "adjacent.lower.aclr_db", "unit": "dB"},
+        {"path": "adjacent.upper.aclr_db", "unit": "dB"},
+        {"path": "occupied.width_hz", "unit": "Hz"}
+      ]
+    }
+  ]
+}

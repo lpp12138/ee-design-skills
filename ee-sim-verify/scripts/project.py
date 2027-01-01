@@ -38,7 +38,7 @@ TOOLS = {
     "frontend": "ee-rf",
     "blockers": "ee-rf",
     "receiver": "ee-rf",
-    "spectrum": "ee-rf",
+    "spectrum": "ee-rf", "iq": "ee-rf",
     "transducer": "ee-rf",
     "osl": "ee-rf",
     "feed": "ee-rf",
@@ -218,7 +218,8 @@ def execute(tool, script, args, item, directory, record, cancel):
 # Producer, output option, and compatible consumer. Inputs always come
 # from this invocation, even when the requested checks are out of order.
 # None passes the complete JSON result to the consumer.
-LINKS = {"osl": ("--export", "feed"),
+LINKS = {"iq": ("--csv", "spectrum"),
+         "osl": ("--export", "feed"),
          "pwm_table": (None, "pwm_trigger"),
          "feed": ("--export", "match_loss"), "norton": ("--export", "choke"), "modes": ("--csv", "choke"),
          "insertion": ("--impedance", "interaction")}
@@ -384,6 +385,8 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
         if not result.stdout.strip():
             raise ValueError(result.stderr.strip() or "No JSON output")
         data = json.loads(result.stdout)
+        if tool == "spectrum" and "input_from" in item:
+            data.update(file=ref, source_path=previous[ref]["data"]["source_path"])
         record["data"] = data
         if tool in ("feed", "match_loss") and "input_from" in item:
             parent = previous[ref]
@@ -483,6 +486,8 @@ def markdown(report):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
         if spec.get("tool") == "spectrum" and row.get("incomplete") and "data" in row:
             span = row["data"]["occupied"]
+            if any(r["zero_power"] for r in [row["data"]["main"], *row["data"]["adjacent"].values()]):
+                details += "<br>零功率信道无法计算有限功率比"
             details += f'<br>频谱缺口 {len(span["gaps_hz"])} 段，过宽频格 {len(span["coarse_bins_hz"])} 个'
         if spec.get("tool") == "prescan" and row.get("data", {}).get("ambient"):
             ambient = row["data"]["ambient"]

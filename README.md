@@ -104,6 +104,8 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 比较接收机灵敏度
 
+[I/Q 采样到发射频谱](ee-rf/references/spectrum.md#从-iq-电压得到双边功率谱) 用周期 Hann 窗或矩形窗计算双边功率密度。项目工具可直接将结果传给信道积分，检查电压标定、频率方向和功率归一化。
+
 [发射功率与占用带宽](ee-rf/references/spectrum.md) 从带频格边界的功率谱计算信道功率、上下邻道泄漏比和 OBW。2.4 GHz 合成示例的 99% OBW 约为 1.982 MHz，上邻道 ACLR 比目标少 5 dB。
 
 [接收机噪声预算](ee-rf/references/receiver.md) 按通道响应积分求等效噪声带宽，比较不同器件顺序的级联噪声系数。示例中 LNA 前置改善了 1.85 dB 的热噪声受限灵敏度，[双音干扰示例](ee-rf/references/blockers.md) 复用相同链路，发现 LNA 前置时带内三阶互调裕量为 −18.58 dB。两种排列各有一项未达标，实际阻塞仍需测量。
