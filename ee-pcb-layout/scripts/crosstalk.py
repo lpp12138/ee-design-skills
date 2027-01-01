@@ -125,7 +125,7 @@ def angled_intervals(groups, layer, victim, direction, clearance, angle, overlap
                         overlaps[net, left, (s, t, right)].append((lo, hi, gap))
 
 
-def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_multi=None, angle=0):
+def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_multi=None, angle=0, max_near=None):
     if not 0 <= angle < 90:
         raise ValueError("Expected 0 <= max angle < 90 degrees")
     selected = {victim, *aggressors}
@@ -133,7 +133,7 @@ def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_
         raise ValueError("Specify distinct victim and aggressor net names")
     if not (0 < clearance < math.inf and 0 <= budget < math.inf):
         raise ValueError("Expected a positive gap and a nonnegative length limit")
-    if any(x is not None and not 0 <= x < math.inf for x in (max_exposed, max_multi)):
+    if any(x is not None and not 0 <= x < math.inf for x in (max_exposed, max_multi, max_near)):
         raise ValueError("Expected nonnegative finite exposure limits")
     names = {n[1]: n[2] for n in children(board, "net") if len(n) >= 3}
     groups = defaultdict(lambda: defaultdict(list))
@@ -196,7 +196,17 @@ def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_
     missing = sorted(selected-seen)
     incomplete = bool(missing or arcs)
     violations = sum(r["over"] for r in runs) + sum(r["over"] for r in multi) + int(total_over)
-    return dict(victim=victim, aggressors=sorted(set(aggressors)), gap_below_mm=clearance,
+    proximity = None
+    if max_near is not None:
+        from trace_proximity import proximity as intervals
+        near = []
+        for layer, (u, v), spans in intervals(groups, victim, clearance):
+            near.extend(exposure(layer, u, v, spans, defaultdict(list)))
+        near.sort(key=lambda s: (s["layer"], s["victim_mm"]))
+        length = math.fsum(s["length_mm"] for s in near)
+        proximity = dict(sections=near, length_mm=length, limit_mm=max_near, over=length > max_near+1e-9)
+        violations += int(proximity["over"])
+    return dict(proximity=proximity, victim=victim, aggressors=sorted(set(aggressors)), gap_below_mm=clearance,
                 max_parallel_mm=budget, max_angle_deg=angle, missing_straight_nets=missing, skipped_arcs=arcs,
                 longest_mm=runs[0]["length_mm"] if runs else 0,
                 min_gap_mm=min((r["min_gap_mm"] for r in runs), default=None),
@@ -217,6 +227,7 @@ if __name__ == "__main__":
     p.add_argument("--max-angle-deg", type=float, default=0, help="Maximum acute angle between centerlines")
     p.add_argument("--max-exposed-mm", type=float, help="Total victim length next to any selected net")
     p.add_argument("--max-multi-mm", type=float, help="Longest continuous run next to at least two distinct nets")
+    p.add_argument("--max-near-mm", type=float, help="Total victim length near round-ended traces at any angle")
     p.add_argument("--svg", type=Path, help="Layer maps with selected victim sections")
     p.add_argument("--csv", type=Path, help="Coordinates of sections, pairs and multi-net runs")
     args = p.parse_args()
@@ -225,7 +236,7 @@ if __name__ == "__main__":
         if str(board[0]) != "kicad_pcb":
             raise ValueError("Expected kicad_pcb")
         result = analyze(board, args.victim, args.aggressor, args.gap_below_mm, args.max_parallel_mm,
-                         args.max_exposed_mm, args.max_multi_mm, args.max_angle_deg)
+                         args.max_exposed_mm, args.max_multi_mm, args.max_angle_deg, args.max_near_mm)
         if args.svg or args.csv:
             from crosstalk_export import export
             export(args, board, result)

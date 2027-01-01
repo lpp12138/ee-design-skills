@@ -100,10 +100,12 @@ def check_board(directory, name):
     elif name == "crosstalk-angle":
         result = solve("crosstalk", "--victim", "SENSE", "--aggressor", "CLK", "--aggressor", "DATA",
                        "--gap-below-mm", ".5", "--max-parallel-mm", "10", "--max-angle-deg", "3",
-                       "--max-multi-mm", "3")
+                       "--max-multi-mm", "3", "--max-near-mm", "11.2")
         clk, = [r for r in result["runs"] if r["aggressor"] == "CLK"]
-        metrics = dict(length_mm=clk["length_mm"], multi_mm=result["longest_multi_mm"])
-        ok = (not result["incomplete"] and result["violations"] == 1
+        metrics = dict(length_mm=clk["length_mm"], multi_mm=result["longest_multi_mm"],
+                       near_mm=result["proximity"]["length_mm"])
+        ok = (not result["incomplete"] and result["violations"] == 2
+              and abs(metrics["near_mm"]-11.374549532) < 1e-6
               and abs(metrics["length_mm"]-4.9939944045) < 1e-6 and abs(metrics["multi_mm"]-3.98) < 1e-6)
     elif name == "weave":
         config = PCB/"assets/kicad-weave.json"

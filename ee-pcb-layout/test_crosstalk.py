@@ -207,3 +207,49 @@ class CrosstalkTests(unittest.TestCase):
         self.assertAlmostEqual(result["min_gap_mm"], -.2)
         for bad in ("-1", "90", "nan", "inf"):
             self.solve(data, 2, options=["--max-angle-deg", bad])
+
+    def test_endcap_only_and_exact_tangency(self):
+        victim = segment("SENSE", "0 0", "10 0")
+        clk = segment("CLK", "5 .5", "5 5")
+        result = self.solve(board(victim, clk), code=1, options=["--max-near-mm", ".9"])
+        self.assertEqual(result["exposed_mm"], 0)
+        near = result["proximity"]
+        self.assertAlmostEqual(near["length_mm"], 2*math.sqrt(.7**2-.5**2))
+        self.assertEqual(result["violations"], 1)
+        for ends in (("5 .7", "5 3"), ("0 .7", "10 .7"), ("10.7 0", "12 0")):
+            tangent = self.solve(board(victim, segment("CLK", *ends)), options=["--max-near-mm", "0"])
+            self.assertFalse(tangent["proximity"]["sections"])
+        self.solve(EXAMPLE, 2, options=["--max-near-mm", "-1"])
+
+    def test_proximity_all_angles_and_round_ends(self):
+        victim = segment("SENSE", "10 0", "0 0")
+        vertical = segment("CLK", "4 -2", "4 2")
+        diagonal = segment("CLK", "5 -2", "9 2")
+        other = segment("CLK", "0 .1", "10 .1", layer="B.Cu")
+        result = self.solve(board(victim, vertical, diagonal, other), options=["--max-near-mm", "4"])
+        self.assertEqual(result["runs"], [])
+        self.assertAlmostEqual(result["proximity"]["length_mm"], 1.4+1.4*math.sqrt(2))
+        self.assertEqual(len(result["proximity"]["sections"]), 2)
+        split = board(victim, segment("CLK", "4 2", "4 0"), segment("CLK", "4 -2", "4 0"),
+                      segment("CLK", "9 2", "7 0"), segment("CLK", "7 0", "5 -2"), diagonal)
+        self.assertEqual(self.solve(split, options=["--max-near-mm", "4"])["proximity"], result["proximity"])
+
+    def test_cap_overlap_with_parallel_and_exports(self):
+        import csv
+        text = (ROOT/"assets/crosstalk-angle.kicad_pcb").read_text()
+        with tempfile.TemporaryDirectory() as tmp:
+            svg, path = Path(tmp)/"near.svg", Path(tmp)/"near.csv"
+            report = self.solve(text, 1, limit=10, nets=("CLK", "DATA"),
+                                options=["--max-angle-deg", "3", "--max-near-mm", "11.2",
+                                         "--csv", path, "--svg", svg])
+            self.assertIn("Purple underlay", svg.read_text())
+            near = report["proximity"]
+            self.assertAlmostEqual(near["length_mm"], report["exposed_mm"]+math.sqrt(.7**2-.6**2))
+            middle = near["sections"][1]
+            self.assertEqual(middle["aggressors"], ["CLK", "DATA"])
+            self.assertAlmostEqual(middle["victim_mm"][1][0], 22+math.sqrt(.7**2-.5**2))
+            with path.open() as stream:
+                rows = list(csv.DictReader(stream))
+            self.assertAlmostEqual(sum(float(r["length_mm"]) for r in rows if r["kind"] == "near"),
+                                   near["length_mm"])
+            self.assertEqual([r["id"] for r in rows if r["over"] == "True"], ["NEAR"])

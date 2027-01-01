@@ -38,6 +38,12 @@ def table(path, report):
             emit(f"P{i}", "pair", run, report["max_parallel_mm"], [run["aggressor"]])
         for i, run in enumerate(report["multi_runs"], 1):
             emit(f"M{i}", "multi", run, report["max_multi_mm"], None)
+        if report["proximity"]:
+            near = report["proximity"]
+            for i, row in enumerate(near["sections"], 1):
+                emit(f"N{i}", "near", row, None, row["aggressors"])
+            emit("NEAR", "near_union", dict(layer="", victim_mm=[(None, None)]*2,
+                 length_mm=near["length_mm"], over=near["over"]), near["limit_mm"], None)
         emit("ALL", "union", dict(layer="", victim_mm=[(None, None)]*2, length_mm=report["exposed_mm"],
                                   over=report["exposure_over"]), report["max_exposed_mm"], None)
 
@@ -95,6 +101,12 @@ def plot(path, board, report):
         box(x, 165, 22, 10, color)
         label(x+32, 177, title)
     top = 203
+    if report["proximity"]:
+        near = report["proximity"]
+        color = red if near["over"] else muted
+        label(32, top+7, f'All angles incl. round ends   /   {near["length_mm"]:.6g} mm'
+              f'   /   {near["limit_mm"]:g} mm limit     •     Purple underlay, CSV rows N', 16, color, True)
+        top += 40
     for layer, tracks in sorted(layers.items()):
         label(32, top+22, short(layer, 28), 18, bold=True)
         label(1086, top+22, "Board coordinates in mm   /   +Y down", 14, muted, anchor="end")
@@ -110,6 +122,9 @@ def plot(path, board, report):
             u, v = xy(b)
             out.append(f'<path d="M{x:.3f} {y:.3f} L{u:.3f} {v:.3f}" stroke="{color}" '
                        f'stroke-width="{stroke:.3f}"><title>{escape(text)}</title></path>')
+        for i, row in enumerate((report["proximity"] or {}).get("sections", []), 1):
+            if row["layer"] == layer:
+                line(*row["victim_mm"], 18, "#c2a4f5", f"N{i} / "+", ".join(row["aggressors"]))
         for net, a, b, w in tracks:
             line(a, b, max(2, w*scale), blue if net == victim else "#7894a7", net)
         for key, row in sections[layer]:

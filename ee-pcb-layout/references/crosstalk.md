@@ -110,3 +110,20 @@ uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk-angle.k
 - CSV 的 pair 行和 JSON 的 runs 均含 angle_deg。受扰线坐标为筛查区间两端，邻线坐标为对应垂足。按受扰线方向量长度，交换两侧角色可能得到不同结果。反向绘制和共线拆分不影响结果。
 
 此处净距为垂距减去两线半宽之和。超出线段端点的圆头区域未计入。夹角变大时，该几何筛选不能代替串扰仿真。若出现负净距，应先用原生 DRC 排查铜重叠。启用角度检查会增加同层走线配对数量，建议限定目标网络。
+
+## 包含圆头和任意夹角的邻近长度
+
+若要排查断头、转角附近或大夹角交叉的走线，可另设 `--max-near-mm`。工具使用同一个铜边净距阈值，沿受扰走线中心线统计与指定邻网直线铜段接近的总长度，不限制夹角。原来的并行预算仍按原规则单独检查。
+
+```sh
+uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk-angle.kicad_pcb \
+  --victim SENSE --aggressor CLK --aggressor DATA --gap-below-mm 0.5 \
+  --max-parallel-mm 10 --max-angle-deg 3 --max-near-mm 11.2 \
+  --svg /tmp/near.svg --csv /tmp/near.csv
+```
+
+![紫色底线标出受扰线上任意夹角的邻近范围](../assets/crosstalk-near.svg)
+
+对每个邻网线段，将两条线的半宽之和加上净距阈值作为半径。用受扰线中心线分别与邻线的有限长矩形带和两端圆盘求交，再在同一铜层、同一受扰直线上取并集。只计入严格小于阈值的正长度部分，恰好相切不计。示例中 DATA 右端圆头让受扰区间多出 √(0.7² − 0.6²) ≈ 0.361 mm。其左端延伸与 CLK 的邻近区间重叠，因此不重复增加并集长度。最终累计并行 11.014 mm，全角度邻近 11.375 mm，超过示例预算 11.2 mm，退出 1。
+
+JSON 的 proximity.sections 和 CSV 中 kind 为 near 的 N 行记录分段坐标及邻网集合。near_union 行给出总长和判定。SVG 紫色底线为全角度邻近区间，S 编号和表格仍指并行筛查。两类长度互有重叠，不要相加。受扰线长度止于自身中心线端点，不在其端点之外延长。不同铜层分开计量。焊盘、过孔和圆弧未纳入模型，发生同层交叉时应另做原生 DRC。几何邻近长度不能直接换算成串扰电压。
