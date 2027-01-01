@@ -185,3 +185,22 @@ uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/back
 | C | 控深公差 ±0.03 mm，步进 0.035 mm | 取 1.19 mm，保留 0.155～0.265 mm |
 
 三把刀径向均通过，联合可选数 joint_options 为 1。工具按输入组顺序在每把刀的 depth_windows 中给出窗口和无解原因。单刀 status 仅表示径向结果，joint_status 同时检查全部深度组。报告顶层的 combined_tolerance_mm 和 groups 采用 evaluated_tool 的实际参数。无解时仍展示径向余量最大的刀具供排查，不能据此安排加工。
+
+## 把陷波门限加入背钻选型
+
+要让工艺评审同时满足叠层文件里的 min_notch_ghz，在 ee-pcb-layout 目录运行以下示例。省略 --notch-extra-mm 时仍只判定工艺条件。
+
+```sh
+uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/backdrill.json \
+  --radial assets/backdrill-process.json --notch-extra-mm 0.05
+```
+
+按 [Altium 高速设计讲义第 32 页](https://go.altium.com/rs/817-SFW-071/images/Advanced%20High%20Speed%202022.pdf#page=32) 的四分之一波长近似，用目标频率和有效介电常数上界反推允许的最大电气长度。向下取整到 nm，减去 --notch-extra-mm 指定的附加等效长度，再和工艺最大残桩取较小值。这个上限参与每把刀的深度计算。若上限小于必须保留的长度，窗口无解。
+
+选中孔端用剩余长度上界加指定的附加长度。剩余长度上界已经包含层深和控深误差，不能重复计入。明确没有额外余量时传 0。未加工的孔端仍使用叠层文件的 extra_length_mm，包括同一个通孔的另一端。
+
+示例中 C 刀的最坏剩余长度为 0.265 mm，另加 0.05 mm 后按有效介电常数 4.41 估计首个陷波为 113.30 GHz。原板最低估计为 24.61 GHz。此结果只表示理想支节模型中的变化，不能推断通道可用带宽。还应复核实际反焊盘、层间耦合、材料频散和实测 S 参数。
+
+- process_status 记录加入长度约束后的工艺结果。工艺无解或缺证据时，notch.status 为 not_evaluated，不给出加工后频率。
+- notch.ends 按加工后估计频率升序排列，modified 标出已处理的孔端。notch.violating_ends 统计孔端数，baseline_violations 统计原板超限过孔数。
+- 只检查叠层文件 nets 范围内的网络。存在超限时退出 1，仅缺少网络或无法确认走线时退出 3。两者同时发生时保留 incomplete。任一情况均取消刀具推荐。未使用 --radial 时没有检查刀径和避铜。

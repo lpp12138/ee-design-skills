@@ -5,6 +5,7 @@
 """Screen shared backdrill depths for selected through vias. No machine output."""
 import argparse
 import json
+import math
 from decimal import Decimal
 from pathlib import Path
 
@@ -46,11 +47,12 @@ def window(rows, step, drill):
                 margin_mm=min(depth-low, high-depth)/SCALE)
 
 
-def analyze(board, stack, plan):
+def analyze(board, stack, plan, baseline=None):
     if set(plan) != {"layer_tolerance_mm", "drill_tolerance_mm", "min_residual_mm",
                      "max_residual_mm", "step_mm", "groups"}:
         raise ValueError("Unexpected or missing plan fields")
-    baseline = stubs.analyze(board, stack)
+    if baseline is None:
+        baseline = stubs.analyze(board, stack)
     vias = {}
     for via in baseline["vias"]:
         vias.setdefault(location(via), []).append(via)
@@ -95,6 +97,8 @@ def depths(result, plan, write=False):
         "layer_tolerance_mm", "drill_tolerance_mm", "min_residual_mm", "max_residual_mm", "step_mm")]
     if min(layer, drill) < 0 or not 0 < minimum <= maximum or step <= 0:
         raise ValueError("Check tolerances, positive residual limits and positive grid step")
+    if "notch" in result:
+        maximum = min(maximum, nm(result["notch"]["residual_limit_mm"]))
     error = layer + drill
     windows = []
     for group in result["groups"]:
@@ -122,21 +126,77 @@ def depths(result, plan, write=False):
     return windows
 
 
+def constrain_notch(result, baseline, plan, allowance):
+    extra = nm(Decimal(allowance))
+    if extra < 0:
+        raise ValueError("Post-drill extra length must be nonnegative")
+    # Round the electrical ceiling down to the same nm grid used by depth planning.
+    ceiling = math.floor(baseline["max_corner_length_mm"] * SCALE) - extra
+    result["notch"] = dict(min_notch_ghz=baseline["min_notch_ghz"],
+                           before_ghz=baseline["lowest_corner_ghz"], extra_mm=extra/SCALE,
+                           residual_limit_mm=min(ceiling, nm(plan["max_residual_mm"]))/SCALE)
+    depths(result, plan, write=True)
+
+
+def project_notch(result, baseline, stack):
+    report = result["notch"]
+    result["process_status"] = result["sampled_status"]
+    result["scope"] = result["scope"].removesuffix("_only") + "_with_configured_net_notch"
+    unknown = [dict(net=v["net"], at_mm=v["at_mm"], reason=v["reason"])
+               for v in baseline["vias"] if v["status"] == "unconfirmed"]
+    report.update(missing_vias=baseline["missing_vias"], unresolved=unknown)
+    result["incomplete"] = baseline["incomplete"] or result.get("incomplete", False)
+    if result["process_status"] != "within":
+        report.update(status="not_evaluated", after_ghz=None)
+        return
+    selected = {(location(r), g["side"]): r["residual_range_mm"][1]
+                for g in result["groups"] for r in g["targets"]}
+    er = stack.get("max_effective_er", stack["effective_er"])
+    ends = []
+    for via in baseline["vias"]:
+        for stub in via["stubs"]:
+            key = location(via), stub["side"]
+            if key in selected:
+                length = (nm(selected[key]) + nm(report["extra_mm"]))/SCALE
+                frequency = stubs.C/(4*length*math.sqrt(er))
+            else:
+                length = stub["length_mm"] + stack.get("extra_length_mm", 0)
+                frequency = stub["lower_ghz"]
+            ends.append(dict(net=via["net"], at_mm=via["at_mm"], side=stub["side"],
+                             modified=key in selected, corner_length_mm=length,
+                             before_ghz=stub["lower_ghz"], after_ghz=frequency,
+                             margin_ghz=frequency-report["min_notch_ghz"]))
+    ends.sort(key=lambda e: e["after_ghz"])
+    failures = sum(e["margin_ghz"] < 0 for e in ends)
+    status = "over" if failures else "unconfirmed" if result["incomplete"] else "within"
+    report.update(status=status, after_ghz=ends[0]["after_ghz"], violating_ends=failures, ends=ends)
+    result["sampled_status"] = status
+    if status != "within" and "recommended_tool" in result:
+        result["recommended_tool"] = None
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("board", "stack", "plan"):
         parser.add_argument(name, type=Path)
     parser.add_argument("--radial", type=Path, help="Single tool or tool catalog with XY allowances (JSON)")
+    parser.add_argument("--notch-extra-mm", help="Enable notch constraint with additional post-drill length in mm")
     args = parser.parse_args()
     try:
         board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
         if str(board[0]) != "kicad_pcb":
             raise ValueError("Expected kicad_pcb")
         plan = json.loads(args.plan.read_text(encoding="utf-8-sig"), parse_float=Decimal)
-        result = analyze(board, json.loads(args.stack.read_text(encoding="utf-8-sig")), plan)
+        stack = json.loads(args.stack.read_text(encoding="utf-8-sig"))
+        baseline = stubs.analyze(board, stack)
+        result = analyze(board, stack, plan, baseline)
+        if args.notch_extra_mm is not None:
+            constrain_notch(result, baseline, plan, args.notch_extra_mm)
         if args.radial:
             from backdrill_radial import screen
             screen(board, result, json.loads(args.radial.read_text(encoding="utf-8-sig"), parse_float=Decimal), nm, plan, depths)
+        if args.notch_extra_mm is not None:
+            project_notch(result, baseline, stack)
         print(json.dumps(result, indent=2, allow_nan=False, ensure_ascii=False))
     except (ValueError, OSError, KeyError, TypeError, IndexError, ArithmeticError, AssertionError,
             AttributeError, sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:

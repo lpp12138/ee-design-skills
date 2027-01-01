@@ -14,7 +14,7 @@ class DepthTests(unittest.TestCase):
         self.group = self.plan["groups"][0]
         self.target = self.group["targets"][0]
 
-    def check(self, code=0, board=BOARD, radial=None):
+    def check(self, code=0, board=BOARD, radial=None, notch=None, **stack):
         with tempfile.TemporaryDirectory() as tmp:
             src, plan = Path(tmp, "board.kicad_pcb"), Path(tmp, "plan.json")
             src.write_text(board)
@@ -24,8 +24,12 @@ class DepthTests(unittest.TestCase):
                 spec = Path(tmp, "radial.json")
                 spec.write_text(json.dumps(radial))
                 extra = ["--radial", spec]
+            if notch is not None:
+                extra.extend(["--notch-extra-mm", str(notch)])
+            config = Path(tmp, "stack.json")
+            config.write_text(json.dumps(dict(json.loads((ROOT/"assets/stubs.json").read_text()), **stack)))
             p = subprocess.run(["uv", "run", ROOT/"scripts/backdrill.py", src,
-                                ROOT/"assets/stubs.json", plan, *extra], cwd=tmp, text=True, capture_output=True)
+                                config, plan, *extra], cwd=tmp, text=True, capture_output=True)
             self.assertEqual(p.returncode, code, p.stderr)
             self.assertNotIn("Traceback", p.stderr)
             self.assertEqual(src.read_text(), board)
@@ -212,3 +216,52 @@ class DepthTests(unittest.TestCase):
         for bad in (dict(step_mm=0), dict(drill_tolerance_mm=-.1), dict(copper_offset_mm=False),
                     dict(barrel_offset_mm=-.01), dict(layer_tolerance_mm=.01)):
             self.catalog(2, tools=[dict(tool, **bad)])
+
+    def test_notch_projection_and_untouched_end(self):
+        spec = json.loads((ROOT/"assets/backdrill-process.json").read_text())
+        data = self.check(radial=spec, notch=.05)
+        report = data["notch"]
+        self.assertAlmostEqual(report["before_ghz"], 24.613502299)
+        self.assertAlmostEqual(report["after_ghz"], 113.300248677)
+        self.assertEqual([e["modified"] for e in report["ends"]], [True, False])
+        self.assertEqual(report["ends"][1]["after_ghz"], report["ends"][1]["before_ghz"])
+        self.assertEqual(data["baseline_status"], "over")
+        self.assertEqual(data["process_status"], "within")
+
+    def test_notch_replans_depth_before_tool_choice(self):
+        spec = json.loads((ROOT/"assets/backdrill-tools.json").read_text())
+        spec["tools"][1].update(drill_tolerance_mm=.02)
+        data = self.check(radial=spec, notch=.05, min_notch_ghz=130)
+        self.assertEqual(data["recommended_tool"], "T2")
+        self.assertEqual(data["joint_options"], 1)
+        self.assertGreater(data["groups"][0]["candidate_mm"], 1.2)
+        self.assertGreaterEqual(data["notch"]["after_ghz"], 130)
+        self.assertLessEqual(data["notch"]["residual_limit_mm"]+.05, 299.792458/(4*130*2.1))
+        data = self.check(1, radial=spec, notch=.4, min_notch_ghz=130)
+        self.assertIsNone(data["recommended_tool"])
+        self.assertEqual(data["notch"]["status"], "not_evaluated")
+        self.assertIsNone(data["notch"]["after_ghz"])
+
+    def test_opposite_end_controls_and_missing_via(self):
+        board = BOARD.replace('(layer "F.Cu") (net 2)', '(layer "In1.Cu") (net 2)').replace(
+            '(layer "B.Cu") (net 2)', '(layer "In2.Cu") (net 2)')
+        self.group["side"] = "top"
+        self.target.update(net="DM", at_mm=[14, 16])
+        self.plan.update(min_residual_mm=.02, max_residual_mm=.15, drill_tolerance_mm=.01,
+                         layer_tolerance_mm=.005)
+        spec = json.loads((ROOT/"assets/backdrill-tools.json").read_text())
+        data = self.check(1, board, spec, 0, nets=["DM", "absent"], min_notch_ghz=150)
+        self.assertEqual(data["process_status"], "within")
+        self.assertIsNone(data["recommended_tool"])
+        self.assertTrue(data["incomplete"])
+        report = data["notch"]
+        self.assertEqual(report["violating_ends"], 1)
+        self.assertEqual(report["ends"][0]["side"], "bottom")
+        self.assertFalse(report["ends"][0]["modified"])
+        data = self.check(3, board, spec, 0, nets=["DM", "absent"])
+        self.assertEqual(data["notch"]["missing_vias"], ["absent"])
+        self.assertIsNone(data["recommended_tool"])
+
+    def test_notch_rejects_invalid_allowances(self):
+        for allowance in (-.01, "nan", "foo", "1e-7"):
+            self.check(2, notch=allowance)
