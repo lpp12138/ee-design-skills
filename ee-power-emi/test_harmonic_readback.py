@@ -186,3 +186,53 @@ class ReadbackTests(unittest.TestCase):
         for before, after, limit in [({}, {}, None), ({}, None, 3), (None, {}, 3), ({}, {}, -1)]:
             with self.assertRaises(ValueError):
                 review(self.report, self.sweep, 250, 35, 500, before, 500, 6, after, limit)
+
+    def test_level_bounds_draft(self):
+        cmd = [sys.executable, ROOT/"scripts/harmonic_readback.py", OBS, SWEEP,
+               "--max-order", "10", "--mix-order", "3", "--retest-padding-hz", "1000",
+               "--max-step-hz", "250", "--threshold-dbuv", "35", "--error-hz", "500",
+               "--background", ROOT/"assets/harmonics-before.csv", "--background-radius-hz", "500",
+               "--min-contrast-db", "15", "--background-after", ROOT/"assets/harmonics-after.csv",
+               "--max-background-drift-db", "13"]
+        nominal = json.loads(subprocess.run(cmd, text=True, capture_output=True).stdout)
+        self.assertEqual(nominal["proposals"][0]["status"], "proposed")
+        proc = subprocess.run(cmd+["--level-bounds-db", "1", "1", "0.5", "--draft", self.path],
+                              text=True, capture_output=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        report = json.loads(proc.stdout)
+        self.assertEqual(report["background"]["level_bounds_db"], {"on": 1, "before": 1, "after": .5})
+        pair = report["windows"][2]["peaks"][0]["background_pair"]
+        self.assertEqual(pair["before"]["contrast_range_db"], [14, 18])
+        self.assertEqual(pair["after"]["contrast_range_db"], [14.5, 17.5])
+        self.assertEqual(pair["drift"]["max_abs_range_db"], [10.5, 13.5])
+        self.assertEqual(pair["drift"]["minimum_margin_db"], -.5)
+        self.assertEqual(report["proposals"][0]["issues"],
+                         ["background_contrast_uncertain", "background_drift_uncertain"])
+        self.assertEqual(report["proposals"][1]["issues"], ["background_drift", "background_overlap"])
+        self.assertEqual([t["id"] for t in screen(self.path, 10)["tracks"] if not t["missing_states"]], ["Sum"])
+
+    def test_contrast_exact_boundary(self):
+        from scripts.harmonic_readback import check_background
+        for level, issue in [(17, None), (15, "background_contrast_uncertain"), (14, "background_overlap")]:
+            check = check_background(([1], [10]), 1, level, 1, 0, 6, 1)
+            self.assertEqual(check["issue"], issue)
+            self.assertEqual(check["minimum_margin_db"], level-17)
+
+    def test_paired_bounds_at_zero_and_boundary(self):
+        from scripts.harmonic_readback import paired_background
+        for change, expected, issues in [(0, [0, 2], []), (-1, [0, 3], []),
+                                         (5, [3, 7], ["background_drift_uncertain"]),
+                                         (-6, [4, 8], ["background_drift"])]:
+            result = paired_background(([1], [10]), ([1], [10+change]), 1, 50, 1, 0, 6, 3, [5, 1, 1])
+            self.assertEqual(result["drift"]["max_abs_range_db"], expected)
+            self.assertEqual(result["issues"], issues)
+
+    def test_level_bound_validation(self):
+        off = read_sweeps(ROOT/"assets/harmonics-off.csv", self.report["states"])
+        for values in ([1], [-1, 2], [1, 2, 3]):
+            with self.assertRaises(ValueError):
+                review(self.report, self.sweep, 250, 35, 500, off, 500, 6, bounds=values)
+        with self.assertRaises(ValueError):
+            review(self.report, self.sweep, 250, 35, 500, bounds=[1, 1])
+        result = review(self.report, self.sweep, 250, 35, 500, off, 500, 6, bounds=[1, 2])
+        self.assertEqual(result["proposals"][1]["issues"], ["background_contrast_uncertain"])

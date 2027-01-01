@@ -8,9 +8,9 @@ import json
 from pathlib import Path
 
 if __package__:
-    from .harmonics import screen, value
+    from .harmonics import outward, screen, value
 else:
-    from harmonics import screen, value
+    from harmonics import outward, screen, value
 
 
 def read_sweeps(path, states, original=None):
@@ -70,7 +70,7 @@ def inspect_window(window, sweep, step, threshold):
     return result
 
 
-def check_background(sweep, peak, level, step, radius, minimum):
+def check_background(sweep, peak, level, step, radius, minimum, contrast_error=None):
     """Compare against the largest off-state sample bracketing the search band."""
     freq, levels = sweep
     lo, hi = max(0, peak-radius), peak+radius
@@ -86,16 +86,25 @@ def check_background(sweep, peak, level, step, radius, minimum):
         return dict(result, issue="background_no_sample")
     worst = max(range(start, stop+1), key=levels.__getitem__)
     delta = level-levels[worst]
-    return dict(result, sampled_hz=[float(freq[start]), float(freq[stop])],
+    result.update(sampled_hz=[float(freq[start]), float(freq[stop])],
                 worst_hz=float(freq[worst]), worst_dbuv=float(levels[worst]),
                 contrast_db=float(delta), margin_db=float(delta-minimum),
                 issue="background_overlap" if delta < minimum else None)
+    if contrast_error is not None:
+        low, high = delta-contrast_error, delta+contrast_error
+        result.update(contrast_range_db=outward(low, high),
+                      minimum_margin_db=float(low-minimum))
+        if low < minimum <= high:
+            result["issue"] = "background_contrast_uncertain"
+    return result
 
 
-def paired_background(before, after, peak, level, step, radius, minimum, drift_limit):
+def paired_background(before, after, peak, level, step, radius, minimum, drift_limit, bounds=None):
     """Check both off-state contrasts and pointwise changes at identical bins."""
-    first = check_background(before, peak, level, step, radius, minimum)
-    last = check_background(after, peak, level, step, radius, minimum)
+    first = check_background(before, peak, level, step, radius, minimum,
+                             bounds[0]+bounds[1] if bounds is not None else None)
+    last = check_background(after, peak, level, step, radius, minimum,
+                            bounds[0]+bounds[2] if bounds is not None else None)
     issues = {r["issue"] for r in (first, last) if r["issue"]}
     result = dict(before=first, after=last)
     if all("worst_dbuv" in r for r in (first, last)):
@@ -116,13 +125,21 @@ def paired_background(before, after, peak, level, step, radius, minimum, drift_l
             result["drift"] = dict(hz=float(f[i]), before_dbuv=float(a[i]), after_dbuv=float(b[i]),
                                    change_db=float(delta), margin_db=float(drift_limit-abs(delta)),
                                    bins=len(f))
-            if abs(delta) > drift_limit:
+            low = high = abs(delta)
+            if bounds is not None:
+                uncertainty = bounds[1]+bounds[2]
+                low, high = max(0, abs(delta)-uncertainty), abs(delta)+uncertainty
+                result["drift"].update(max_abs_range_db=outward(low, high),
+                                       minimum_margin_db=float(drift_limit-high))
+            if low <= drift_limit < high:
+                issues.add("background_drift_uncertain")
+            elif low > drift_limit:
                 issues.add("background_drift")
     return dict(result, issues=sorted(issues))
 
 
 def review(report, sweeps, step, threshold, error, background=None, radius=None, minimum=None,
-           after=None, drift_limit=None):
+           after=None, drift_limit=None, bounds=None):
     if step <= 0 or error < 0:
         raise ValueError("Require positive maximum step and nonnegative frequency error")
     if background is None:
@@ -133,6 +150,9 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
     if after is not None or drift_limit is not None:
         if background is None or after is None or drift_limit is None or drift_limit < 0:
             raise ValueError("Paired checks require two off-state sweeps and a nonnegative maximum drift")
+    if bounds is not None:
+        if background is None or len(bounds) != (2 if after is None else 3) or any(x < 0 for x in bounds):
+            raise ValueError("Supply one nonnegative dB bound per acquisition in on, before, after order")
     plan = report["retest"]
     windows, tracks, owners = [], {}, {}
     for gap in plan["unresolved"]:
@@ -147,11 +167,12 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
             point = dict(hz=float(f), level_dbuv=float(y))
             if after is not None:
                 pair = paired_background(background.get(state, ([], [])), after.get(state, ([], [])),
-                                         f, y, step, radius, minimum, drift_limit)
+                                         f, y, step, radius, minimum, drift_limit, bounds)
                 point["background_pair"] = pair
                 checks[f] = pair["issues"]
             elif background is not None:
-                off = check_background(background.get(state, ([], [])), f, y, step, radius, minimum)
+                off = check_background(background.get(state, ([], [])), f, y, step, radius, minimum,
+                                       sum(bounds) if bounds is not None else None)
                 point["background"] = off
                 checks[f] = [off["issue"]] if off["issue"] else []
             result["peaks"].append(point)
@@ -182,6 +203,8 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
     settings = None
     if background is not None:
         settings = dict(radius_hz=float(radius), minimum_contrast_db=float(minimum))
+        if bounds is not None:
+            settings["level_bounds_db"] = dict(zip(("on", "before", "after"), map(float, bounds)))
         if after is not None:
             settings["max_drift_db"] = float(drift_limit)
     return dict(max_step_hz=float(step), threshold_dbuv=float(threshold), error_hz=float(error),
@@ -202,6 +225,8 @@ def main():
     parser.add_argument("--max-background-drift-db")
     parser.add_argument("--background-radius-hz")
     parser.add_argument("--min-contrast-db")
+    parser.add_argument("--level-bounds-db", nargs="+", metavar="DB",
+                        help="Absolute level error bounds for background checks, in on, before, after order")
     parser.add_argument("--draft", type=Path)
     args = parser.parse_args()
     try:
@@ -220,7 +245,8 @@ def main():
                         value(args.error_hz), off,
                         value(args.background_radius_hz) if args.background_radius_hz is not None else None,
                         value(args.min_contrast_db) if args.min_contrast_db is not None else None, after,
-                        value(args.max_background_drift_db) if args.max_background_drift_db is not None else None)
+                        value(args.max_background_drift_db) if args.max_background_drift_db is not None else None,
+                        [value(x) for x in args.level_bounds_db] if args.level_bounds_db else None)
         if args.draft:
             if args.draft.suffix.lower() != ".csv":
                 parser.error("Use a new .csv for the draft")

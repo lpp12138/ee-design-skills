@@ -201,3 +201,30 @@ python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonic
 在 Beat 的搜索带内，背景峰从 490.25 kHz 移到 489.75 kHz。虽然两次最高读数都是 32 dBµV，peak_change_db 为零，但两个频点各变化 12 dB。绝对变化并列时报告较低频点。
 
 查看 windows 中对应峰的 background_pair.before 和 after 可区分哪次背景存在问题。任一侧未覆盖、步进过大或带内缺测时，不给出漂移值。两侧各自覆盖但网格不同则标记 background_grid_mismatch，请按同一网格复扫。两次关机记录无法排除仅在开机测试期间发生的外部干扰。
+
+## 读数接近背景门限时
+
+若有每次测量的幅值绝对误差上界，可用 --level-bounds-db 按开机、第一次关机、第二次关机的顺序输入非负 dB 值。只有一次关机记录时填前两个值。每个上界适用于该份记录的全部相关频点。不要直接填入标准差或未经换算的置信区间。省略参数时沿用标称值判断。
+
+```sh
+python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonics-sweep.csv \
+  --max-order 10 --mix-order 3 --retest-padding-hz 1000 \
+  --max-step-hz 250 --threshold-dbuv 35 --error-hz 500 \
+  --background assets/harmonics-before.csv --background-after assets/harmonics-after.csv \
+  --background-radius-hz 500 --min-contrast-db 15 --max-background-drift-db 13 \
+  --level-bounds-db 1 1 0.5 --draft bounded-draft.csv
+```
+
+本例调整了演示门限以检查临界值，预期退出码为 1。490 kHz 的标称对比度为 16 dB，标称最大绝对漂移为 12 dB。按读数，两项都留有 1 dB 裕量。计入测量误差后，情况如下。
+
+| 检查 | 允许条件 | 可能范围 | 最差裕量 |
+|---|---|---|---:|
+| 开机减第一次关机 | 至少 15 dB | 14 至 18 dB | −1 dB |
+| 开机减第二次关机 | 至少 15 dB | 14.5 至 17.5 dB | −0.5 dB |
+| 两次关机最大绝对漂移 | 至多 13 dB | 10.5 至 13.5 dB | −0.5 dB |
+
+对比度上下界由标称差值加减相关两份记录的误差上界之和得到。最大绝对漂移只使用两份关机记录的上界，下限截到零。此法允许误差沿相反方向变化，未抵消共用校准项。若误差相关，区间可能偏宽。
+
+报告中的 margin_db 是标称裕量，minimum_margin_db 是最差裕量。区间同时包含通过值和不通过值时标记 background_contrast_uncertain 或 background_drift_uncertain，暂停回填该轨迹。整个区间都不通过时保留 background_overlap 或 background_drift。最差裕量恰好为零时通过对应检查。
+
+该选项只检查背景对比度和漂移。局部找峰、峰值排序及幅值门限仍取标称读数。若相邻样点的幅值误差足以改变峰位，应加密复扫并核对测频误差。
