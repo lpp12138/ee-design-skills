@@ -14,7 +14,7 @@ def advance(y, start, slope, duration, tau):
     return y+(start-y)*decay+slope*ramp
 
 
-def over_intervals(t0, a, y, slope, tau, knots, limit):
+def over_intervals(t0, t1, a, y, slope, tau, knots, limit):
     """Find both polarities on monotone pieces of a filtered ramp after trigger."""
     for (left, low), (right, high) in zip(knots, knots[1:]):
         if t0+right <= 0 or max(abs(low), abs(high)) <= limit:
@@ -37,7 +37,8 @@ def over_intervals(t0, a, y, slope, tau, knots, limit):
                 else:
                     start = (lo+hi)/2
             if t0+end > 0:
-                yield max(0., t0+start), t0+end
+                # Keep shared knots exact. Equality with the limit breaks a pulse.
+                yield max(0., t0+start), t1 if end == knots[-1][0] else t0+end, first
 
 
 def coverage(intervals, period, stop):
@@ -66,10 +67,16 @@ def coverage(intervals, period, stop):
                 below_or_equal_ps=max(0., available-width), no_sample_ps=period-available)
 
 
-def repeat_scan(info, budget):
+def repeat_scan(info, budget, error=0., pulses=None):
     """N equally spaced captures fold the unknown initial phase onto a T/N cell."""
     period = info["period_ps"]
     available = period-info["no_sample_ps"]
+    # A single pulse must contain the entire timing uncertainty interval.
+    # Shrink before modulo projection so fragments across period boundaries
+    # stay connected, while distinct pulses cannot bridge a threshold touch.
+    safe = info["detected_windows_ps"]
+    if error:
+        safe = [(a+error, b-error) for a, b in pulses if b-a > 2*error]
     trials = []
     for count in range(1, budget+1):
         step = period/count
@@ -78,7 +85,10 @@ def repeat_scan(info, budget):
         # Integrate over all N identical cells, keeping short records separate.
         empty = count*max(0., step-available)
         missed = count*max(0., min(step, available)-width)
-        trials.append(dict(count=count, spacing_ps=step, detected_ps=min(period, count*width),
+        guarded = coverage(safe, step, step)["detected_ps"] if error else width
+        residual = count*max(0., step-guarded) if error else empty+missed
+        trials.append(dict(offset_error_ps=error, unprotected_ps=residual,
+                           count=count, spacing_ps=step, detected_ps=min(period, count*width),
                            no_sample_ps=empty, below_or_equal_ps=missed, uncovered_ps=empty+missed))
     return trials
 
@@ -98,21 +108,35 @@ def capture_plan(cases):
         plans[port] = plan
         if not active:
             continue
+        plan["offset_error_ps"] = active[0][1][0]["offset_error_ps"]
+        plan["no_protected_window"] = [key for key, scan in active
+                                       if scan[0]["unprotected_ps"] >= scan[0]["spacing_ps"]]
+        viable = [(key, scan) for key, scan in active if key not in plan["no_protected_window"]]
         options = []
         for i in range(len(active[0][1])):
             key, scan = max(active, key=lambda pair: pair[1][i]["uncovered_ps"])
+            protected_key, guarded = max(active, key=lambda pair: pair[1][i]["unprotected_ps"])
             trial = scan[i]
             options.append(dict(count=i+1, worst_case=key, spacing_ps=trial["spacing_ps"],
+                                viable_worst_ps=max((s[i]["unprotected_ps"] for _, s in viable), default=None),
+                                worst_unprotected_ps=guarded[i]["unprotected_ps"],
+                                worst_unprotected_case=protected_key,
                                 worst_uncovered_ps=trial["uncovered_ps"]))
-        best = min(options, key=lambda r: (r["worst_uncovered_ps"], r["count"]))
         plan["options"] = options
+        if not viable:
+            continue
+        best = min(options, key=lambda r: (r["viable_worst_ps"], r["count"]))
         plan["recommended"] = dict(best, offsets_ps=[i*best["spacing_ps"] for i in range(best["count"])])
     return plans
 
 
 def capture(rows, column, scope, limit=None, writer=None, port=None):
-    if not isinstance(scope, dict) or set(scope)-{"max_acquisitions"} != {"bandwidth_ghz", "sample_gsps", "phases_ps"}:
+    if not isinstance(scope, dict) or set(scope)-{"max_acquisitions", "offset_error_ps"} != {"bandwidth_ghz", "sample_gsps", "phases_ps"}:
         raise ValueError("Expected bandwidth_ghz, sample_gsps and phases_ps")
+    error = scope.get("offset_error_ps", 0.)
+    if (type(error) not in (int, float) or not 0 <= error < math.inf or
+            ("offset_error_ps" in scope and "max_acquisitions" not in scope)):
+        raise ValueError("offset_error_ps requires max_acquisitions and a finite nonnegative bound")
     budget = scope.get("max_acquisitions", 1)
     if type(budget) is not int or not 1 <= budget <= 32:
         raise ValueError("max_acquisitions must be an integer from 1 to 32")
@@ -153,7 +177,11 @@ def capture(rows, column, scope, limit=None, writer=None, port=None):
         result = advance(y, a, slope, dt, tau)
         if limit is not None:
             knots.append((dt, result))
-            intervals.extend(over_intervals(times[i], a, y, slope, tau, knots, limit))
+            for start, end, joins in over_intervals(times[i], times[i+1], a, y, slope, tau, knots, limit):
+                if joins and intervals and intervals[-1][1] == start:
+                    intervals[-1] = (intervals[-1][0], end)
+                else:
+                    intervals.append((start, end))
         response.append(result)
         if abs(result) > abs(peak):
             peak, at = result, times[i+1]
@@ -182,7 +210,7 @@ def capture(rows, column, scope, limit=None, writer=None, port=None):
     if limit is not None:
         summary["phase_coverage"] = coverage(intervals, period, stop)
         if "max_acquisitions" in scope:
-            summary["repeat_scan"] = repeat_scan(summary["phase_coverage"], budget)
+            summary["repeat_scan"] = repeat_scan(summary["phase_coverage"], budget, error, intervals)
         summary["filtered_over"] = abs(peak) > limit
         summary["over_phases_ps"] = [s["phase_ps"] for s in scans if abs(s["peak_mv"]) > limit]
     return summary

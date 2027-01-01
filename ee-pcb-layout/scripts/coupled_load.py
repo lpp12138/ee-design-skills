@@ -108,7 +108,8 @@ def write_comparison(path, comparison):
         with path.with_name("capture-plan.csv").open("w", newline="") as stream:
             writer = csv.writer(stream)
             writer.writerow(["port", "id", "count", "spacing_ps", "detected_ps",
-                             "below_or_equal_ps", "no_sample_ps", "uncovered_ps", "recommended"])
+                             "below_or_equal_ps", "no_sample_ps", "uncovered_ps",
+                             "offset_error_ps", "unprotected_ps", "recommended"])
             for port, plan in comparison["capture_plan"].items():
                 selected = plan["recommended"]
                 for case in comparison["cases"]:
@@ -117,8 +118,10 @@ def write_comparison(path, comparison):
                         writer.writerow([port, case["id"], trial["count"], trial["spacing_ps"],
                                          trial["detected_ps"], trial["below_or_equal_ps"],
                                          trial["no_sample_ps"], trial["uncovered_ps"],
+                                         trial["offset_error_ps"], trial["unprotected_ps"],
                                          bool(selected and trial["count"] == selected["count"]
-                                              and case["id"] in plan["evaluated_cases"])])
+                                              and case["id"] in plan["evaluated_cases"]
+                                              and case["id"] not in plan["no_protected_window"])])
     fields = ("period_ps", "detected_ps", "below_or_equal_ps", "no_sample_ps")
     with path.open("w", newline="") as stream:
         writer = csv.writer(stream)

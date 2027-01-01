@@ -565,6 +565,61 @@ class CoupledTests(unittest.TestCase):
                 capture([(0, 0), (100, 1)], 1, dict(spec, max_acquisitions=value), .5)
         self.run_case(2, probe={"receiver": dict(pf=1, ohm=1e6, scope=dict(spec, max_acquisitions=2))})
 
+    def test_error_before_phase_folding(self):
+        pulses = [(8, 14)]
+        scan = repeat_scan(coverage(pulses, 10, 20), 3, 1, pulses)
+        self.assertEqual([r["unprotected_ps"] for r in scan], [6, 2, 0])
+        # Adjacent phase windows from distinct pulses must not be combined
+        # before applying a timing allowance.
+        pulses = [(0, 5), (15, 20)]
+        trial = repeat_scan(coverage(pulses, 10, 20), 1, 1, pulses)[0]
+        self.assertEqual(trial["uncovered_ps"], 0)
+        self.assertEqual(trial["unprotected_ps"], 4)
+
+    def test_error_short_record_and_no_viable_window(self):
+        spec = dict(bandwidth_ghz=4, sample_gsps=100, phases_ps=[0],
+                    max_acquisitions=5, offset_error_ps=1)
+        for level in (-2, 2):
+            scope = capture([(-1, level), (1, level), (3, level), (4, level)], 1, spec, 1)
+            scan = scope["repeat_scan"]
+            self.assertEqual(scan[0]["unprotected_ps"], 8)
+            self.assertEqual(scan[4]["unprotected_ps"], 0)
+        spec["offset_error_ps"] = 2
+        scope = capture([(0, 2), (4, 2)], 1, spec, 1)
+        case = dict(id="narrow", probe_readings={"victim_near": dict(scope=scope)})
+        plan = capture_plan([case])["victim_near"]
+        self.assertIsNone(plan["recommended"])
+        self.assertEqual(plan["no_protected_window"], ["narrow"])
+        wide = capture([(0, 2), (9, 2)], 1, spec, 1)
+        other = dict(id="wide", probe_readings={"victim_near": dict(scope=wide)})
+        plan = capture_plan([case, other])["victim_near"]
+        self.assertEqual(plan["recommended"]["count"], 2)
+        self.assertEqual(plan["recommended"]["worst_unprotected_ps"], 10)
+
+    def test_invalid_offset_error(self):
+        spec = dict(bandwidth_ghz=4, sample_gsps=100, phases_ps=[0])
+        for patch in (dict(offset_error_ps=1), *(dict(offset_error_ps=v, max_acquisitions=3)
+                      for v in (True, -1, math.inf, math.nan, "1"))):
+            with self.assertRaises(ValueError):
+                capture([(0, 2), (10, 2)], 1, dict(spec, **patch), 1)
+
+    def test_repeat_plan_with_offset_error(self):
+        board = (ROOT/"assets/coupled-route.kicad_pcb").read_text()
+        self.cfg = json.loads((ROOT/"assets/coupled-load.json").read_text())
+        spec = json.loads((ROOT/"assets/coupled-route.json").read_text())
+        probe = json.loads((ROOT/"assets/coupled-offset.json").read_text())
+        report = self.run_case(board=board, sweep=spec, probe=probe, out=True)
+        plan = report["probe_comparison"]["capture_plan"]["victim_far"]
+        self.assertEqual(plan["recommended"]["count"], 3)
+        self.assertEqual(plan["recommended"]["worst_unprotected_ps"], 0)
+        self.assertAlmostEqual(plan["options"][1]["worst_unprotected_ps"], 22.57, delta=1)
+        with (self.path/"sim/capture-plan.csv").open() as stream:
+            options = list(csv.DictReader(stream))
+        self.assertEqual([r["count"] for r in options if r["recommended"] == "True"], ["3"]*4)
+        self.assertEqual({float(r["offset_error_ps"]) for r in options}, {25})
+        self.assertEqual(max(float(r["unprotected_ps"]) for r in options if r["count"] == "2"),
+                         plan["options"][1]["worst_unprotected_ps"])
+
     def test_invalid_scope(self):
         for patch in (dict(bandwidth_ghz=True), dict(sample_gsps=0), dict(phases_ps=[]),
                       dict(phases_ps=[0, 0]), dict(phases_ps=[100]), dict(phases_ps=[-1]),
