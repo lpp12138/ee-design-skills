@@ -1,0 +1,11 @@
+{
+  "title":"放大器稳定性补扫计划（合成数据）",
+  "checks":[{
+    "id":"RF-GAP","name":"900 MHz 至 2.4 GHz 双端口稳定性","tool":"stability",
+    "args":["../../ee-rf/assets/amplifier.s2p","--lo","9e8","--hi","2.4e9","--max-gap-hz","3e8"],
+    "source":"演示要求，实测频带两端且相邻间隔不超过 300 MHz",
+    "evidence":"合成 50 Ω S2P，带内仅有三个采样点",
+    "metrics":[{"path":"conditional_count","label":"未通过无条件判据的点数","max":0},
+               {"path":"coverage.additional_points","label":"待补频点"}]
+  }]
+}

@@ -9,6 +9,7 @@ import json
 import math
 import tempfile
 from pathlib import Path
+from fractions import Fraction
 
 from cascade import load
 
@@ -142,6 +143,62 @@ def joint_boundary(s, source, load, current):
                 source_abs=rs,load_abs=rl,singular_pair=result["singular_pair"])
 
 
+def sweep_audit(rows, lo, hi, limit):
+    """Summarize measured failures and plan additional points without interpolation."""
+    if limit is not None and not 0 < limit < math.inf:
+        raise ValueError("--max-gap-hz must be finite and positive")
+    hz = [r["hz"] for r in rows]
+    plan = []
+    widest = 0.
+    for i,(a,b) in enumerate(zip(hz,hz[1:])):
+        widest = max(widest,b-a)
+        if limit is None:
+            continue
+        intervals = math.ceil((Fraction(str(b))-Fraction(str(a)))/Fraction(str(limit)))
+        if intervals>1:
+            plan.append(dict(start_hz=a,stop_hz=b,additional_points=intervals-1,
+                             intervals=intervals,after_index=i))
+    missing = sorted({lo,hi}-{hz[0],hz[-1]})
+    if limit is not None:
+        for a,b,edge in ((lo,hz[0],"lower"),(hz[-1],hi,"upper")):
+            if a<b:
+                n = math.ceil((Fraction(str(b))-Fraction(str(a)))/Fraction(str(limit)))
+                plan.append(dict(start_hz=a,stop_hz=b,additional_points=n,intervals=n,edge=edge))
+    plan.sort(key=lambda r:r["start_hz"])
+    additional = sum(p["additional_points"] for p in plan)
+    proposed = None
+    if additional <= 1000:
+        proposed = []
+        for segment in plan:
+            start,stop = (Fraction(str(segment[k])) for k in ("start_hz","stop_hz"))
+            n = segment["intervals"]
+            first = 0 if segment.get("edge")=="lower" else 1
+            until = n+1 if segment.get("edge")=="upper" else n
+            proposed.extend(float(start+(stop-start)*i/n) for i in range(first,until))
+        if len(set(proposed)) != additional or set(proposed).intersection(hz):
+            raise ValueError("Requested resweep exceeds representable frequency resolution")
+    breaks = {p["after_index"] for p in plan if "after_index" in p}
+    groups = []
+    criteria = {"conditional":lambda r:not r["unconditional"],
+                "mu_floor":lambda r:r["unconditional"] and not r["passed"],
+                "bounded":lambda r:"bounded" in r and not r["bounded"]["passed"]}
+    for name,failed in criteria.items():
+        group = None
+        for i,row in enumerate(rows):
+            if not failed(row):
+                group = None
+                continue
+            if group is None or i-1 in breaks:
+                group = dict(reason=name,first_index=i,start_hz=hz[i],
+                             previous_hz=hz[i-1] if i else None)
+                groups.append(group)
+            group.update(last_index=i,stop_hz=hz[i],count=i-group["first_index"]+1,
+                         next_hz=hz[i+1] if i+1<len(hz) else None)
+    return dict(lo_hz=lo,hi_hz=hi,max_gap_hz=widest if len(hz)>1 else None,
+                limit_hz=limit,missing_edges_hz=missing,segments=plan,
+                additional_points=additional,proposed_hz=proposed,failure_groups=groups)
+
+
 def analyze(args):
     (network,), z0 = load([args.file], [])
     lo = network.f[0] if args.lo is None else args.lo
@@ -169,6 +226,10 @@ def analyze(args):
                 minimum_mu=worst["min_mu"] if worst else None, at_hz=worst["hz"] if worst else None,
                 conditional_count=sum(not r["unconditional"] for r in rows), violations=len(failed),
                 failed_hz=failed, sampled_status="over" if failed else "within", points=rows)
+    audit = sweep_audit(rows,float(lo),float(hi),args.max_gap_hz)
+    report.update(coverage=audit,incomplete=bool(audit["segments"]))
+    if report["incomplete"] and not failed:
+        report["sampled_status"] = "unconfirmed"
     if args.source_max is not None:
         unsafe = [r["hz"] for r in rows if not r["bounded"]["passed"]]
         limits = [dict(r["bounded"]["joint"],at_hz=r["hz"]) for r in rows
@@ -195,6 +256,7 @@ def main():
     parser.add_argument("file", type=Path)
     parser.add_argument("--lo", type=float, help="Lower frequency in Hz")
     parser.add_argument("--hi", type=float, help="Upper frequency in Hz")
+    parser.add_argument("--max-gap-hz",type=float,help="Require measured band edges and limit adjacent spacing")
     parser.add_argument("--min-mu", type=float, default=1, help="Additional floor on both mu factors")
     parser.add_argument("--source-max",type=float,help="Maximum source reflection magnitude")
     parser.add_argument("--load-max",type=float,help="Maximum load reflection magnitude")
@@ -213,7 +275,7 @@ def main():
                 path.write_text(svg(result),encoding="utf-8")
                 path.replace(args.svg)
         print(payload)
-        return int(bool(result["violations"]))
+        return {"within":0,"over":1,"unconfirmed":3}[result["sampled_status"]]
     except (OSError, ValueError, TypeError, IndexError, KeyError, ArithmeticError) as exc:
         parser.error(str(exc))
 

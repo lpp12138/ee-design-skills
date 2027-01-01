@@ -126,7 +126,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 检查射频放大器稳定性
 
-[双端口稳定性示例](ee-rf/references/stability.md) 从 S2P 计算 K、|Δ| 和双向 μ，给出最差被动端接相位，并可[复核源和负载反射范围](ee-sim-verify/assets/bounded-stability.json)。合成示例的三个带内采样点均通过，100 MHz 的带外点未通过。见[两端失配范围图](ee-rf/assets/stability.svg)。
+[双端口稳定性示例](ee-rf/references/stability.md) 从 S2P 计算 K、|Δ| 和双向 μ，给出最差被动端接相位，并可[复核源和负载反射范围](ee-sim-verify/assets/bounded-stability.json)。合成示例的三个带内采样点均通过，100 MHz 的带外点未通过。用[补扫计划](ee-sim-verify/assets/stability-resweep.json) 检查频带边界和样点间隔。见[两端失配范围图](ee-rf/assets/stability.svg)。
 
 [实际端接下的换能功率增益](ee-rf/references/transducer.md) 联合源和负载的 S1P 与器件的 S2P 计算负载功率。2.4 GHz 合成示例中，双端匹配增益 6.99 dB，接入指定源和天线后为 5.03 dB。
 

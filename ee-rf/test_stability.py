@@ -244,3 +244,55 @@ class StabilityTests(unittest.TestCase):
             self.run_tool("--svg",str(path),code=2)
             self.run_tool(*args,"--svg",str(path.with_suffix(".s2p")),code=2)
             self.assertEqual(path.read_bytes(),before)
+
+    def test_gap_plan_and_unmeasured_edges(self):
+        audit = self.run_tool("--lo","9e8","--max-gap-hz","3e8",code=3)["coverage"]
+        self.assertEqual(audit["additional_points"],3)
+        self.assertEqual(audit["proposed_hz"],[1.2e9,1.5e9,2.1e9])
+        self.assertEqual([s["intervals"] for s in audit["segments"]],[3,2])
+        self.assertEqual(audit["failure_groups"],[])
+        audit = self.run_tool("--lo","8e8","--hi","2.3e9","--max-gap-hz","3e8",code=3)["coverage"]
+        self.assertEqual(audit["missing_edges_hz"],[8e8,2.3e9])
+        self.assertEqual([s["additional_points"] for s in audit["segments"]],[1,2,2])
+        self.assertEqual(audit["segments"][-1]["edge"],"upper")
+        self.assertEqual(audit["additional_points"],5)
+        self.assertEqual(audit["proposed_hz"],[8e8,1.2e9,1.5e9,2.05e9,2.3e9])
+        dense = self.run_tool("--lo","9e8","--max-gap-hz","1",code=3)["coverage"]
+        self.assertIsNone(dense["proposed_hz"])
+        self.assertEqual(dense["additional_points"],1499999998)
+
+    def test_gap_boundary_and_single_point(self):
+        r = self.run_tool("--lo","9e8","--max-gap-hz","9e8")
+        self.assertFalse(r["incomplete"])
+        self.assertEqual(r["coverage"]["max_gap_hz"],9e8)
+        r = self.run_tool("--lo","9e8","--hi","9e8","--max-gap-hz","1")
+        self.assertIsNone(r["coverage"]["max_gap_hz"])
+        self.assertFalse(r["incomplete"])
+        for gap in ("0","-1","nan","inf"):
+            self.run_tool("--max-gap-hz",gap,code=2)
+
+    def test_distinct_reasons_and_failure_priority(self):
+        r = self.run_tool("--min-mu","2","--max-gap-hz","5e8",
+                          "--source-max","1","--load-max","1",code=1)
+        self.assertTrue(r["incomplete"])
+        groups = r["coverage"]["failure_groups"]
+        self.assertEqual([g["reason"] for g in groups],["conditional","mu_floor","bounded"])
+        self.assertEqual(groups[1]["previous_hz"],1e8)
+        self.assertEqual(groups[1]["next_hz"],1.8e9)
+        self.assertEqual(groups[1]["first_index"],1)
+
+    def test_do_not_bridge_gap_between_failing_points(self):
+        data = "".join(f"{f} 0.5 0 5 0 0.1 0 0.3 0\n" for f in (1,2,10,11))
+        audit = self.run_tool("--max-gap-hz","1e6",data=data,code=1)["coverage"]
+        self.assertEqual([g["count"] for g in audit["failure_groups"]],[2,2])
+        self.assertEqual(audit["additional_points"],7)
+        self.assertEqual(audit["failure_groups"][1]["start_hz"],1e7)
+
+    def test_resweep_project(self):
+        import sys
+        verify = ROOT.parent/"ee-sim-verify"
+        with tempfile.TemporaryDirectory() as tmp:
+            p = subprocess.run([sys.executable,verify/"scripts/project.py",verify/"assets/stability-resweep.json",
+                                "--out","report"],cwd=tmp,text=True,capture_output=True)
+            self.assertEqual(p.returncode,3,p.stderr or p.stdout)
+            self.assertIn("补扫 2 段，共 3 点",Path(tmp,"report.md").read_text())

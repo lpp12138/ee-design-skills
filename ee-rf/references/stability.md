@@ -38,7 +38,7 @@ uv run ee-rf/scripts/stability.py ee-rf/assets/amplifier.s2p --lo 9e8 --min-mu 1
 
 [合成放大器](../assets/amplifier.s2p)在 100 MHz 时 K = 0.7825，|Δ| = 0.35，μ ≈ 0.7692，μ′ ≈ 0.8235。conditional_count 统计未满足无条件稳定判据的点数。可选 --min-mu 为两方向增加下限，不能低于 1。即使指定 1，基本判据仍要求严格大于 1。violations 和 failed_hz 同时包含基本判据失败和附加裕量不足的样本。minimum_mu 和 at_hz 取全带最小的有限 μ 或 μ′ 及其频率。退化情形中无定义或无穷大的因子用 null 表示，仍需查看 unconditional。
 
---lo 和 --hi 以 Hz 指定闭区间，只评估区间内原始样本。越界、空频段或无效输入返回 2。所有采样点均满足要求返回 0，否则返回 1。采样间隙内可能遗漏窄带异常。
+--lo 和 --hi 以 Hz 指定闭区间，只评估区间内原始样本。越界、空频段或无效输入返回 2。默认所有采样点均满足要求返回 0，否则返回 1。启用间隔检查后还可能返回 3。采样间隙内可能遗漏窄带异常。
 
 ### 复现最差端接
 
@@ -123,3 +123,17 @@ uv run ee-rf/scripts/stability.py ee-rf/assets/amplifier.s2p --source-max 0.8 --
 - 黄色格跨越边界或接触临界值。按实际坐标重跑，避免凭颜色、插值或图形像素判定。
 
 `bounded.grid.edges` 按 0.01 间隔列出源端半径、负载端临界半径及限制频点。load 为 null 表示固定该源端上限时全部被动负载通过，0 表示即使负载完全匹配也可能触及奇异点。`columns` 给出每列从下到上的 within、unresolved、outside 格数。图仅表示端接分母检查，不叠加额外的 μ 门限，不补齐未测频点。
+
+## 复核频率覆盖并安排补扫
+
+从仓库根目录运行。两条命令都预期返回 3。300 MHz 仅为示例间隔，实际按目标带宽、已知谐振与项目测量计划选择。满足间隔要求也不能排除采样点之间的异常。
+
+```sh
+uv run ee-rf/scripts/stability.py ee-rf/assets/amplifier.s2p --lo 9e8 --hi 2.4e9 --max-gap-hz 3e8
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/stability-resweep.json --out rf-resweep
+```
+
+- 显式设置正数 `--max-gap-hz` 后要求实测两端边界，并检查每对相邻采样点。无实测点的区间或超出文件范围仍返回 2。仅有单点时可以检查该点本身，若还指定了更宽的区间，需要补齐两侧。
+- `coverage.segments` 把缺口等分成满足上限的最少小段，`intervals` 为分段数。两端已测时只补内部点，缺失的带边也计入 `additional_points`。拟补点不超过 1000 个时另列 `proposed_hz`，超过时只保留分段计划。读数来自原始文件，未合成任何 S 参数。
+- 示例从 900 MHz 至 1.8 GHz 补 1.2、1.5 GHz，从 1.8 至 2.4 GHz 补 2.1 GHz。保持校准、参考面、偏置、温度和输入功率一致，按仪器频率分辨率设置扫频，再用实际导出的频率复核。缺少覆盖且未观测到主判据违规时返回 3。已知违规仍返回 1 并保留 `incomplete`。
+- `coverage.failure_groups` 按采样顺序分别列出无条件判据未通过、无条件判据通过但 μ 裕量不足，以及受限端接未通过的相邻点组。超限间隔会分开两侧的点组。索引从 0 开始，`previous_hz` 和 `next_hz` 便于回查邻点。组内起止频率只表示首末失败采样点，实际临界频率须加密复测。

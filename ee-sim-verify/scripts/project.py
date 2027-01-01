@@ -512,6 +512,21 @@ def markdown(report):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
+        if spec.get("tool") == "stability" and row.get("data",{}).get("coverage"):
+            audit = row["data"]["coverage"]
+            if audit["limit_hz"] is not None:
+                details += (f'<br>最大允许间隔 {frequency_label(audit["limit_hz"])} Hz，'
+                            f'补扫 {len(audit["segments"])} 段，共 {audit["additional_points"]} 点')
+                if audit["proposed_hz"] and len(audit["proposed_hz"])<=10:
+                    details += "<br>建议补测 " + "、".join(frequency_label(f) for f in audit["proposed_hz"]) + " Hz"
+                for segment in audit["segments"][:3]:
+                    details += (f'<br>{frequency_label(segment["start_hz"])} 至 '
+                                f'{frequency_label(segment["stop_hz"])} Hz，新增 {segment["additional_points"]} 点')
+            for group in audit["failure_groups"][:5]:
+                why = {"conditional":"无条件判据未通过","mu_floor":"双向 μ 裕量不足",
+                       "bounded":"受限端接未通过"}[group["reason"]]
+                details += (f'<br>{why}，{frequency_label(group["start_hz"])} 至 '
+                            f'{frequency_label(group["stop_hz"])} Hz，共 {group["count"]} 个采样点')
         if spec.get("tool") == "stability" and row.get("data",{}).get("bounded"):
             bound = row["data"]["bounded"]
             details += (f'<br>源反射幅度 ≤ {bound["source_max"]:g}，负载反射幅度 ≤ {bound["load_max"]:g}'
