@@ -334,3 +334,27 @@ uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/crosstalk.kicad_pcb
 | 12 mm | 0.8429 V | +48.92 mV | −29.36 mV |
 
 本例共 96 个工况，没有组合满足所有预算，退出 1。4 mm 和 8 mm 的远端峰值相近，近端峰值却相差约 1.45 mV。比较时应查看两端和引脚波形。该模型未包含附加走线与其他导体的耦合、焊盘寄生及过孔不连续。
+
+### 从 KiCad 自动提取电阻位置
+
+板文件已有驱动、串阻和接收器时，可用 `feed.route` 代替手填的 `length_mm` 和 `installed_mm`。参见[示例板](../assets/coupled-route.kicad_pcb)及[扫描配置](../assets/coupled-route.json)。
+
+```sh
+uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/coupled-route.kicad_pcb \
+  ee-pcb-layout/assets/coupled.json --sweep ee-pcb-layout/assets/coupled-route.json \
+  --out pair-routed
+```
+
+用四个「位号、焊盘号」标识端点。示例的 TP1 和 TP2 分别代替驱动和接收焊盘。沿 TP1.1 → R1.1 追踪 DRIVE，再从 R1.2 沿 CLK 走到 TP2.1。程序读取 R1 的 Value，校验标称 30 Ω 与上拉 20 Ω 合计为基础配置的 50 Ω。支持 30、30R、4R7 和 1.2k 等写法，无法确认的阻值会报错。实际装配版本仍须对照 BOM。
+
+| report.json 中的 routed_feed 字段 | 区段 | 示例长度 |
+|---|---|---:|
+| installed_mm | TP1.1 至 R1.1，含斜线 | 6.8284 mm |
+| post_to_near_mm | R1.2 至耦合区入口 | 3.4000 mm |
+| length_mm | 上述两段走线之和，不含电阻本体 | 10.2284 mm |
+| coupled_mm | 已由奇偶模传输线表示的区段 | 13.2000 mm |
+| excluded_tail_mm | 耦合区出口至 TP2.1，未建模 | 3.4000 mm |
+
+入口 x = 13.4 mm 位于一条从 x = 10 延伸到 x = 17 mm 的走线内部。程序在入口截断这条线，只计入前 3.4 mm。原始位置对应 case-003，示例因远端串扰超限而退出 1。查看 `sweep.feed` 可复核送入仿真的位置和总长度。候选位置只改变仿真网表，不写回 PCB。
+
+当前自动提取要求电阻两侧各有一条同层等宽点对点路径，走线端点位于单层 SMD 焊盘中心。允许多段折线及反向绘制的线段。过孔、圆弧、分支、附加测试焊盘、同网铺铜、断线、阻值不匹配和驱动方向矛盾会中止计算。阻抗及每毫米延时仍需提供。端接与信号采样均位于耦合区边界，若存在末端走线，应另行建模后才能评价接收引脚。

@@ -231,11 +231,17 @@ if __name__ == "__main__":
         if args.sweep:
             from coupled_sweep import sweep
             spec = json.loads(args.sweep.read_text())
+            evidence = None
+            if isinstance(spec, dict) and isinstance(spec.get("feed"), dict) and "route" in spec["feed"]:
+                from coupled_route import resolve
+                spec, evidence = resolve(board, run, spec, cfg)
             if args.out and args.out.exists():
                 raise ValueError("Use a new output directory")
             with tempfile.TemporaryDirectory(dir=args.out.parent if args.out else None) as tmp:
                 folder = Path(tmp) if args.out else None
                 result = sweep(cfg, run, spec, folder, simulate, save)
+                if evidence:
+                    result["routed_feed"] = evidence
                 output = encode(result)
                 if folder:
                     (folder/"report.json").write_text(output+"\n")

@@ -160,6 +160,16 @@ def check_board(directory, name):
         metrics = dict(pad_near_mm=near["length_mm"], exclusive_mm=land["exclusive_mm"],
                        lead_ps=delays["lead"]["total_ps"], post_ps=delays["post"]["total_ps"],
                        margin_v=margin, same_after_save=result==original_result)
+    elif name == "coupled-route":
+        options = (PCB/"assets/coupled.json", "--sweep", PCB/"assets/coupled-route.json")
+        saved = solve("coupled", *options)
+        before = json.loads(run(directory, "uv", "run", PCB/"scripts/coupled.py",
+                                original, *options, expected=1))
+        feed = saved["routed_feed"]
+        metrics = {k: feed[k] for k in ("installed_mm", "post_to_near_mm", "coupled_mm", "excluded_tail_mm")}
+        ok = (saved == before and abs(feed["installed_mm"]-6.828427125) < 1e-7
+              and abs(feed["post_to_near_mm"]-3.4) < 1e-7 and abs(feed["coupled_mm"]-13.2) < 1e-7
+              and abs(feed["excluded_tail_mm"]-3.4) < 1e-7 and saved["baseline_case"] == "case-003")
     elif name == "bridge":
         result = solve("bridge", PCB/"assets/bridge.json", "--drc", report, expected=0)
         amps = [v["current_a"] for v in result["vias"]]
@@ -183,7 +193,7 @@ def main():
         directory = Path(tmp)
         for asset in ("fp-lib-table", "Fixture.pretty"):
             (directory/asset).symlink_to(PCB/"assets"/asset)
-        for name in ("pair", "split", "split-segmented", "vias", "crosstalk", "crosstalk-multi", "crosstalk-angle", "stubs", "supply", "bridge", "placement", "weave"):
+        for name in ("pair", "split", "split-segmented", "vias", "crosstalk", "crosstalk-multi", "crosstalk-angle", "stubs", "supply", "bridge", "placement", "coupled-route", "weave"):
             try:
                 results[name] = check_board(directory, name)
             except (OSError, ValueError, KeyError, TypeError) as exc:

@@ -292,6 +292,40 @@ class CoupledTests(unittest.TestCase):
             self.assertNotIn("Rseries", deck)
             self.assertEqual(case["pin_max_v"], result["cases"][0]["pin_max_v"])
 
+    def test_routed_feed_matches_manual_and_clips_inside_segment(self):
+        spec = json.loads((ROOT/"assets/coupled-route.json").read_text())
+        board = (ROOT/"assets/coupled-route.kicad_pcb").read_text()
+        report = self.run_case(board=board, sweep=spec)
+        route = report["routed_feed"]
+        self.assertAlmostEqual(route["installed_mm"], 4+8**.5)
+        self.assertAlmostEqual(route["post_to_near_mm"], 3.4)
+        self.assertAlmostEqual(route["excluded_tail_mm"], 3.4)
+        self.assertAlmostEqual(route["coupled_mm"], 13.2)
+        self.assertEqual(route["installed_series_ohm"], 30)
+        self.assertEqual(route["resistor_entry_mm"], [8, 10])
+        self.assertEqual(report["baseline_case"], "case-003")
+        manual = self.run_case(board=board, sweep=report["sweep"])
+        self.assertEqual(report["cases"], manual["cases"])
+        split = board.replace("(start 10 10) (end 17 10)",
+                              "(start 17 10) (end 13.4 10) (width 0.2) (layer F.Cu) (net 1)) "
+                              "(segment (start 10 10) (end 13.4 10)").replace("(layer F.Cu)", '(layer "F.Cu")')
+        again = self.run_case(board=split.replace('value "30"', 'value "30R"'), sweep=spec)
+        self.assertEqual(again["cases"], report["cases"])
+
+    def test_routed_feed_refuses_wrong_board_or_direction(self):
+        spec = json.loads((ROOT/"assets/coupled-route.json").read_text())
+        board = (ROOT/"assets/coupled-route.kicad_pcb").read_text()
+        for invalid in [board.replace('value "30"', 'value "33"'),
+                        board.replace('value "30"', 'value "DNP"'),
+                        board.replace("(start 8 10)", "(start 8.3 10)"),
+                        board.replace("(start 2 12) (end 4 10) (width 0.2)",
+                                      "(start 2 12) (end 4 10) (width 0.3)"),
+                        board.rstrip()[:-1]+'(segment (start 4 10)(end 5 11)(width 0.2)(layer "F.Cu")(net 3)))']:
+            self.run_case(2, board=invalid, sweep=spec)
+        self.run_case(2, board=board, sweep=dict(spec, feed=dict(spec["feed"], installed_mm=1)))
+        self.cfg.update(aggressor_near_mm=[26.6, 10], victim_near_mm=[26.6, 10.6])
+        self.run_case(2, board=board, sweep=spec)
+
     def test_invalid_feed_rejected(self):
         spec = json.loads((ROOT/"assets/coupled-placement.json").read_text())
         for patch in [dict(installed_mm=13), dict(positions_mm=[-1]), dict(positions_mm=[0,0]),
