@@ -161,3 +161,29 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/i2c-read.json --ou
 - --decode 单独启用时只核对可解码性，需同时提供 --max-gap-ns。NACK 的验收取决于操作目的。[项目示例](../../ee-sim-verify/assets/i2c-read.json) 要求至少一笔完整事务、地址和写数据均有应答、已应答的读取以 NACK 结束。轮询忙设备时应按器件协议调整验收条件。此配置没有自动比对预期地址或载荷。
 - 时钟高电平期间的 SDA 跳变会取消暂存的数据位，按起停条件处理。缺口、模糊边沿、字节不完整或缺少 STOP 时丢弃未完成事务，从下一次可识别的 START 重新解码。interruptions 记录中断总数，issues 保留前 32 条原因。若捕获同时含有完整事务和中断，保留完整结果并标记证据不足。
 - 仅支持普通 7 位地址 0x08–0x77。保留地址、十位寻址和 NACK 后未重新起始就继续传输的数据不纳入完整事务。工具无法从电压单独确定驱动器身份、总线仲裁或寄存器含义。需要单独检查起停时序、线路干扰和目标器件协议。
+
+## 按预期事务核对寄存器读回
+
+先用器件手册确认地址脚、电源状态、寄存器宽度、总线字节顺序和动态字段。触发点放在第一笔预期事务之前，记录至最后一个 STOP 之后。以下[测试计划](../assets/i2c-expect.json)针对合成数据，未对应真实器件。两条命令都从仓库根目录执行，预期返回 0。
+
+```sh
+python3 ee-pcb-layout/scripts/i2c.py ee-pcb-layout/assets/i2c.json \
+  --scope ee-pcb-layout/assets/i2c-read.csv --vdd 3.3 --max-gap-ns 100 \
+  --expect ee-pcb-layout/assets/i2c-expect.json
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/i2c-expect.json --out review
+```
+
+```json
+[
+  [
+    {"address": 80, "write": [18]},
+    {"address": 80, "read": [90]}
+  ]
+]
+```
+
+- 外层数组依次列出完整事务。内层数组的相邻段由重复 START 连接，末尾为 STOP。每段填写十进制 7 位地址及 write 或 read 字节数组。示例要求先写 0x12，再读回 0x5A。若控制器插入 STOP，将出现事务结构差异。
+- 默认地址应答，写数据均 ACK，读数据仅最后一个字节 NACK。可用 address_ack 和 last_ack 布尔值显式覆盖。预期地址无应答时填空数据数组并设 address_ack 为 false。若项目还设置了全局 NACK 数量限制，需同步核对两者是否一致。
+- 默认逐位比较。只对读段允许 masks 数组，每个字节一个 0–255 掩码，比较双方与掩码按位与的结果。比如期望 0x51，实测 0x5A，在掩码 255 下不符，掩码 240 下相符。只有低四位确属不参与验收的动态字段时才应使用后者。掩码 0 仍核对长度和应答。报告保留生效判据，compare.py 会识别同一路径下掩码的变化。
+- --expect 自动启用解码，要求 --max-gap-ns。expectation.compared_count 表示从捕获开头按顺序完成比对的事务数。issues 最多列出前 32 处差异，事务、段和字节从 1 编号。数据差异附带原始值、掩码与该字节首位采样时刻。mismatches 统计全部差异字段。
+- 首次解码中断后停止位置比对，仍保留后续完整解码。已证实的差异和完整事务数量超出计划返回 1。缺失事务或发生中断且无已证实差异时返回 3。不要用额外的轮询事务填补缺失读数。执行前需限定捕获窗口，工具不会自动跳过无关的总线流量。

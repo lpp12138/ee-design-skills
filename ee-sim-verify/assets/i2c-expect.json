@@ -1,0 +1,20 @@
+{
+  "title": "I²C 寄存器读回比对（合成波形）",
+  "checks": [{
+    "id": "BUS-EXPECT",
+    "tool": "i2c",
+    "name": "Fm 组合事务与接收时序",
+    "input_indices": [2],
+    "args": ["../../ee-pcb-layout/assets/i2c.json", "--scope", "../../ee-pcb-layout/assets/i2c-read.csv",
+             "--vdd", "3.3", "--max-gap-ns", "100", "--clock", "--data-hold-ns", "0", "--data-setup", "--expect", "../../ee-pcb-layout/assets/i2c-expect.json"],
+    "evidence": "3.3 V 同步合成采样，步长 100 ns，写入 0x12 后重复 START 读取一个字节",
+    "source": "NXP UM10204 Rev. 7.0 第 3.1 节与表 11，合成测试计划要求 0x50 写 0x12 后读回 0x5A",
+    "metrics": [
+      {"path": "expectation.mismatches", "label": "事务差异", "unit": "处", "max": 0},
+      {"path": "decode.transaction_count", "label": "完整事务", "unit": "个", "min": 1},
+      {"path": "decode.address_nacks", "label": "地址 NACK", "unit": "次", "max": 0},
+      {"path": "decode.write_nacks", "label": "写数据 NACK", "unit": "次", "max": 0},
+      {"path": "decode.reads_without_final_nack", "label": "缺少末位 NACK 的读段", "unit": "段", "max": 0}
+    ]
+  }]
+}

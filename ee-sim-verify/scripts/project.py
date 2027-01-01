@@ -510,6 +510,20 @@ def markdown(report):
                            f'{len(x["data"])} B' + ("" if x["address_ack"] else " 地址 NACK")
                            for x in parts[:8]]
                 details += "<br>" + " → ".join(summary) + (" …" if len(parts) > 8 else "")
+        if spec.get("tool") == "i2c" and row.get("data", {}).get("expectation"):
+            audit = row["data"]["expectation"]
+            details += (f'<br>事务比对 {audit["compared_count"]}/{audit["expected_count"]}，'
+                        f'差异 {audit["mismatches"]} 处')
+            for issue in audit["issues"][:3]:
+                where = f'事务 {issue["transaction"]}'
+                if "segment" in issue:
+                    where += f' 段 {issue["segment"]}'
+                if "byte" in issue:
+                    where += f' 字节 {issue["byte"]}'
+                details += (f'<br>{where} {issue["field"]} 预期 {issue["expected"]}，'
+                            f'实际 {issue["actual"]}，{issue["at_s"]:.9g} s')
+                if "mask" in issue:
+                    details += f'（原值 0x{issue["raw"]:02X}，掩码 0x{issue["mask"]:02X}）'
         if spec.get("tool") == "i2c" and row.get("data", {}).get("data_setup"):
             setup = row["data"]["data_setup"]
             details += (f'<br>SDA 建立时间测量 {setup["count"]} 次，'

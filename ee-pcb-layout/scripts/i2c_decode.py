@@ -3,7 +3,7 @@
 
 class Decoder:
     def __init__(self):
-        self.report = dict(transactions=[], interruptions=0, address_nacks=0,
+        self.report = dict(transactions=[], aligned_count=0, interruptions=0, address_nacks=0,
                            write_nacks=0, read_nacks=0, reads_without_final_nack=0, issues=[])
         self.reset()
 
@@ -40,6 +40,8 @@ class Decoder:
         if stop:
             self.report["transactions"].append(dict(start_s=self.parts[0]["start_s"], stop_s=t,
                                                      segments=self.parts))
+            if not self.report["interruptions"]:
+                self.report["aligned_count"] += 1
             for segment in self.parts:
                 if segment["direction"] == "read" and segment["address_ack"]:
                     if not segment["data"] or segment["data"][-1]["ack"]:

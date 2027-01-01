@@ -78,7 +78,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [数据建立时间示例](ee-pcb-layout/references/i2c.md#测量数据建立时间) 的时钟周期和脉宽均合格，SDA 建立时间却只有 75 ns，比 Fm 要求少 25 ns。[保持时间示例](ee-pcb-layout/references/i2c.md#测量数据保持时间) 演示如何定位 SCL 尚未降到低门限时就已变化的 SDA。
 
-[组合读取示例](ee-pcb-layout/references/i2c.md#从采样波形解码组合读取) 从双通道波形解出 0x50 写入 0x12、重复 START 和读回 0x5A，分别核对地址应答、写入应答和读末位 NACK。
+[组合读取示例](ee-pcb-layout/references/i2c.md#从采样波形解码组合读取) 从双通道波形解出 0x50 写入 0x12、重复 START 和读回 0x5A，分别核对地址应答、写入应答和读末位 NACK。用[寄存器读回比对](ee-pcb-layout/references/i2c.md#按预期事务核对寄存器读回)检查应答正常但地址或数据错误的情况。
 
 ## 从 KiCad 走线估算多负载压降
 

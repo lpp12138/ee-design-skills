@@ -7,6 +7,7 @@ from pathlib import Path
 from i2c_setup import Setup
 from i2c_hold import Hold
 from i2c_decode import Decoder
+from i2c_expect import compare, load_plan
 from i2c_edges import Clock, Coverage, analyze
 
 # UM10204 Table 11: rise max, fall max, rise min (ns), capacitance (pF)
@@ -120,7 +121,7 @@ def line(config, limits, vmax, vmin=None):
                 status="within" if all(checks.values()) else "over")
 
 
-def check(config, scope, vdd, measure_clock=False, max_gap_ns=None, data_setup=False, data_hold_ns=None, decode=False):
+def check(config, scope, vdd, measure_clock=False, max_gap_ns=None, data_setup=False, data_hold_ns=None, decode=False, expect=None):
     mode = config["mode"]
     limits = MODES[mode]
     vmax = number(config["vdd_max_v"])
@@ -134,7 +135,8 @@ def check(config, scope, vdd, measure_clock=False, max_gap_ns=None, data_setup=F
     report = dict(mode=mode, design=design)
     coverage = Coverage(max_gap_ns) if max_gap_ns is not None else None
     hold = Hold(data_hold_ns) if data_hold_ns is not None else None
-    decoder = Decoder() if decode else None
+    plan = load_plan(expect) if expect is not None else None
+    decoder = Decoder() if decode or plan else None
     if decoder and not coverage:
         raise ValueError("--decode requires --max-gap-ns")
     if hold and not coverage:
@@ -153,6 +155,10 @@ def check(config, scope, vdd, measure_clock=False, max_gap_ns=None, data_setup=F
         if decoder:
             report["decode"] = decoder.finish()
             incomplete |= report["decode"]["status"] == "unconfirmed"
+            if plan:
+                audit = report["expectation"] = compare(plan, report["decode"])
+                incomplete |= audit["incomplete"]
+                over |= audit["status"] == "over"
         for name, monitor in (("data_setup", setup), ("data_hold", hold)):
             if monitor is None:
                 continue
@@ -191,6 +197,8 @@ if __name__ == "__main__":
     parser.add_argument("--vdd", type=float, help="Measured pull-up rail in volts")
     parser.add_argument("--max-gap-ns", type=float,
                         help="Break both traces at sampling intervals exceeding this many ns")
+    parser.add_argument("--expect", type=Path,
+                        help="Compare decoded transactions against an ordered JSON plan (implies --decode)")
     parser.add_argument("--decode", action="store_true",
                         help="Decode complete 7-bit transactions with --max-gap-ns")
     parser.add_argument("--data-hold-ns", type=float,
@@ -205,7 +213,7 @@ if __name__ == "__main__":
     if (args.scope is None) != (args.vdd is None):
         parser.error("Supply --scope and --vdd together")
     try:
-        result = check(json.loads(args.config.read_text(encoding="utf-8-sig")), args.scope, args.vdd, args.clock, args.max_gap_ns, args.data_setup, args.data_hold_ns, args.decode)
+        result = check(json.loads(args.config.read_text(encoding="utf-8-sig")), args.scope, args.vdd, args.clock, args.max_gap_ns, args.data_setup, args.data_hold_ns, args.decode, args.expect)
         print(json.dumps(result, indent=2, allow_nan=False))
     except (ValueError, OSError, TypeError, KeyError, ArithmeticError) as exc:
         parser.error(str(exc))
