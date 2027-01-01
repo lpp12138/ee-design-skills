@@ -1,0 +1,13 @@
+Fast-mode SDA, two independent current envelopes at VDDmin
+Vrail rail 0 3.135
+Rslow rail slow 2467.5
+Cslow slow 0 140p IC=0
+Isink slow 0 40u
+Rfast rail fast 2232.5
+Cfast fast 0 100p IC=0
+Isource 0 fast 25u
+.tran 0.25n 6u UIC
+.meas tran slow_s TRIG v(slow) VAL=0.9405 RISE=1 TARG v(slow) VAL=2.1945 RISE=1
+.meas tran fast_s TRIG v(fast) VAL=0.9405 RISE=1 TARG v(fast) VAL=2.1945 RISE=1
+.meas tran high_v FIND v(slow) AT=5.9u
+.end

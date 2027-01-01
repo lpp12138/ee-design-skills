@@ -25,7 +25,66 @@ def interval(values):
     return a, b
 
 
-def line(config, limits, vmax):
+def leakage(config, vmax, vmin, limits, cmin, cmax, lo, hi, vol, iol, tol):
+    # Independent aggregate current magnitudes. At either extreme the relative
+    # shift of the asymptote is largest at the lowest supply.
+    vmin = number(vmin)
+    if not vol < vmin <= vmax:
+        raise ValueError("Require VOL < vdd_min_v <= vdd_max_v")
+    if not isinstance(config, dict) or set(config) != {"into_bus_ua", "out_of_bus_ua"}:
+        raise ValueError("leakage requires into_bus_ua and out_of_bus_ua")
+    for x in config.values():
+        if type(x) not in (int, float) or not math.isfinite(x) or x < 0:
+            raise ValueError("Expected finite nonnegative leakage magnitudes")
+    source = config["into_bus_ua"] * 1e-6
+    drain = config["out_of_bus_ua"] * 1e-6
+    rise, _, minimum, cap = limits
+
+    def edge(r, c, current):
+        headroom = 0.3 * vmin - current * r
+        if headroom <= 0:
+            return math.inf
+        return r * c * 1e-3 * math.log1p(0.4 * vmin / headroom)
+
+    # Rise time increases with R. With current injection it approaches a
+    # finite constant-current charging time, so a lower bound may not exist.
+    def bound(target, c, current, lower):
+        if not target:
+            return 0.0
+        if current < 0 and 0.4 * vmin * c * 1e-3 <= -current * target:
+            return None
+        a, b = 0.0, target / (K * c)
+        while edge(b, c, current) < target:
+            b *= 2
+            if not math.isfinite(b):
+                raise ValueError("Cannot bracket a finite resistance")
+        for _ in range(80):
+            mid = (a + b) / 2
+            if edge(mid, c, current) < target:
+                a = mid
+            else:
+                b = mid
+        return b if lower else a
+
+    budget = iol * 1e-3 - source
+    floor = bound(minimum, cmin, -source, True)
+    lower = None if budget <= 0 or floor is None else max((vmax-vol)/budget, floor)/(1-tol)
+    upper = bound(rise, cmax, drain, False)/(1+tol)
+    fastest, slowest = edge(lo, cmin, -source), edge(hi, cmax, drain)
+    sink = (vmax-vol)/lo + source
+    margin = 0.3*vmin - drain*hi
+    checks = dict(sink=sink <= iol*1e-3, rise_min=fastest >= minimum,
+                  high=margin > 0, rise_max=slowest <= rise, capacitance=cmax <= cap)
+    return dict(nominal_min_ohm=lower, nominal_max_ohm=upper,
+                feasible=lower is not None and lower <= upper and cmax <= cap,
+                rise_min_ns=fastest, rise_max_ns=slowest if margin > 0 else None,
+                sink_at_vol_ma=sink*1e3, high_min_v=vmin-drain*hi,
+                high_margin_v=margin, leakage=config, vdd_min_v=vmin,
+                violations=[name for name, ok in checks.items() if not ok],
+                status="within" if all(checks.values()) else "over")
+
+
+def line(config, limits, vmax, vmin=None):
     rise, _, minimum, cap = limits
     cmin, cmax = interval(config["cb_pf"])
     vol = number(config["vol_max_v"])
@@ -40,6 +99,11 @@ def line(config, limits, vmax):
         raise ValueError("List at least one pull-up in ohms")
     nominal = 1 / sum(1 / number(r) for r in config["pullups_ohm"])
     lo, hi = nominal * (1 - tol), nominal * (1 + tol)
+    if {"into_bus_ua", "out_of_bus_ua"} & config.keys():
+        raise ValueError("Place current bounds inside the line leakage object")
+    if "leakage" in config:
+        return dict(equivalent_ohm=nominal, **leakage(config["leakage"], vmax, vmin,
+                    limits, cmin, cmax, lo, hi, vol, iol, tol))
     sink_floor = 1e3 * (vmax - vol) / iol
     lower = max(sink_floor, minimum / (K * cmin)) / (1 - tol)
     upper = rise / (K * cmax) / (1 + tol)
@@ -57,7 +121,11 @@ def check(config, scope, vdd, measure_clock=False):
     mode = config["mode"]
     limits = MODES[mode]
     vmax = number(config["vdd_max_v"])
-    design = {name: line(config[name], limits, vmax) for name in ("scl", "sda")}
+    if {"leakage", "into_bus_ua", "out_of_bus_ua"} & config.keys():
+        raise ValueError("Specify leakage separately under scl and sda")
+    if "vdd_min_v" in config and number(config["vdd_min_v"]) > vmax:
+        raise ValueError("vdd_min_v must not exceed vdd_max_v")
+    design = {name: line(config[name], limits, vmax, config.get("vdd_min_v")) for name in ("scl", "sda")}
     over = any(row["violations"] for row in design.values())
     incomplete = False
     report = dict(mode=mode, design=design)
