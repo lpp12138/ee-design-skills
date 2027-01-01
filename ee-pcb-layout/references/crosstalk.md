@@ -35,7 +35,7 @@ uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk.kicad_p
 [示例板](../assets/crosstalk.kicad_pcb)的两条线宽均为 0.2 mm，中心线相距 0.6 mm，铜边净距为 0.4 mm。每段原始走线都短于 8 mm，合并后从 X = 13.4 到 26.6 mm 连续并行 13.2 mm，超出预算 5.2 mm。可尝试让 SENSE 提前转弯，再用相同命令核对结果并重跑 DRC。
 
 - `runs` 按长度降序列出满足间距筛选条件的区间。用层名和 `victim_mm`、`aggressor_mm` 给出的两端坐标定位。起止顺序按几何方向统一，不能据此推断驱动端。变线宽时按局部线宽筛选，同一直线对上相接或重叠的合格区间取并集。
-- `min_gap_mm` 仅统计入选区间，无入选区间时为 null。仅计算同层严格平行的直线。近似平行、跨层、弯角端部、焊盘和过孔需另查。圆弧见 `skipped_arcs`，缺少直线的网络见 `missing_straight_nets`。
+- `min_gap_mm` 仅统计入选区间，无入选区间时为 null。默认计算同层严格平行的直线。近似平行可另设角度阈值，跨层、弯角端部、焊盘和过孔需另查。圆弧见 `skipped_arcs`，缺少直线的网络见 `missing_straight_nets`。
 - 示例预期退出码为 1（存在超长区间）。未发现超长区间时，存在上述圆弧或缺失网络返回 3，否则返回 0。输入错误返回 2。有超限时也应检查 `incomplete`。几何筛查无法给出串扰电压。
 
 取得仿真或实测 S4P 后，按[双向串扰测量指南](../../ee-rf/references/coupling.md)检查频变限值，记录端口方向和最差裕量。
@@ -91,3 +91,22 @@ uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk-multi.k
 | union | ALL | 全部受扰线的去重总长及预算判定 |
 
 未设置的预算和对应判定留空。incomplete 为真时回看 JSON 的 skipped_arcs 和 missing_straight_nets。SVG 仅绘制所选网络的直线段，不含过孔、焊盘、圆弧和参考面。
+
+## 近似平行走线的局部净距
+
+当时钟线斜着靠近检测线时，整段长度可能大于真正靠近的部分。用 `--max-angle-deg` 指定两条无向中心线间允许的最大锐角，范围为 0 至小于 90 度。默认 0 保留严格平行模式。以下示例只筛查夹角不超过 3 度的直线，实际项目应按走线约束和信号完整性分析选角。
+
+```sh
+uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk-angle.kicad_pcb \
+  --victim SENSE --aggressor CLK --aggressor DATA --max-angle-deg 3 \
+  --gap-below-mm 0.5 --max-parallel-mm 10 --max-multi-mm 3 \
+  --svg /tmp/angle.svg --csv /tmp/angle.csv
+```
+
+在[合成板](../assets/crosstalk-angle.kicad_pcb)上，SENSE 沿 Y = 15 mm 水平走线。CLK 从 (12, 14.1) 走到 (22, 14.5) mm，夹角约 2.291°。两线宽度均为 0.2 mm，项目净距阈值为 0.5 mm。沿 SENSE 查找距 CLK 中心线垂距小于 0.7 mm 且垂足在 CLK 线段内的部分。
+
+- 进入阈值的 X 坐标为 12 + (0.9 − 0.7 × √(1 + 0.04²)) / 0.04，约为 16.986 mm。
+- 当 X = 21.98 mm 时垂足位于 CLK 末端，计入的 SENSE 长度约为 4.994 mm。DATA 同时靠近的区间从 X = 18 延伸至 21.98 mm，共 3.98 mm，超出 3 mm 预算，命令退出 1。
+- CSV 的 pair 行和 JSON 的 runs 均含 angle_deg。受扰线坐标为筛查区间两端，邻线坐标为对应垂足。按受扰线方向量长度，交换两侧角色可能得到不同结果。反向绘制和共线拆分不影响结果。
+
+此处净距为垂距减去两线半宽之和。超出线段端点的圆头区域未计入。夹角变大时，该几何筛选不能代替串扰仿真。若出现负净距，应先用原生 DRC 排查铜重叠。启用角度检查会增加同层走线配对数量，建议限定目标网络。

@@ -24,14 +24,14 @@ def table(path, report):
         write = csv.writer(stream).writerow
         write(["id", "kind", "layer", "victim", "neighbors_json", "length_mm", "limit_mm", "over",
                "x1_mm", "y1_mm", "x2_mm", "y2_mm", "min_gap_mm", "neighbor_x1_mm", "neighbor_y1_mm",
-               "neighbor_x2_mm", "neighbor_y2_mm", "incomplete"])
+               "neighbor_x2_mm", "neighbor_y2_mm", "angle_deg", "incomplete"])
         def emit(key, kind, item, limit, names):
             a, b = item["victim_mm"]
             c, d = item.get("aggressor_mm", [(None, None)]*2)
             write([key, kind, safe(item["layer"]), safe(report["victim"]),
                    json.dumps(names, ensure_ascii=False) if names else "", item["length_mm"], limit,
                    item["over"] if limit is not None else "", *a, *b, item.get("min_gap_mm"), *c, *d,
-                   report["incomplete"]])
+                   item.get("angle_deg"), report["incomplete"]])
         for key, section in numbered(report):
             emit(key, "section", section, None, section["aggressors"])
         for i, run in enumerate(report["runs"], 1):
@@ -85,7 +85,11 @@ def plot(path, board, report):
         label(x+16, 92, title, 14, muted)
         detail = f"{v:.6g} mm" + (f"   /   {cap:.6g} mm limit" if cap is not None else "")
         label(x+16, 124, detail, 18, red if over else ink, True)
-    label(32, 177, f'Edge gap < {report["gap_below_mm"]:g} mm', 15, muted)
+    angle = report["max_angle_deg"]
+    condition = f'Edge gap < {report["gap_below_mm"]:g} mm'
+    if angle:
+        condition += f"   /   ≤ {angle:g}°"
+    label(32, 177, condition, 15, muted)
     for x, color, title in [(302, blue, "Victim"), (492, "#7894a7", "Neighbor"),
                             (682, orange, "One net"), (884, red, "Multiple nets")]:
         box(x, 165, 22, 10, color)

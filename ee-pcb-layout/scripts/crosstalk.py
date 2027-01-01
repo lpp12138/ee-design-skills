@@ -5,6 +5,7 @@
 """Screen continuous same-layer parallel runs on selected KiCad signal nets."""
 import argparse
 from collections import defaultdict
+from fractions import Fraction
 import json
 import math
 from pathlib import Path
@@ -91,7 +92,42 @@ def exposure(layer, u, v, overlaps, multi_lines):
             names, start = updated, pos
 
 
-def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_multi=None):
+def angled_intervals(groups, layer, victim, direction, clearance, angle, overlaps):
+    """Clip victim points to the source strip with perpendicular feet on the source segment."""
+    u, v = direction
+    n = u*u+v*v
+    for (other_layer, (s, t)), sources in groups.items():
+        if layer != other_layer or (s, t) == direction:
+            continue
+        dot, cross = u*s+v*t, u*t-v*s
+        if not dot or math.degrees(math.atan2(abs(cross), abs(dot))) > angle:
+            continue
+        normal = n*math.hypot(s, t)*1e6
+        for net, spans in sources.items():
+            if net == victim:
+                continue
+            for left, a, b, width in groups[layer, direction][victim]:
+                for right, c, d, other in spans:
+                    # The foot coordinate is (dot*pos + cross*left)/n.
+                    lo, hi = sorted((Fraction(n*q-cross*left, dot) for q in (c, d)))
+                    lo, hi = max(a, lo), min(b, hi)
+                    if lo >= hi:
+                        continue
+                    center = Fraction(dot*left-n*right, cross)
+                    radius = (width+other)/2
+                    extent = Fraction((clearance+radius)*normal)/abs(cross)
+                    lo, hi = max(lo, center-extent), min(hi, center+extent)
+                    if lo >= hi:
+                        continue
+                    distance = max(lo-center, center-hi, 0)*abs(cross)/normal
+                    gap = distance-radius
+                    if gap < clearance-1e-9:
+                        overlaps[net, left, (s, t, right)].append((lo, hi, gap))
+
+
+def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_multi=None, angle=0):
+    if not 0 <= angle < 90:
+        raise ValueError("Expected 0 <= max angle < 90 degrees")
     selected = {victim, *aggressors}
     if victim in aggressors or not all(selected):
         raise ValueError("Specify distinct victim and aggressor net names")
@@ -119,6 +155,8 @@ def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_
     runs, sections, multi = [], [], []
     multi_lines = defaultdict(list)
     for (layer, (u, v)), tracks in groups.items():
+        if victim not in tracks:
+            continue
         unit = math.hypot(u, v)*1e6
         overlaps = defaultdict(list)
         for net, spans in tracks.items():
@@ -127,14 +165,20 @@ def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_
             for (left, a, b, width), (right, c, d, other) in pairs(tracks.get(victim, []), spans):
                 gap = abs(right-left)/unit-(width+other)/2
                 if gap < clearance-1e-9:
-                    overlaps[net, left, right].append((max(a, c), min(b, d), gap))
+                    overlaps[net, left, (u, v, right)].append((max(a, c), min(b, d), gap))
+        if angle:
+            angled_intervals(groups, layer, victim, (u, v), clearance, angle, overlaps)
         sections.extend(exposure(layer, u, v, overlaps, multi_lines))
-        for (net, left, right), intervals in overlaps.items():
+        for (net, left, (s, t, right)), intervals in overlaps.items():
+            dot, cross = u*s+v*t, u*t-v*s
+            degrees = math.degrees(math.atan2(abs(cross), abs(dot)))
             for a, b, gap in merge(intervals):
                 length = (b-a)/unit
                 runs.append(dict(layer=layer, aggressor=net, length_mm=length, min_gap_mm=gap,
                                  victim_mm=[locate(u, v, left, t) for t in (a, b)],
-                                 aggressor_mm=[locate(u, v, right, t) for t in (a, b)],
+                                 angle_deg=degrees,
+                                 aggressor_mm=[locate(s, t, right, Fraction(dot*q+cross*left, u*u+v*v))
+                                               for q in (a, b)],
                                  over=length > budget+1e-9))
     runs.sort(key=lambda x: (-x["length_mm"], x["min_gap_mm"], x["aggressor"], x["layer"], x["victim_mm"]))
     sections.sort(key=lambda s: (s["layer"], s["victim_mm"]))
@@ -153,7 +197,7 @@ def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_
     incomplete = bool(missing or arcs)
     violations = sum(r["over"] for r in runs) + sum(r["over"] for r in multi) + int(total_over)
     return dict(victim=victim, aggressors=sorted(set(aggressors)), gap_below_mm=clearance,
-                max_parallel_mm=budget, missing_straight_nets=missing, skipped_arcs=arcs,
+                max_parallel_mm=budget, max_angle_deg=angle, missing_straight_nets=missing, skipped_arcs=arcs,
                 longest_mm=runs[0]["length_mm"] if runs else 0,
                 min_gap_mm=min((r["min_gap_mm"] for r in runs), default=None),
                 exposed_mm=total, max_exposed_mm=max_exposed, exposure_over=total_over, sections=sections,
@@ -170,6 +214,7 @@ if __name__ == "__main__":
     p.add_argument("--aggressor", action="append", required=True)
     p.add_argument("--gap-below-mm", type=float, required=True)
     p.add_argument("--max-parallel-mm", type=float, required=True)
+    p.add_argument("--max-angle-deg", type=float, default=0, help="Maximum acute angle between centerlines")
     p.add_argument("--max-exposed-mm", type=float, help="Total victim length next to any selected net")
     p.add_argument("--max-multi-mm", type=float, help="Longest continuous run next to at least two distinct nets")
     p.add_argument("--svg", type=Path, help="Layer maps with selected victim sections")
@@ -180,7 +225,7 @@ if __name__ == "__main__":
         if str(board[0]) != "kicad_pcb":
             raise ValueError("Expected kicad_pcb")
         result = analyze(board, args.victim, args.aggressor, args.gap_below_mm, args.max_parallel_mm,
-                         args.max_exposed_mm, args.max_multi_mm)
+                         args.max_exposed_mm, args.max_multi_mm, args.max_angle_deg)
         if args.svg or args.csv:
             from crosstalk_export import export
             export(args, board, result)

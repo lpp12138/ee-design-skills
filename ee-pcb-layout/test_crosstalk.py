@@ -166,3 +166,44 @@ class CrosstalkTests(unittest.TestCase):
             self.assertEqual(table.read_text(), "previous")
             self.solve(EXAMPLE, 2, options=["--svg", "test.kicad_pcb"])
             self.solve(EXAMPLE, 2, options=["--csv", "no-dir/x.csv"])
+
+    def test_angular_clip_and_foot_coordinates(self):
+        text = (ROOT/"assets/crosstalk-angle.kicad_pcb").read_text()
+        self.assertFalse(self.solve(text)["runs"])
+        self.assertFalse(self.solve(text, options=["--max-angle-deg", "2"])["runs"])
+        result = self.solve(text, 1, limit=10, nets=("DATA", "CLK"),
+                            options=["--max-angle-deg", "3", "--max-multi-mm", "3"])
+        self.assertAlmostEqual(result["longest_multi_mm"], 3.98)
+        clk = next(row for row in result["runs"] if row["aggressor"] == "CLK")
+        start = 12+(.9-.7*math.hypot(1, .04))/.04
+        self.assertAlmostEqual(clk["length_mm"], 21.98-start)
+        self.assertAlmostEqual(clk["angle_deg"], math.degrees(math.atan(.04)))
+        self.assertAlmostEqual(clk["victim_mm"][0][0], start)
+        for (x, y), (a, b) in zip(clk["victim_mm"], clk["aggressor_mm"]):
+            self.assertAlmostEqual((x-a)+.04*(y-b), 0)
+            self.assertAlmostEqual(b, 14.1+.04*(a-12))
+        self.assertEqual(clk["aggressor_mm"][1], [22, 14.5])
+        self.assertAlmostEqual(result["exposed_mm"], 28-start)
+
+    def test_angular_resegmentation_and_rotation(self):
+        options = ["--max-angle-deg", "4"]
+        original = board(segment("CLK", "0 .8", "20 .2"), segment("SENSE", "0 0", "20 0"))
+        split = board(segment("CLK", "20 .2", "10 .5"), segment("CLK", "0 .8", "10 .5"),
+                      segment("SENSE", "12 0", "0 0"), segment("SENSE", "12 0", "20 0"))
+        ref = self.solve(original, 1, options=options)
+        self.assertEqual(ref, self.solve(split, 1, options=options))
+        vertical = board(segment("SENSE", "0 20", "0 0"), segment("CLK", ".2 20", ".8 0"))
+        turn = self.solve(vertical, 1, options=options)
+        self.assertAlmostEqual(turn["exposed_mm"], ref["exposed_mm"])
+        self.assertAlmostEqual(turn["min_gap_mm"], ref["min_gap_mm"])
+        self.assertEqual(turn["runs"][0]["aggressor_mm"][0], ref["runs"][0]["aggressor_mm"][0][::-1])
+
+    def test_angular_crossing_and_invalid_angles(self):
+        data = board(segment("SENSE", "-20 0", "20 0"), segment("CLK", "-20 -2", "20 2"),
+                     segment("CLK", "0 -4", "0 4"), segment("CLK", "-20 .4", "20 .5", layer="B.Cu"))
+        result = self.solve(data, 1, options=["--max-angle-deg", "6"])
+        self.assertEqual(len(result["runs"]), 1)
+        self.assertAlmostEqual(result["longest_mm"], 14*math.hypot(1, .1))
+        self.assertAlmostEqual(result["min_gap_mm"], -.2)
+        for bad in ("-1", "90", "nan", "inf"):
+            self.solve(data, 2, options=["--max-angle-deg", bad])
