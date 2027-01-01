@@ -12,7 +12,7 @@ import subprocess
 import tempfile
 
 import sexpdata
-from coupled_load import compare, loads, write_comparison
+from coupled_load import compare, loads, probe_columns, probe_summary, write_comparison
 from coupled_wave import excursions, plot
 from crosstalk import analyze
 from kicad_routes import children, field
@@ -140,6 +140,9 @@ def simulate(cfg, run, edge="rise", driver=None):
     near_line = f'Tnear bn 0 vn 0 Z0={quiet["z0_ohm"]} TD={near*1e-12}' if near else ""
     far_line = f'Tfar bf 0 vf 0 Z0={quiet["z0_ohm"]} TD={far*1e-12}' if far else ""
     boundaries = (" v(bn)" if near else "")+(" v(bf)" if far else "")
+    components, grounds = loads(cfg, receiver, bn, bf)
+    returns = [node for node in grounds.values() if node != "0"]
+    ground_probes = "".join(f" v({node})" for node in returns)
     lead = duration
     deck = f"""Symmetric lossless even and odd mode lines
 Vstep drive 0 PWL(0 {initial} {lead*1e-12} {initial} {(lead+duration)*1e-12} {final})
@@ -150,7 +153,7 @@ Rload {receiver} 0 {positive(cfg["aggressor_far_ohm"])}
 {far_line}
 Rnear {bn} 0 {positive(cfg["victim_near_ohm"])}
 Rfar {bf} 0 {positive(cfg["victim_far_ohm"])}
-{loads(cfg, receiver, bn, bf)}
+{components}
 {convert("n")}
 {convert("f")}
 Teven en 0 ef 0 Z0={positive(cfg["even_ohm"])} TD={even*1e-12}
@@ -159,7 +162,7 @@ Todd on 0 of 0 Z0={positive(cfg["odd_ohm"])} TD={odd*1e-12}
 set numdgt=16
 set wr_singlescale
 tran {step*1e-12} {(lead+stop)*1e-12} 0 {step*1e-12}
-wrdata wave.dat v(an) v(af) v({bn}) v({bf}){pin_probe}{boundaries}{tail_probe}
+wrdata wave.dat v(an) v(af) v({bn}) v({bf}){pin_probe}{boundaries}{tail_probe}{ground_probes}
 quit
 .endc
 .end
@@ -178,13 +181,21 @@ quit
         rows = []
         for line in (path/"wave.dat").read_text().splitlines():
             t, an, af, bn, bf, *extra = map(float, line.split())
-            if len(extra) != sum(map(bool, (pin_probe, near, far, tail_probe))):
+            if len(extra) != len(returns)+sum(map(bool, (pin_probe, near, far, tail_probe))):
                 raise ValueError("Unexpected transient columns")
+            ground_values = extra[-len(returns):] if returns else []
+            if returns:
+                del extra[-len(returns):]
             if quiet:
                 offset = int(bool(pin_probe))
                 inlet = extra.pop(offset) if near else bn
                 outlet = extra.pop(offset) if far else bf
                 extra[offset:offset] = [inlet*1000, outlet*1000]
+            if grounds:
+                tip = extra.pop() if tail else af
+                extra.extend(probe_columns(grounds, ground_values, tip, bn, bf))
+                if tail:
+                    extra.append(tip)
             row = (t*1e12-lead, an, af, bn*1000, bf*1000, *extra)
             if not all(map(math.isfinite, row)) or (rows and not 0 < row[0]-rows[-1][0] <= step*1.01):
                 raise ValueError("Invalid transient data")
@@ -203,6 +214,9 @@ quit
         model.update(driver)
     report = dict(run=run, edge=edge, model_source=cfg["model_source"], model=model, even_ps=even, odd_ps=odd,
                   step_ps=step, observe_ps=stop, sample_node=receiver)
+    if grounds:
+        offset = 5+int(bool(pin_probe))+2*int(bool(quiet))
+        report["probe_readings"] = probe_summary(rows, grounds, offset)
     if pin_probe:
         report["pin_min_v"] = min(row[5] for row in rows)
         report["pin_max_v"] = max(row[5] for row in rows)
@@ -219,6 +233,11 @@ quit
         report[key] = dict(min_mv=min(values), max_mv=max(values), peak_mv=peak[column],
                            peak_ps=peak[0], limit_mv=limit, margin_mv=limit-abs(peak[column]),
                            **excursions(rows, column, limit))
+    for port, key in (("victim_near", "next"), ("victim_far", "fext")):
+        if port in grounds:
+            reading = report["probe_readings"][port]
+            reading["tip_margin_mv"] = report[key]["limit_mv"]-abs(reading["tip_peak_mv"])
+            reading["disagrees_with_pad"] = (reading["tip_margin_mv"] < 0) != (report[key]["margin_mv"] < 0)
     report["sampled_status"] = "over" if any(report[k]["margin_mv"] < 0 for k in ("next","fext")) else "within"
     return report, deck, rows
 
@@ -247,6 +266,8 @@ def save(folder, result, circuit, wave):
             columns.append("driver_pin_v")
         if "boundary" in result:
             columns.extend(["boundary_next_mv", "boundary_fext_mv"])
+        for port in result.get("probe_readings", {}):
+            columns.extend([port+"_ground_mv", port+"_tip_mv"])
         if result["sample_node"] == "rx":
             columns.append("receiver_v")
         writer.writerow(columns)

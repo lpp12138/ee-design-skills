@@ -2,6 +2,7 @@
 from bisect import bisect_left
 from itertools import product
 import csv
+import json
 import math
 
 
@@ -209,6 +210,8 @@ def sweep(cfg, run, spec, folder, simulate, save):
             original = not position or position["position_mm"] == spec["feed"]["installed_mm"]
             if original and nominal and not falling and resistance == installed and duration == cfg["rise_ps"]:
                 baseline = item
+            if "probe_readings" in report:
+                item["probe_readings"] = report["probe_readings"]
             cases.append(item)
             group.append(item)
             if folder:
@@ -231,7 +234,11 @@ def sweep(cfg, run, spec, folder, simulate, save):
         with (folder/"cases.csv").open("w", newline="") as stream:
             writer = csv.DictWriter(stream, fieldnames=list(cases[0]))
             writer.writeheader()
-            writer.writerows(cases)
+            for case in cases:
+                fields = dict(case)
+                if "probe_readings" in case:
+                    fields["probe_readings"] = json.dumps(case["probe_readings"], allow_nan=False)
+                writer.writerow(fields)
     passed = candidates[0]["passed"]
     settings = dict(spec, rise_ps=rises, **timing)
     settings[axis_name] = resistors

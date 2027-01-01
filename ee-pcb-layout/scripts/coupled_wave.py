@@ -89,7 +89,13 @@ def plot(path, report, rows):
         limit = data["limit_mv"]
         peak = data["peak_mv"]
         boundary = report.get("boundary", {}).get(key)
-        scale = 80/max(limit, abs(peak), abs(boundary["peak_mv"]) if boundary else 0)
+        probes = report.get("probe_readings", {})
+        port = "victim_near" if key == "next" else "victim_far"
+        reading = probes.get(port)
+        span = max(limit, abs(peak), abs(boundary["peak_mv"]) if boundary else 0)
+        if reading:
+            span = max(span, abs(reading["ground_peak_mv"]), abs(reading["tip_peak_mv"]))
+        scale = 80/span
         mid = top+145
         label(36, top+16, key.upper()+(" pad" if boundary else "")+"  /  mV", 18, color, bold=True)
         if boundary:
@@ -123,6 +129,13 @@ def plot(path, report, rows):
             index = column+2+int("pin_min_v" in report)
             points = " ".join(f"{x(t):.2f},{mid-v*scale:.2f}" for v, t in envelope(rows, index, x))
             out.append(f'<polyline points="{points}" fill="none" stroke="#647789" stroke-width="2" stroke-dasharray="6 4"/>')
+        if reading:
+            start = 5+int("pin_min_v" in report)+2*int(bool(boundary))+2*list(probes).index(port)
+            for offset, stroke, name, pos in ((0, "#a34900", "Ground", 475), (1, "#006e59", "Tip − ground", 754)):
+                voltage = reading["ground_peak_mv" if not offset else "tip_peak_mv"]
+                label(pos, top+36, f"{name} {voltage:+.5g} mV", 13, stroke, bold=True)
+                points = " ".join(f"{x(t):.2f},{mid-v*scale:.2f}" for v, t in envelope(rows, start+offset, x))
+                out.append(f'<polyline points="{points}" fill="none" stroke="{stroke}" stroke-width="1.8"/>')
         points = " ".join(f"{x(t):.2f},{mid-v*scale:.2f}" for v, t in envelope(rows, column, x))
         out.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.4"/>')
         out.append(f'<circle cx="{x(data["peak_ps"]):.2f}" cy="{mid-peak*scale:.2f}" r="4" fill="{color}"/>')

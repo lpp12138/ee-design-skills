@@ -425,3 +425,29 @@ uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/coupled-route.kicad
 - 根目录保存未接探头的结果，probed 子目录按同一编号保存加载探头后的网表、波形和判定。单次阶跃也可以使用 --probe，工况编号为 step。
 - 根报告的 probe_comparison.masked 列出从不合格变为合格的工况，introduced 列出从合格变为不合格的工况。某一检查的结论变化时，即使整体工况始终不合格，也可在 probe-comparison.csv 的 changed 列查到。delta_mv 为接探头后的裕量减去原板裕量。
 - 该并联 RC 模型只用于估算加载影响。长接地线、电感、频变输入阻抗及前端带宽都可能影响实测波形。板上测量可参考 [Tektronix 探头基础第 5 章](https://download.tek.com/document/02_ABCs-of-Probes-Primer.pdf#page=35)，已有四端口数据时可用[频域接收器模型](../../ee-rf/references/receiver_margin.md)交叉检查。
+
+### 探头接地回路与测点电压
+
+[带接地回路的探头配置](../assets/coupled-ground.json)为探头返回路径串入 `ground_nh` 和 `ground_ohm`。两者均可省略，默认值为 0。输入端电阻、电容仍然并联，参考点改为探头地端。每个探头都使用独立回路。原理可参见 [Tektronix 探头基础图 2.9](https://download.tek.com/document/02_ABCs-of-Probes-Primer.pdf#page=11)。
+
+```sh
+uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/coupled-route.kicad_pcb \
+  ee-pcb-layout/assets/coupled-load.json --sweep ee-pcb-layout/assets/coupled-route.json \
+  --probe ee-pcb-layout/assets/coupled-ground.json --out pair-ground
+```
+
+![加入接地阻抗后的焊盘、探头地端与探头两端电压](../assets/coupled-ground.svg)
+
+查看 probed/case-003。示例在 TP4.1 使用 8 pF、1 MΩ 探头和 12 nH、0.5 Ω 接地回路。FEXT 图中紫色为焊盘对板地电压，棕色为探头地端对板地电压，绿色为探头两端电压。数字取自合成电路，实际参数应来自探头数据和测量夹具。
+
+| 波形 | 有符号绝对峰值 | 峰值时刻 |
+|---|---:|---:|
+| 加载后的焊盘 fext_mv | −38.03 mV | 294.25 ps |
+| 探头地端 victim_far_ground_mv | +43.69 mV | 505.75 ps |
+| 探头两端 victim_far_tip_mv | −9.35 mV | 530.25 ps |
+
+在每个时刻，探头两端电压等于焊盘电压减去探头地端电压。三条曲线的峰值可能发生在不同时间，直接相减峰值会得到错误结果。wave.csv 中各探头返回路径与两端读数统一使用 mV，包括 receiver 测点。
+
+probe-comparison.csv 中 changed 比较未接探头与加载后焊盘的判定。对受扰线探头，disagrees_with_pad 比较探头两端读数与加载后焊盘的判定。本例中，焊盘仍超出 20 mV 限值，探头两端读数却未越界，前者为 False，后者为 True。选型与退出码仍由未接探头的设计决定。
+
+探头两端电压尚未经过仪器前端。该模型不包含多个探头共用地线的耦合、外部磁场拾取、传输电缆及示波器带宽。请用实际接地结构复测，并检查延长观察时间后振铃峰值是否稳定。

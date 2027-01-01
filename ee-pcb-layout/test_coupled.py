@@ -465,6 +465,47 @@ class CoupledTests(unittest.TestCase):
             self.cfg["input_pf"] = invalid
             self.run_case(2)
 
+    def test_return_lead_separates_pad_and_tip(self):
+        self.cfg = json.loads((ROOT/"assets/coupled-load.json").read_text())
+        spec = json.loads((ROOT/"assets/coupled-route.json").read_text())
+        probe = json.loads((ROOT/"assets/coupled-ground.json").read_text())
+        board = (ROOT/"assets/coupled-route.kicad_pcb").read_text()
+        report = self.run_case(board=board, sweep=spec, probe=probe, out=True)
+        case = report["probe_comparison"]["cases"][2]["fext"]
+        self.assertAlmostEqual(case["probed_peak_mv"], -38.03, delta=.25)
+        self.assertAlmostEqual(case["tip_peak_mv"], -9.35, delta=.25)
+        self.assertTrue(case["disagrees_with_pad"])
+        self.assertFalse(case["changed"])
+        folder = self.path/"sim/probed/case-003"
+        with (folder/"wave.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        for r in rows:
+            self.assertAlmostEqual(float(r["victim_far_tip_mv"])+float(r["victim_far_ground_mv"]),
+                                   float(r["fext_mv"]), places=9)
+        self.assertIn("Tip − ground", (folder/"wave.svg").read_text())
+        self.assertIn("Lreturn_victim_far", (folder/"pair.cir").read_text())
+
+    def test_multiple_probes_and_resistive_return(self):
+        probe = {"victim_far": dict(pf=1, ohm=1e6, ground_nh=5),
+                 "receiver": dict(pf=0, ohm=100, ground_ohm=50),
+                 "victim_near": dict(pf=1, ohm=1e6)}
+        self.run_case(probe=probe, out=True)
+        with (self.path/"sim/probed/wave.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertGreater(max(abs(float(r["victim_far_ground_mv"])) for r in rows), 1)
+        for row in rows:
+            self.assertEqual(float(row["victim_near_ground_mv"]), 0)
+            self.assertEqual(float(row["victim_near_tip_mv"]), float(row["next_mv"]))
+            # 100 ohm / 50 ohm divider on the loaded node at every instant.
+            self.assertAlmostEqual(float(row["receiver_tip_mv"]), 2*float(row["receiver_ground_mv"]), places=7)
+            self.assertAlmostEqual(float(row["receiver_ground_mv"])*3, 1000*float(row["aggressor_far_v"]), places=7)
+
+    def test_invalid_probe_ground(self):
+        for patch in (dict(ground_nh=-1), dict(ground_ohm=True), dict(ground_nh="5n"),
+                      dict(ground_ohm=float("nan")), dict(ground_pf=2)):
+            self.run_case(2, probe={"receiver": dict(pf=1, ohm=50, **patch)}, out=True)
+            self.assertFalse((self.path/"sim").exists())
+
     def test_invalid_feed_rejected(self):
         spec = json.loads((ROOT/"assets/coupled-placement.json").read_text())
         for patch in [dict(installed_mm=13), dict(positions_mm=[-1]), dict(positions_mm=[0,0]),

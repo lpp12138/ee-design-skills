@@ -7,7 +7,7 @@ PORTS = ("receiver", "victim_near", "victim_far")
 
 def number(value):
     if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
-        raise ValueError("Expected a finite nonnegative capacitance or resistance")
+        raise ValueError("Expected a finite nonnegative load value")
     return float(value)
 
 
@@ -18,7 +18,7 @@ def loads(cfg, receiver, near, far):
     probes = cfg.get("_bench_probes", {})
     if not isinstance(probes, dict) or set(probes)-set(PORTS):
         raise ValueError("Unknown probe point")
-    parts = []
+    parts, grounds = [], {}
     for port, node in zip(PORTS, (receiver, near, far)):
         cap = number(caps.get(port, 0))
         if cap:
@@ -26,22 +26,54 @@ def loads(cfg, receiver, near, far):
         if port not in probes:
             continue
         spec = probes[port]
-        if not isinstance(spec, dict) or set(spec) != {"pf", "ohm"}:
+        if (not isinstance(spec, dict)
+                or set(spec)-{"ground_nh", "ground_ohm"} != {"pf", "ohm"}):
             raise ValueError("Each probe requires pf and ohm")
         pf, ohm = number(spec["pf"]), number(spec["ohm"])
         if ohm <= 0:
             raise ValueError("Probe resistance must be positive")
-        parts.append(f"Rprobe_{port} {node} 0 {ohm}")
+        nh = number(spec.get("ground_nh", 0))
+        resistance = number(spec.get("ground_ohm", 0))
+        ground = "g_"+port if nh or resistance else "0"
+        grounds[port] = ground
+        parts.append(f"Rprobe_{port} {node} {ground} {ohm}")
         if pf:
-            parts.append(f"Cprobe_{port} {node} 0 {pf*1e-12}")
-    return "\n".join(parts)
+            parts.append(f"Cprobe_{port} {node} {ground} {pf*1e-12}")
+        if nh:
+            mid = "m_"+port if resistance else "0"
+            parts.append(f"Lreturn_{port} {ground} {mid} {nh*1e-9}")
+            ground = mid
+        if resistance:
+            parts.append(f"Rreturn_{port} {ground} 0 {resistance}")
+    return "\n".join(parts), grounds
+
+
+def probe_columns(grounds, values, receiver, near, far):
+    # Keep the terminal voltage separate from the board-referenced pad voltage.
+    pads = dict(zip(PORTS, (receiver, near, far)))
+    readings = []
+    for port, node in grounds.items():
+        g = values.pop(0) if node != "0" else 0.
+        readings.extend((g*1000, (pads[port]-g)*1000))
+    return readings
+
+
+def probe_summary(rows, grounds, offset):
+    results = {}
+    for port in grounds:
+        ground = max(rows, key=lambda r: abs(r[offset]))
+        tip = max(rows, key=lambda r: abs(r[offset+1]))
+        results[port] = dict(ground_peak_mv=ground[offset], ground_peak_ps=ground[0],
+                             tip_peak_mv=tip[offset+1], tip_peak_ps=tip[0])
+        offset += 2
+    return results
 
 
 def compare(bare, loaded, probes):
     def cases(report):
         if "cases" in report:
             return report["cases"]
-        return [dict(id="step", passed=report["sampled_status"] == "within",
+        return [dict(id="step", probe_readings=report.get("probe_readings"), passed=report["sampled_status"] == "within",
                      **{port+"_"+field: report[port][field] for port in ("next", "fext")
                         for field in ("peak_mv", "margin_mv")})]
 
@@ -49,7 +81,8 @@ def compare(bare, loaded, probes):
     for a, b in zip(cases(bare), cases(loaded), strict=True):
         if a["id"] != b["id"]:
             raise ValueError("Mismatched probe cases")
-        item = dict(id=a["id"], bare_passed=a["passed"], probed_passed=b["passed"])
+        item = dict(id=a["id"], bare_passed=a["passed"], probed_passed=b["passed"],
+                    probe_readings=b["probe_readings"])
         checks = ["next", "fext"]
         if "signal_margin_mv" in a:
             checks.append("signal")
@@ -61,6 +94,9 @@ def compare(bare, loaded, probes):
             if name != "signal":
                 peak = name+"_peak_mv"
                 item[name].update(bare_peak_mv=a[peak], probed_peak_mv=b[peak])
+                port = "victim_near" if name == "next" else "victim_far"
+                if port in item["probe_readings"]:
+                    item[name].update(item["probe_readings"][port])
         rows.append(item)
     return dict(probes=probes, probed_status=loaded["sampled_status"],
                 masked=[r["id"] for r in rows if not r["bare_passed"] and r["probed_passed"]],
@@ -71,7 +107,8 @@ def write_comparison(path, comparison):
     with path.open("w", newline="") as stream:
         writer = csv.writer(stream)
         writer.writerow(["id", "check", "bare_passed", "probed_passed", "bare_margin_mv",
-                         "probed_margin_mv", "delta_mv", "bare_peak_mv", "probed_peak_mv", "changed"])
+                         "probed_margin_mv", "delta_mv", "bare_peak_mv", "probed_peak_mv", "changed",
+                         "ground_peak_mv", "tip_peak_mv", "tip_margin_mv", "disagrees_with_pad"])
         for case in comparison["cases"]:
             for check in ("next", "fext", "signal"):
                 if check in case:
@@ -79,4 +116,6 @@ def write_comparison(path, comparison):
                     writer.writerow([case["id"], check, item["bare_margin_mv"] >= 0,
                                      item["probed_margin_mv"] >= 0, item["bare_margin_mv"],
                                      item["probed_margin_mv"], item["delta_mv"], item.get("bare_peak_mv"),
-                                     item.get("probed_peak_mv"), item["changed"]])
+                                     item.get("probed_peak_mv"), item["changed"],
+                                     item.get("ground_peak_mv"), item.get("tip_peak_mv"),
+                                     item.get("tip_margin_mv"), item.get("disagrees_with_pad")])
