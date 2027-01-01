@@ -6,6 +6,7 @@ import math
 from fractions import Fraction
 from pathlib import Path
 
+from emi_background import check as check_background
 from emi_peaks import band_result, margin_result
 from prescan import analyze, number, receiver_check
 from prescan_uncertainty import CorrelationTable, combine, correlations, validate_psd
@@ -191,6 +192,7 @@ def compare(a):
             return math.hypot(sigma(x), sigma(y)), None
     rows, issues = [], []
     frequencies = before.keys() | after.keys() | missing0.keys() | missing1.keys()
+    background = check_background(a, cfg, other, before, after, frequencies)
     reserve = reserve_check(after, u1, frequencies, a.require_after_reserve)
     for f in sorted(frequencies):
         if f not in u0 or f not in u1:
@@ -231,10 +233,18 @@ def compare(a):
     margins = [margin_result(rule, rows, issues, u0, u1, a.reserve_db) for rule in a.margin_band]
     violations = len(failed) + sum(b["status"] == "over" for b in bands+margins)
     pending = bool(issues or uncertain or any(b["status"] in ("incomplete", "uncertain") for b in bands+margins))
+    if background:
+        affected = set(background["affected_hz"])
+        pending |= bool(affected)
+        for row in rows:
+            row["background_review"] = row["hz"] in affected
+        for band in bands+margins:
+            band["background_review_hz"] = [f for f in background["affected_hz"]
+                                            if band["lo_hz"] <= f <= band["hi_hz"]]
     if reserve["required"]:
         violations += len(reserve["failed_hz"])
         pending |= bool(reserve["uncertain_hz"] or reserve["unavailable_hz"])
-    return dict(after_reserve_check=reserve, before=base, after=revised, profile=cfg, after_profile=other if a.after_profile else None,
+    return dict(background=background, after_reserve_check=reserve, before=base, after=revised, profile=cfg, after_profile=other if a.after_profile else None,
                 cross_correlations=cross, shared=sorted(shared), unit=cfg["unit"],
                 reserve_db=a.reserve_db, min_reduction_db=a.min_reduction_db, compared=len(rows),
                 rows=rows, issues=issues, failed_hz=failed, uncertain_hz=uncertain,
@@ -259,6 +269,8 @@ if __name__ == "__main__":
     parser.add_argument("--reserve-db", type=number, default=0)
     parser.add_argument("--require-after-reserve", action="store_true",
                         help="Also require the revised sweep to meet the absolute reserve including uncertainty")
+    parser.add_argument("--ambient-pair", nargs=2, type=Path, metavar=("BEFORE_OFF", "AFTER_OFF"))
+    parser.add_argument("--min-on-off-db", type=number, help="Minimum powered minus background reading in dB")
     model = parser.add_mutually_exclusive_group(required=True)
     model.add_argument("--shared", action="append", help="Component ID identical across both sweeps, repeatable")
     model.add_argument("--cross-correlations", type=Path, help="JSON rows [before_id, after_id, rho] or frequency table")

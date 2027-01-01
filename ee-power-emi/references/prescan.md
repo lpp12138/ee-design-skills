@@ -381,3 +381,18 @@ python3 ee-power-emi/scripts/emi_change.py \
 JSON 的 after_reserve_check 按改板后的独立预算计算，worst 选择扣除预留后下界最小的点。上下界分别为名义裕量减预留再减、加扩展不确定度。下界非负为满足，上界小于零为未满足，跨界列入 uncertain_hz。缺少改板后读数或无法评价的点列入 unavailable_hz。即使缺少改板前数据或跨采集校准，仍保留可用的改板后判定。CSV 中 unpaired 行也可有 after_reserve 及上下界。
 
 启用联合检查后，任一明确失败使退出码为 1，同时缺证据时保留 incomplete 标志。没有明确失败但仍有跨界或缺测点时退出 3。复测计划将跨界点放入 after_reserve_uncertain_hz 供人工核对，不自动重复采集。violations 统计未满足的判据数，同一频点可以触发多条判据。两次均未测的频点仍需由项目扫频计划约束。
+
+### 改板前后分别核对关机背景
+
+按[开关机对照方法](#对照开机谱与关机背景)为两次开机测量分别采集关机谱。保留相同端接、位置和接收机设置，记录测量时间。用 `--ambient-pair 原板关机.csv 改板关机.csv` 指定两份独立背景，再用 `--min-on-off-db` 指定开机减关机读数的最低允许差值。四份采集文件必须独立。每侧使用对应的校准配置，有接收机字段时逐点核对实际设置，包括驻留时间。
+
+在仓库根目录运行[四份频谱项目](../../ee-sim-verify/assets/emi-background-project.json)。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/emi-background-project.json --out /tmp/emi-bg
+python3 ee-sim-verify/scripts/retest.py /tmp/emi-bg.json --out /tmp/emi-bg-requests.csv
+```
+
+合成示例的 6 dB 仅是项目筛查要求。60 MHz 的改板后开机读数为 47 dBµV，关机为 45 dBµV，差值仅 2 dB。120 MHz 缺少改板后背景。项目退出 3，复测表为 60 MHz 安排改板后开机与关机各一次，为 120 MHz 只安排改板后关机一次。设置不符时先复核关机记录。通过筛查仅表示读数差达到指定值，不能证明干扰源或排除环境变化。
+
+开关机差值按名义读数计算，不对数相减推算设备独立发射，也不改变开机电平、降幅或绝对裕量。与 prescan.py 针对限值的背景余量检查分开使用。JSON 的 background.affected_hz 和每段的 background_review_hz 标记受影响频点，CSV 的 before_off_delta_db、after_off_delta_db 保留两侧读数差。存在背景问题时报告 incomplete，若有明确的开机判据失败仍退出 1。应在受控环境复测后再归因。

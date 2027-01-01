@@ -465,3 +465,62 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(report["after_reserve_check"]["evaluated"], 7)
         self.assertEqual(report["after_reserve_check"]["failed_hz"], [60e6])
         self.assertTrue(report["incomplete"])
+
+    def background_args(self):
+        self.after = (ASSETS/"prescan-improved.csv").read_text()
+        for side in ("before", "after"):
+            (self.tmp/f"{side}-off.csv").write_text((ASSETS/f"prescan-{side}-off.csv").read_text())
+        return SHARED+["--ambient-pair", "before-off.csv", "after-off.csv", "--min-on-off-db", "6"]
+
+    def test_background_changes_and_retest(self):
+        args = self.background_args()
+        data = self.compare(args+["--csv", "bg.csv", "--svg", "bg.svg",
+                                  "--peak-band", "30e6", "120e6", "15e6", "-10"], code=3)
+        self.assertEqual(data["background"]["affected_hz"], [60e6, 120e6])
+        self.assertEqual(data["peak_bands"][0]["background_review_hz"], [60e6, 120e6])
+        self.assertEqual(data["rows"][2]["reduction_db"], 3)
+        self.assertTrue(data["rows"][2]["background_review"])
+        with (self.tmp/"bg.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(float(rows[2]["after_off_delta_db"]), 2)
+        self.assertEqual(rows[-1]["after_off_issue"], "ambient_missing")
+        self.assertIn("On/off contrast", (self.tmp/"bg.svg").read_text())
+        summary, requests = self.retest(args, 0, [30e6], 0)
+        self.assertEqual(summary["requests"], 3)
+        self.assertEqual(requests, [(60e6, "after", "ambient_contrast", "after.csv"),
+                                    (60e6, "after_off", "ambient_contrast", "after-off.csv"),
+                                    (120e6, "after_off", "ambient_missing", "after-off.csv")])
+
+    def test_background_keeps_absolute_failure(self):
+        args = self.background_args()
+        data = self.compare(args+["--require-after-reserve"])
+        self.assertEqual(data["after_reserve_check"]["failed_hz"], [60e6])
+        self.assertTrue(data["incomplete"])
+        off = self.tmp/"after-off.csv"
+        off.write_text(off.read_text().replace("60,45", "60,41")+"120,20\n")
+        self.assertEqual(self.compare(args, code=0)["background"]["affected_hz"], [])
+
+    def test_background_receiver_and_aliases(self):
+        args = self.background_args()
+        for options in (args[:-2], SHARED+args[-2:], args[:-1]+["-1"],
+                        args+["--csv", "after-off.csv"]):
+            self.compare(options, code=2)
+        for name in ("before-off.csv", "after.csv"):
+            self.compare(SHARED+["--ambient-pair", "before-off.csv", name, "--min-on-off-db", "6"], code=2)
+        self.cfg = json.loads((ASSETS/"receiver.json").read_text())
+        self.cfg["uncertainty"] = dict(k=2, components=[dict(id="rx", source="reading", standard_db=.4)])
+        self.before = self.after = "Hz,dBuV,Detector,RBW_Hz,Dwell_ms\n150000,43,PK,9000,12\n"
+        (self.tmp/"before-off.csv").write_text(self.before.replace(",43,", ",20,"))
+        (self.tmp/"after-off.csv").write_text(self.before.replace(",43,", ",20,").replace(",12", ",13"))
+        result = self.compare(["--independent"]+args[-5:], code=3, target=-2)
+        issue = result["background"]["stages"]["after_off"]["issues"][0]
+        self.assertEqual(issue["fields"], ["dwell_ms"])
+        self.assertEqual(issue["reason"], "ambient_settings")
+
+    def test_background_gap_planning_keeps_existing_off(self):
+        args = self.background_args()
+        path = self.tmp/"before-off.csv"
+        path.write_text(path.read_text().replace("45,18", "40,19\n45,18"))
+        self.compare(args, code=3)
+        _, requests = self.retest(args, 0, [40e6], 0)
+        self.assertEqual([r[1] for r in requests if r[0] == 40e6], ["before", "after", "after_off"])

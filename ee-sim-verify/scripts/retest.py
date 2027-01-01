@@ -21,6 +21,7 @@ def separate(row):
         stages.update(data.get("attenuation",{}).get("floors",{}))
     elif tool == "emi_change":
         stages = {k: data[k] for k in ("before", "after")}
+        stages.update((data.get("background") or {}).get("stages", {}))
     elif tool == "cascade":
         stages = {str(i): stage for i, stage in enumerate(data["stages"], 1)}
     elif tool in ("deembed", "transducer", "feed", "osl") or (tool=="match_loss" and "inputs" in data):
@@ -152,6 +153,8 @@ def additions(rows, step=None, origin=0, ceiling=math.inf):
     anchors.update(point["hz"] for point in unrated)
     paired_hz = {p["hz"] for row in rows if row["spec"].get("tool") == "emi_change"
                  for p in row["data"]["issues"]}
+    paired_hz.update(f for row in rows if row["spec"].get("tool") == "emi_change"
+                     for f in (row["data"].get("background") or {}).get("affected_hz", []))
     anchors.update(paired_hz)
     ambient = {p["hz"] for row in rows if row["spec"].get("tool") == "prescan"
                for p in row["data"].get("ambient", {}).get("issues", [])}
@@ -325,6 +328,13 @@ def change_plan(data):
         requests[issue["hz"]] = tasks
         if manual:
             review.append(issue)
+    for stage, meta in (data.get("background") or {}).get("stages", {}).items():
+        for issue in meta["issues"]:
+            tasks = requests.setdefault(issue["hz"], {})
+            why = "receiver_status" if "status" in issue.get("fields", []) else issue["reason"]
+            tasks[stage] = why
+            if why == "ambient_contrast":
+                tasks[stage.removesuffix("_off")] = why
     return requests, review
 
 
@@ -407,10 +417,13 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
             flagged = {"input":set(row["data"].get("invalid_status_hz",[]))}
             for stage,meta in (("ambient",background),("attenuation",repeat),*repeat.get("floors",{}).items()):
                 flagged[stage] = {p["hz"] for p in meta.get("issues",[]) if "status" in p.get("fields",[])}
+            known_off = {stage: set(meta["valid_hz"]) for stage, meta in
+                         (row["data"].get("background") or {}).get("stages", {}).items()
+                         } if row["spec"]["tool"] == "emi_change" else {}
             paired.append((set(background.get("valid_hz", [])),
                            {p["hz"]: p["reason"] for p in background.get("issues", [])},
                            set(repeat.get("valid_hz", [])),
-                           {p["hz"]: p["reason"] for p in repeat.get("issues", [])},floors,insufficient,flagged,changes))
+                           {p["hz"]: p["reason"] for p in repeat.get("issues", [])},floors,insufficient,flagged,changes,known_off))
         counts[key] = 0
         for f, reason in additions(rows,*planning):
             if f is None:
@@ -419,7 +432,7 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
                 unresolved[key] = reason
                 continue
             for path, inputs, present, instrument, metadata in zip(paths, stages, seen, instruments, paired):
-                off, issues, valid, shifts, floors, insufficient, flagged, changes = metadata
+                off, issues, valid, shifts, floors, insufficient, flagged, changes, known_off = metadata
                 pitch,first,last = instrument
                 invalid_floor = any(f in bad for _,bad in floors.values())
                 low_floor_margin = shifts.get(f) == "attenuation_floor" and (not invalid_floor or f in insufficient)
@@ -429,6 +442,8 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
                         if stage not in changes[f]:
                             continue
                         why = changes[f][stage]
+                    elif f in known_off.get(stage, ()):
+                        continue
                     elif stage in floors:
                         known,bad = floors[stage]
                         if f in bad:

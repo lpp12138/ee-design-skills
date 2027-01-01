@@ -1,0 +1,58 @@
+{
+  "title": "改板前后开关机背景复核（合成数据）",
+  "checks": [
+    {
+      "id": "EMI-BG",
+      "name": "检查开关机电平差和改板降幅",
+      "tool": "emi_change",
+      "args": [
+        "../../ee-power-emi/assets/prescan.csv",
+        "../../ee-power-emi/assets/prescan-improved.csv",
+        "../../ee-power-emi/assets/prescan-budget.json",
+        "--min-reduction-db",
+        "0",
+        "--reserve-db",
+        "3",
+        "--shared",
+        "antenna",
+        "--shared",
+        "cable",
+        "--shared",
+        "amplifier",
+        "--shared",
+        "pad",
+        "--ambient-pair",
+        "../../ee-power-emi/assets/prescan-before-off.csv",
+        "../../ee-power-emi/assets/prescan-after-off.csv",
+        "--min-on-off-db",
+        "6"
+      ],
+      "sweep": {
+        "required_hz": [
+          30000000,
+          120000000
+        ],
+        "max_gap_hz": 15000000
+      },
+      "source": "示例要求逐点不恶化，开关机电平差至少 6 dB",
+      "evidence": "假设只有接收机读数误差在两次采集间独立",
+      "metrics": [
+        {
+          "path": "worst.lower_db",
+          "unit": "dB",
+          "label": "最小改善量下界"
+        },
+        {
+          "path": "background.stages.before_off.worst.on_minus_off_db",
+          "unit": "dB",
+          "label": "改板前最小开关机电平差"
+        },
+        {
+          "path": "background.stages.after_off.worst.on_minus_off_db",
+          "unit": "dB",
+          "label": "改板后最小开关机电平差"
+        }
+      ]
+    }
+  ]
+}
