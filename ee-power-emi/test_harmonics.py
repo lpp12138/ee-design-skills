@@ -1,3 +1,4 @@
+import csv
 import json
 from pathlib import Path
 import subprocess
@@ -239,3 +240,50 @@ class HarmonicsTests(unittest.TestCase):
             screen(path, 3, joint_mix=keys)
         with self.assertRaises(ValueError):
             screen(path, 3, joint=keys, mix_order=3, joint_mix=keys)
+
+    def test_retest_holdout_and_csv(self):
+        path = ROOT/"assets/harmonics-retest.csv"
+        command = [sys.executable, ROOT/"scripts/harmonics.py", path, "--max-order", "10",
+                   "--mix-order", "3", "--retest-padding-hz", "1000", "--retest-csv", self.path]
+        proc = subprocess.run(command, text=True, capture_output=True)
+        self.assertEqual(proc.returncode, 1)
+        windows = json.loads(proc.stdout)["retest"]["windows"]
+        self.assertEqual([w["span_hz"] for w in windows[:2]], [[18500, 21500], [28500, 31500]])
+        with self.path.open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertEqual(len(rows), 4)
+        for row, window in zip(rows, windows):
+            self.assertEqual(json.loads(row["targets_json"]), window["targets"])
+            self.assertEqual([float(row["start_hz"]), float(row["stop_hz"])], window["span_hz"])
+        saved = self.path.read_bytes()
+        self.assertEqual(subprocess.run(command, capture_output=True).returncode, 2)
+        self.assertEqual(saved, self.path.read_bytes())
+        complete = screen(ROOT/"assets/harmonics-mix.csv", 10, mix_order=3, padding=1000)
+        self.assertFalse(complete["retest"]["windows"])
+        for track in complete["tracks"]:
+            lo, hi = track["measured_hz"]["C"]
+            self.assertTrue(any(w["span_hz"][0] <= lo and hi <= w["span_hz"][1]
+                                and any(t["track"] == track["id"] for t in w["targets"])
+                                for w in windows))
+
+    def test_retest_merge_by_state(self):
+        self.path.write_text(HEADER+CLOCKS+"source,f,C,110,1\npeak,x,A,200,1\npeak,y,A,202,1\n")
+        plan = screen(self.path, 4, padding=10)["retest"]
+        self.assertEqual([w["state"] for w in plan["windows"]], ["B", "C"])
+        for window in plan["windows"]:
+            self.assertEqual(window["span_hz"], [189, 232])
+            self.assertEqual(len(window["targets"]), 4)
+
+    def test_retest_no_candidate(self):
+        self.path.write_text(HEADER+CLOCKS+"source,f,C,110,1\npeak,x,A,135,1\npeak,x,B,190,1\n")
+        plan = screen(self.path, 4, padding=0)["retest"]
+        self.assertEqual(plan["unresolved"], [dict(track="x", state="C", reason="no_candidate")])
+        self.assertFalse(plan["windows"])
+        with self.assertRaises(ValueError):
+            screen(self.path, 4, padding=-1)
+
+    def test_retest_cross_zero(self):
+        self.path.write_text(HEADER+CLOCKS+"source,g,A,130,1\nsource,g,B,110,1\npeak,x,A,30,0\n")
+        windows = screen(self.path, 2, mix_order=2, padding=1)["retest"]["windows"]
+        self.assertEqual(windows[0]["span_hz"], [0, 3])
+        self.assertEqual(windows[0]["targets"][0]["kind"], "mix")

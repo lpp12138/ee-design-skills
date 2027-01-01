@@ -147,7 +147,62 @@ def mixed_lines(series, sources, limit):
     return matches
 
 
-def screen(path, max_order, joint=None, mix_order=None, joint_mix=None):
+def outward(lo, hi):
+    """Keep decimal bounds enclosed when converting the planned span to floats."""
+    a, b = float(lo), float(hi)
+    return [math.nextafter(a, -math.inf) if a > lo else a,
+            math.nextafter(b, math.inf) if b < hi else b]
+
+
+def retest(tracks, peaks, sources, padding):
+    if padding < 0:
+        raise ValueError("Retest padding must be nonnegative")
+    jobs, unresolved = {}, []
+    for track in tracks:
+        key = track["id"]
+        models = [("harmonic", {c["source"]: c["order"]}) for c in track["candidates"]]
+        models.extend(("mix", c["coefficients"]) for c in track.get("mix_candidates", []))
+        if track["fixed_hz"] is not None:
+            models.append(("fixed", {}))
+        for state in track["missing_states"]:
+            if not models:
+                unresolved.append(dict(track=key, state=state, reason="no_candidate"))
+            for kind, terms in models:
+                if terms:
+                    left = sum(min(n*x for x in sources[k][state]) for k, n in terms.items())
+                    right = sum(max(n*x for x in sources[k][state]) for k, n in terms.items())
+                    lo, hi = max(0, left, -right), max(abs(left), abs(right))
+                else:
+                    lo = max(v[0] for v in peaks[key].values())
+                    hi = min(v[1] for v in peaks[key].values())
+                evidence = dict(track=key, kind=kind, coefficients=terms, predicted_hz=outward(lo, hi))
+                jobs.setdefault(state, []).append((max(0, lo-padding), hi+padding, evidence))
+    windows = []
+    for state, entries in sorted(jobs.items()):
+        merged = []
+        for lo, hi, evidence in sorted(entries, key=lambda r: r[:2]):
+            if merged and lo <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], hi)
+                merged[-1][2].append(evidence)
+            else:
+                merged.append([lo, hi, [evidence]])
+        for lo, hi, evidence in merged:
+            windows.append(dict(state=state, span_hz=outward(lo, hi), targets=evidence))
+    return dict(padding_hz=float(padding), windows=windows, unresolved=unresolved)
+
+
+def export_retest(path, plan):
+    with path.open("x", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["state", "start_hz", "stop_hz", "status", "targets_json"])
+        for window in plan["windows"]:
+            writer.writerow([window["state"], *window["span_hz"], "planned",
+                             json.dumps(window["targets"], ensure_ascii=False)])
+        for gap in plan["unresolved"]:
+            writer.writerow([gap["state"], "", "", gap["reason"], json.dumps([gap], ensure_ascii=False)])
+
+
+def screen(path, max_order, joint=None, mix_order=None, joint_mix=None, padding=None):
     if not 1 <= max_order <= 10000:
         raise ValueError("max-order must be 1 to 10000")
     if joint_mix is not None and (joint is not None or mix_order is None):
@@ -210,6 +265,8 @@ def screen(path, max_order, joint=None, mix_order=None, joint_mix=None):
         else:
             from harmonic_fit import mixed_fit
         report["joint"] = mixed_fit(joint_mix, tracks, peaks, sources)
+    if padding is not None:
+        report["retest"] = retest(tracks, peaks, sources, value(str(padding)))
     return report
 
 
@@ -220,9 +277,16 @@ def main():
     parser.add_argument("--mix-order", type=int, help="Also screen two-source sums and differences up to this total order")
     parser.add_argument("--joint", nargs="+", metavar="PEAK", help="Fit distinct harmonic tracks together")
     parser.add_argument("--joint-mix", nargs="+", metavar="PEAK", help="Fit harmonics and mixes together")
+    parser.add_argument("--retest-padding-hz", help="Plan missing peak searches with this extra span on each side")
+    parser.add_argument("--retest-csv", type=Path, help="Write missing peak search windows to a new CSV")
     args = parser.parse_args()
     try:
-        report = screen(args.observations, args.max_order, args.joint, args.mix_order, args.joint_mix)
+        if args.retest_csv and (args.retest_padding_hz is None or args.retest_csv.suffix.lower() != ".csv"):
+            parser.error("Use --retest-csv with --retest-padding-hz and a new .csv file")
+        report = screen(args.observations, args.max_order, args.joint, args.mix_order, args.joint_mix,
+                        args.retest_padding_hz)
+        if args.retest_csv:
+            export_retest(args.retest_csv, report["retest"])
         print(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2))
     except (ValueError, InvalidOperation, OSError, csv.Error) as exc:
         parser.error(str(exc))
