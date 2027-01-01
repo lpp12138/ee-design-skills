@@ -367,3 +367,48 @@ class ChangeTests(unittest.TestCase):
         self.assertEqual(result["peak_bands"][0]["blocked_hz"], [60e6])
         self.compare(SHARED+["--peak-band", "1", "1", "1", "0"], code=2)
         self.compare(SHARED+["--peak-band", "1", "2", "0", "0"], code=2)
+
+    def test_peak_and_worst_margin_separate(self):
+        self.after = (ASSETS/"prescan-margin.csv").read_text()
+        args = SHARED+["--peak-band", "30e6", "120e6", "15e6", "3",
+                       "--margin-band", "30e6", "120e6", "15e6", "3",
+                       "--csv", "margin.csv", "--svg", "margin.svg"]
+        result = self.compare(args, target=-8, code=3)
+        band = result["margin_bands"][0]
+        self.assertEqual(result["peak_bands"][0]["after"]["hz"], [45e6])
+        self.assertEqual(result["peak_bands"][0]["status"], "uncertain")
+        self.assertEqual(band["after"]["hz"], [60e6])
+        self.assertEqual(band["after"]["reserve_status"], "uncertain")
+        self.assertEqual(band["status"], "within")
+        self.assertEqual(band["gain_db"], 7)
+        self.assertAlmostEqual(band["after"]["lower_db"], 4-2*math.sqrt(.94))
+        self.assertIn("Hz margin gain", (self.tmp/"margin.svg").read_text())
+        with (self.tmp/"margin.csv").open() as stream:
+            row = list(csv.DictReader(stream))[2]
+        self.assertEqual(float(row["limit"]), 44)
+        self.assertEqual(float(row["before_margin_db"]), -3)
+        self.assertEqual(float(row["after_margin_db"]), 4)
+
+    def test_constant_limit_margin_equivalence(self):
+        self.cfg["limits"] = [[30e6, 120e6, 55, 55, "linear"]]
+        self.after = (ASSETS/"prescan-shift.csv").read_text()
+        rule = ["30e6", "120e6", "15e6", "4"]
+        result = self.compare(SHARED+["--margin-band", *rule, "--peak-band", *rule], target=-15)
+        self.assertEqual(result["violations"], 2)
+        margin, peak = result["margin_bands"][0], result["peak_bands"][0]
+        self.assertEqual(margin["gain_db"], peak["reduction_db"])
+        for key in ("lower_db", "upper_db", "nominal_shift_hz"):
+            self.assertAlmostEqual(margin[key], peak[key])
+        self.assertEqual(margin["after"]["reserve_status"], "within")
+
+    def test_uncertain_margin_and_local_retest(self):
+        args = SHARED+["--margin-band", "30e6", "120e6", "15e6", "7"]
+        self.compare(args, target=-5, code=3)
+        summary, rows = self.retest(args, -5, [30e6], 3)
+        self.assertFalse(rows)
+        self.assertEqual(summary["change_issues"]["EMI-CHANGE"][0]["uncertain_margins"][0]["gain_db"], 7)
+        args = SHARED+["--margin-band", "45e6", "60e6", "8e6", "2"]
+        result = self.compare(args, target=-5, code=3)
+        self.assertIsNone(result["margin_bands"][0]["gain_db"])
+        summary, rows = self.retest(args, -5, [30e6], 0)
+        self.assertEqual([r[0] for r in rows], [52.5e6, 52.5e6])

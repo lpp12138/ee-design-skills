@@ -52,3 +52,23 @@ def band_result(rule, rows, issues, before, after):
     shift = y["hz"][0]-x["hz"][0] if len(x["hz"]) == len(y["hz"]) == 1 else None
     return dict(result, before=x, after=y, nominal_shift_hz=shift,
                 reduction_db=reduction, lower_db=low, upper_db=high, status=status)
+
+
+def margin_result(rule, rows, issues, before, after, reserve):
+    """The increase of minimum margin equals the decrease of maximum excess."""
+    lo, hi = rule[:2]
+    excess = [dict(hz=p["hz"], before_level=-p["before_margin_db"],
+                   after_level=-p["after_margin_db"], lower_db=p["lower_db"], upper_db=p["upper_db"])
+              for p in rows if lo <= p["hz"] <= hi]
+    band = band_result(rule, excess, issues, before, after)
+    band["min_gain_db"] = band.pop("min_reduction_db")
+    band["gain_db"] = band.pop("reduction_db")
+    for side in ("before", "after"):
+        extreme = band[side]
+        if extreme is None:
+            continue
+        low, high = -extreme["upper"], -extreme["lower"]
+        band[side] = dict(margin_db=-extreme["level"], lower_db=low, upper_db=high,
+                          hz=extreme["hz"], possible_hz=extreme["possible_hz"],
+                          reserve_status="within" if low >= reserve else "over" if high < reserve else "uncertain")
+    return band

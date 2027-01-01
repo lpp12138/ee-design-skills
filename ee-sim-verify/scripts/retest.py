@@ -193,7 +193,7 @@ def additions(rows, step=None, origin=0, ceiling=math.inf):
                 limits.append(limit)
         anchors.update(edges)
     bands = [b for row in rows if row["spec"].get("tool") == "emi_change"
-             for b in row["data"].get("peak_bands", [])]
+             for field in ("peak_bands", "margin_bands") for b in row["data"].get(field, [])]
     for band in bands:
         lo, hi, spacing = (band[k] for k in ("lo_hz", "hi_hz", "max_gap_hz"))
         if not all(map(valid, (lo, hi, spacing))) or not 0 < lo < hi or not spacing:
@@ -389,11 +389,12 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
                 data = row["data"]
                 changes, review = change_plan(data)
                 uncertain_bands = [b for b in data.get("peak_bands", []) if b["status"] == "uncertain"]
-                if review or data["uncertain_hz"] or uncertain_bands:
+                uncertain_margins = [b for b in data.get("margin_bands", []) if b["status"] == "uncertain"]
+                if review or data["uncertain_hz"] or uncertain_bands or uncertain_margins:
                     unresolved[key] = "review_emi_change"
                     change_issues.setdefault(key, []).append(dict(
                         report=str(path), issues=review, uncertain_hz=data["uncertain_hz"],
-                        uncertain_bands=uncertain_bands))
+                        uncertain_bands=uncertain_bands, uncertain_margins=uncertain_margins))
             background = row["data"].get("ambient", {}) if row["spec"]["tool"] == "prescan" else {}
             repeat = row["data"].get("attenuation", {}) if row["spec"]["tool"] == "prescan" else {}
             floors = {stage:(set(meta["valid_hz"]),{p["hz"]:p["reason"] for p in meta["issues"]})

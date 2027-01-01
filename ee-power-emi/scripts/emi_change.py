@@ -6,7 +6,7 @@ import math
 from fractions import Fraction
 from pathlib import Path
 
-from emi_peaks import band_result
+from emi_peaks import band_result, margin_result
 from prescan import analyze, number, receiver_check
 from prescan_uncertainty import CorrelationTable, combine, correlations, validate_psd
 
@@ -194,6 +194,7 @@ def compare(a):
         rows.append(dict(hz=f, before_raw=x["raw"], after_raw=y["raw"],
                          before_correction_db=x["correction_db"], after_correction_db=y["correction_db"],
                          before_level=x["level"], after_level=y["level"],
+                         limit=x["limit"], before_margin_db=x["margin_db"], after_margin_db=y["margin_db"],
                          before_reserve=u0[f]["status"], after_reserve=u1[f]["status"],
                          reduction_db=delta, expanded_db=expanded, lower_db=low, upper_db=high,
                          status=status, dwell_ms=x.get("observed", {}).get("dwell_ms")))
@@ -208,15 +209,16 @@ def compare(a):
     failed = [r["hz"] for r in rows if r["status"] == "over"]
     uncertain = [r["hz"] for r in rows if r["status"] == "uncertain"]
     bands = [band_result(rule, rows, issues, u0, u1) for rule in a.peak_band]
-    violations = len(failed) + sum(b["status"] == "over" for b in bands)
-    pending = bool(issues or uncertain or any(b["status"] in ("incomplete", "uncertain") for b in bands))
+    margins = [margin_result(rule, rows, issues, u0, u1, a.reserve_db) for rule in a.margin_band]
+    violations = len(failed) + sum(b["status"] == "over" for b in bands+margins)
+    pending = bool(issues or uncertain or any(b["status"] in ("incomplete", "uncertain") for b in bands+margins))
     return dict(before=base, after=revised, profile=cfg, after_profile=other if a.after_profile else None,
                 cross_correlations=cross, shared=sorted(shared), unit=cfg["unit"],
                 reserve_db=a.reserve_db, min_reduction_db=a.min_reduction_db, compared=len(rows),
                 rows=rows, issues=issues, failed_hz=failed, uncertain_hz=uncertain,
                 frequency_hz=[r["hz"] for r in rows], receiver_dwell_ms=[r["dwell_ms"] for r in rows],
                 worst=min(rows, key=lambda r: r["lower_db"], default=None),
-                peak_bands=bands, violations=violations, incomplete=pending,
+                peak_bands=bands, margin_bands=margins, violations=violations, incomplete=pending,
                 sampled_status="over" if violations else "unconfirmed" if pending else "within")
 
 
@@ -229,6 +231,9 @@ if __name__ == "__main__":
     parser.add_argument("--peak-band", type=number, nargs=4, action="append", default=[],
                         metavar=("START_HZ", "STOP_HZ", "MAX_GAP_HZ", "MIN_DB"),
                         help="Also require reduction of the sampled band maximum, repeatable")
+    parser.add_argument("--margin-band", type=number, nargs=4, action="append", default=[],
+                        metavar=("START_HZ", "STOP_HZ", "MAX_GAP_HZ", "MIN_GAIN_DB"),
+                        help="Also require improvement of the minimum sampled limit margin, repeatable")
     parser.add_argument("--reserve-db", type=number, default=0)
     model = parser.add_mutually_exclusive_group(required=True)
     model.add_argument("--shared", action="append", help="Component ID identical across both sweeps, repeatable")

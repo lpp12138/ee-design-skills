@@ -9,7 +9,7 @@ import tempfile
 def table(path, report):
     columns = ["hz", "unit", "min_reduction_db", "reserve_db", "before_raw", "after_raw",
                "before_correction_db", "after_correction_db", "before_level", "after_level",
-               "reduction_db", "expanded_db", "lower_db", "upper_db", "status",
+               "limit", "before_margin_db", "after_margin_db", "reduction_db", "expanded_db", "lower_db", "upper_db", "status",
                "before_reserve", "after_reserve", "dwell_ms", "shared", "cross_correlations", "cross_bounds_hz", "cross_weight", "issue"]
     meta = {key: report[key] for key in ("unit", "min_reduction_db", "reserve_db")}
     meta["shared"] = json.dumps(report["shared"], ensure_ascii=False)
@@ -38,7 +38,7 @@ def plot(path, report):
     step *= next(m for m in (1, 2, 2.5, 5, 10) if 6*m*step >= high-low)
     lo, hi = math.floor(low/step-.1), math.ceil(high/step+.1)
     bottom = 154+44*len(rows)
-    bands = report.get("peak_bands", [])
+    bands = report.get("peak_bands", []) + report.get("margin_bands", [])
     height = bottom+104+34*len(bands)
     ink, muted, blue = "#17324a", "#49657b", "#2557ba"
     states = {"within": ("#007861", "Met"), "over": ("#b42342", "Miss"),
@@ -88,13 +88,17 @@ def plot(path, report):
           f'     After reserve = separate {report["reserve_db"]:g} dB requirement.', muted, 14)
     for i, band in enumerate(bands):
         y = bottom+103+i*34
-        label(30, y, f'{band["lo_hz"]:g}–{band["hi_hz"]:g} Hz peak', weight=700)
+        margin = "min_gain_db" in band
+        title = "margin gain" if margin else "peak"
+        label(30, y, f'{band["lo_hz"]:g}–{band["hi_hz"]:g} Hz {title}', weight=700)
         if band["status"] == "incomplete":
             label(380, y, "Incomplete coverage", muted)
             continue
         color, status = states[band["status"]]
-        label(380, y, f'{band["reduction_db"]:+.4g} dB   [{band["lower_db"]:.4g}, {band["upper_db"]:.4g}]')
-        label(740, y, f'Target ≥ {band["min_reduction_db"]:g} dB')
+        value = band["gain_db"] if margin else band["reduction_db"]
+        goal = band["min_gain_db"] if margin else band["min_reduction_db"]
+        label(380, y, f'{value:+.4g} dB   [{band["lower_db"]:.4g}, {band["upper_db"]:.4g}]')
+        label(740, y, f'Target ≥ {goal:g} dB')
         label(967, y, status, color, weight=700)
     path.write_text("\n".join(out+["</svg>", ""]), encoding="utf-8")
 

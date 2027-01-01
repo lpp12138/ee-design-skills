@@ -1,0 +1,73 @@
+{
+  "title": "频段最高电平与最差裕量（合成数据）",
+  "checks": [
+    {
+      "id": "EMI-MARGIN",
+      "name": "核对最差裕量改善量",
+      "tool": "emi_change",
+      "args": [
+        "../../ee-power-emi/assets/prescan.csv",
+        "../../ee-power-emi/assets/prescan-margin.csv",
+        "../../ee-power-emi/assets/prescan-budget.json",
+        "--min-reduction-db",
+        "-8",
+        "--reserve-db",
+        "3",
+        "--shared",
+        "antenna",
+        "--shared",
+        "cable",
+        "--shared",
+        "amplifier",
+        "--shared",
+        "pad",
+        "--peak-band",
+        "30e6",
+        "120e6",
+        "15e6",
+        "3",
+        "--margin-band",
+        "30e6",
+        "120e6",
+        "15e6",
+        "3"
+      ],
+      "sweep": {
+        "required_hz": [
+          30000000,
+          120000000
+        ],
+        "max_gap_hz": 15000000
+      },
+      "source": "峰值降幅和最差裕量改善量均要求达到 3 dB，单点最多恶化 8 dB",
+      "evidence": "假设只有接收机读数误差在两次采集间独立",
+      "metrics": [
+        {
+          "path": "peak_bands.0.reduction_db",
+          "unit": "dB",
+          "label": "峰值降幅"
+        },
+        {
+          "path": "margin_bands.0.before.margin_db",
+          "unit": "dB",
+          "label": "原最差裕量"
+        },
+        {
+          "path": "margin_bands.0.after.margin_db",
+          "unit": "dB",
+          "label": "改板后最差裕量"
+        },
+        {
+          "path": "margin_bands.0.gain_db",
+          "unit": "dB",
+          "label": "裕量改善量"
+        },
+        {
+          "path": "margin_bands.0.lower_db",
+          "unit": "dB",
+          "label": "改善量下界"
+        }
+      ]
+    }
+  ]
+}
