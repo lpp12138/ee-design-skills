@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from xml.etree import ElementTree
 
-from scripts.coupled_scope import capture, coverage
+from scripts.coupled_scope import capture, capture_plan, coverage, repeat_scan
 from scripts.coupled_sweep import intersect, valid_centers, window_minimum
 from scripts.coupled_wave import envelope, excursions
 
@@ -527,6 +527,44 @@ class CoupledTests(unittest.TestCase):
         for x, expected in ((windows[0][1], 1), (windows[1][0], -1)):
             self.assertAlmostEqual(2-.4*(x-1+math.exp(-x)), expected)
 
+    def test_repeat_coverage_including_short_records(self):
+        trials = repeat_scan(coverage([(1, 3)], 10, 4), 3)
+        self.assertEqual(trials[1]["no_sample_ps"], 2)
+        self.assertEqual(trials[1]["below_or_equal_ps"], 4)
+        self.assertEqual(trials[1]["detected_ps"], 4)
+        self.assertEqual(trials[2]["no_sample_ps"], 0)
+        self.assertAlmostEqual(trials[2]["uncovered_ps"], 4)
+
+    def test_repeat_plan_across_cases(self):
+        def case(key, windows):
+            scope = dict(repeat_scan=repeat_scan(coverage(windows, 12, 12), 3))
+            return dict(id=key, probe_readings={"victim_far": dict(scope=scope)})
+
+        a = case("a", [(0, 3), (4, 7), (8, 11)])
+        b = case("b", [(1, 5)])
+        c = case("c", [])
+        plan = capture_plan([a, b, c])["victim_far"]
+        self.assertEqual(plan["no_detectable_window"], ["c"])
+        self.assertEqual(plan["recommended"]["offsets_ps"], [0, 4, 8])
+        self.assertEqual(plan["recommended"]["worst_uncovered_ps"], 3)
+        self.assertEqual(capture_plan([a])["victim_far"]["recommended"]["count"], 2)
+        self.assertIsNone(capture_plan([c])["victim_far"]["recommended"])
+
+    def test_repeat_scan_against_shifted_samples(self):
+        windows = [(0, 1.3), (3.7, 4.1), (8.7, 10)]
+        for trial in repeat_scan(coverage(windows, 10, 10), 7):
+            offsets = [i*trial["spacing_ps"] for i in range(trial["count"])]
+            hits = sum(any(a <= (phase+offset)%10 < b for offset in offsets for a, b in windows)
+                       for phase in ((i+.5)/1000 for i in range(10000)))
+            self.assertAlmostEqual(trial["detected_ps"], hits/1000, delta=.01)
+
+    def test_repeat_invalid_budget(self):
+        spec = dict(bandwidth_ghz=4, sample_gsps=10, phases_ps=[0])
+        for value in (0, -1, True, 33, 1.0):
+            with self.assertRaises(ValueError):
+                capture([(0, 0), (100, 1)], 1, dict(spec, max_acquisitions=value), .5)
+        self.run_case(2, probe={"receiver": dict(pf=1, ohm=1e6, scope=dict(spec, max_acquisitions=2))})
+
     def test_invalid_scope(self):
         for patch in (dict(bandwidth_ghz=True), dict(sample_gsps=0), dict(phases_ps=[]),
                       dict(phases_ps=[0, 0]), dict(phases_ps=[100]), dict(phases_ps=[-1]),
@@ -545,6 +583,13 @@ class CoupledTests(unittest.TestCase):
         case = report["probe_comparison"]["cases"][2]["fext"]
         scope = case["scope"]
         self.assertLess(case["bare_margin_mv"], 0)
+        plan = report["probe_comparison"]["capture_plan"]["victim_far"]
+        self.assertEqual(plan["recommended"]["offsets_ps"], [0, 100])
+        self.assertEqual(plan["recommended"]["worst_uncovered_ps"], 0)
+        with (self.path/"sim/capture-plan.csv").open() as f:
+            options = list(csv.DictReader(f))
+        self.assertEqual(len(options), 16)
+        self.assertEqual([r["count"] for r in options if r["recommended"] == "True"], ["2"]*4)
         info = scope["phase_coverage"]
         self.assertAlmostEqual(info["below_or_equal_ps"], 56.88, delta=1)
         with (self.path/"sim/probe-comparison.csv").open() as f:

@@ -66,9 +66,58 @@ def coverage(intervals, period, stop):
                 below_or_equal_ps=max(0., available-width), no_sample_ps=period-available)
 
 
+def repeat_scan(info, budget):
+    """N equally spaced captures fold the unknown initial phase onto a T/N cell."""
+    period = info["period_ps"]
+    available = period-info["no_sample_ps"]
+    trials = []
+    for count in range(1, budget+1):
+        step = period/count
+        folded = coverage(info["detected_windows_ps"], step, step)
+        width = folded["detected_ps"]
+        # Integrate over all N identical cells, keeping short records separate.
+        empty = count*max(0., step-available)
+        missed = count*max(0., min(step, available)-width)
+        trials.append(dict(count=count, spacing_ps=step, detected_ps=min(period, count*width),
+                           no_sample_ps=empty, below_or_equal_ps=missed, uncovered_ps=empty+missed))
+    return trials
+
+
+def capture_plan(cases):
+    """Choose one repeat count per port across all cases with detectable excursions."""
+    plans = {}
+    for port in ("victim_near", "victim_far"):
+        scans = [(case["id"], case["probe_readings"][port]["scope"]["repeat_scan"])
+                 for case in cases if "repeat_scan" in
+                 (case.get("probe_readings") or {}).get(port, {}).get("scope", {})]
+        if not scans:
+            continue
+        active = [(key, scan) for key, scan in scans if scan[0]["detected_ps"] > 0]
+        plan = dict(no_detectable_window=[key for key, scan in scans if not scan[0]["detected_ps"]],
+                    evaluated_cases=[key for key, _ in active], recommended=None)
+        plans[port] = plan
+        if not active:
+            continue
+        options = []
+        for i in range(len(active[0][1])):
+            key, scan = max(active, key=lambda pair: pair[1][i]["uncovered_ps"])
+            trial = scan[i]
+            options.append(dict(count=i+1, worst_case=key, spacing_ps=trial["spacing_ps"],
+                                worst_uncovered_ps=trial["uncovered_ps"]))
+        best = min(options, key=lambda r: (r["worst_uncovered_ps"], r["count"]))
+        plan["options"] = options
+        plan["recommended"] = dict(best, offsets_ps=[i*best["spacing_ps"] for i in range(best["count"])])
+    return plans
+
+
 def capture(rows, column, scope, limit=None, writer=None, port=None):
-    if not isinstance(scope, dict) or set(scope) != {"bandwidth_ghz", "sample_gsps", "phases_ps"}:
+    if not isinstance(scope, dict) or set(scope)-{"max_acquisitions"} != {"bandwidth_ghz", "sample_gsps", "phases_ps"}:
         raise ValueError("Expected bandwidth_ghz, sample_gsps and phases_ps")
+    budget = scope.get("max_acquisitions", 1)
+    if type(budget) is not int or not 1 <= budget <= 32:
+        raise ValueError("max_acquisitions must be an integer from 1 to 32")
+    if "max_acquisitions" in scope and limit is None and writer is None:
+        raise ValueError("Repeat planning requires a victim probe with a noise limit")
     bw, rate, phases = (scope[k] for k in ("bandwidth_ghz", "sample_gsps", "phases_ps"))
     if any(type(x) not in (int, float) or not 0 < x < math.inf for x in (bw, rate)):
         raise ValueError("Expected positive finite scope bandwidth and sample rate")
@@ -132,6 +181,8 @@ def capture(rows, column, scope, limit=None, writer=None, port=None):
                    max_abs_peak_mv=max(abs(r["peak_mv"]) for r in scans))
     if limit is not None:
         summary["phase_coverage"] = coverage(intervals, period, stop)
+        if "max_acquisitions" in scope:
+            summary["repeat_scan"] = repeat_scan(summary["phase_coverage"], budget)
         summary["filtered_over"] = abs(peak) > limit
         summary["over_phases_ps"] = [s["phase_ps"] for s in scans if abs(s["peak_mv"]) > limit]
     return summary

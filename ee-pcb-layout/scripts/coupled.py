@@ -13,7 +13,7 @@ import tempfile
 
 import sexpdata
 from coupled_load import compare, loads, probe_columns, probe_summary, write_comparison
-from coupled_scope import capture, write_samples
+from coupled_scope import capture, capture_plan, write_samples
 from coupled_wave import excursions, plot
 from crosstalk import analyze
 from kicad_routes import children, field
@@ -342,6 +342,10 @@ if __name__ == "__main__":
                 paired = analyze_case(dict(cfg, _bench_probes=probes), run, spec, evidence,
                                       folder/"probed" if folder else None)
                 result["probe_comparison"] = compare(result, paired, probes)
+                comparison = result["probe_comparison"]
+                plans = capture_plan(comparison["cases"])
+                if plans:
+                    comparison["capture_plan"] = plans
                 if folder:
                     write_comparison(folder/"probe-comparison.csv", result["probe_comparison"])
             output = encode(result)

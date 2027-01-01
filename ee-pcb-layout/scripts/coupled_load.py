@@ -104,6 +104,21 @@ def compare(bare, loaded, probes):
                 cases=rows)
 
 def write_comparison(path, comparison):
+    if "capture_plan" in comparison:
+        with path.with_name("capture-plan.csv").open("w", newline="") as stream:
+            writer = csv.writer(stream)
+            writer.writerow(["port", "id", "count", "spacing_ps", "detected_ps",
+                             "below_or_equal_ps", "no_sample_ps", "uncovered_ps", "recommended"])
+            for port, plan in comparison["capture_plan"].items():
+                selected = plan["recommended"]
+                for case in comparison["cases"]:
+                    scan = case["probe_readings"][port]["scope"]["repeat_scan"]
+                    for trial in scan:
+                        writer.writerow([port, case["id"], trial["count"], trial["spacing_ps"],
+                                         trial["detected_ps"], trial["below_or_equal_ps"],
+                                         trial["no_sample_ps"], trial["uncovered_ps"],
+                                         bool(selected and trial["count"] == selected["count"]
+                                              and case["id"] in plan["evaluated_cases"])])
     fields = ("period_ps", "detected_ps", "below_or_equal_ps", "no_sample_ps")
     with path.open("w", newline="") as stream:
         writer = csv.writer(stream)
