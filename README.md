@@ -102,9 +102,9 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 定位跨缝走线
 
-[参考铜覆盖检查](ee-pcb-layout/references/guide.md#检查参考铜覆盖) 按 KiCad 已保存的填充区域投影走线。示例板经 KiCad 原生重铺和 DRC 后，仍能检出 DP 中间 2 mm 的参考铜缺口。图中红色为缺少覆盖的部分。此检查仅给出几何证据。
+[参考铜覆盖检查](ee-pcb-layout/references/guide.md#检查参考铜覆盖) 按 KiCad 已保存的填充区域投影走线。示例板经 KiCad 原生重铺和 DRC 后，仍能检出 DP 中间 2 mm 的参考铜缺口。红色段缺少覆盖，紫色虚线沿地铜绕行 8 mm，比缺口弦长多出 6 mm。虚线仅表示几何路径。
 
-![地铜缺口与两条走线](ee-pcb-layout/assets/split.svg)
+![地铜缺口与两条走线](ee-pcb-layout/assets/split-detour.svg)
 
 ## 比较接收机灵敏度
 

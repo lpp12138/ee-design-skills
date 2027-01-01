@@ -512,6 +512,14 @@ def markdown(report):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
+        if spec.get("tool") == "return_path" and row.get("data", {}).get("detour_requested"):
+            for name, net in row["data"]["nets"].items():
+                if net.get("gaps"):
+                    details += f'<br>{cell(name)} 中心线缺口 {len(net["gaps"])} 处'
+                    if net["max_extra_mm"] is not None:
+                        details += f'，已求解路径最大几何增量 {net["max_extra_mm"]:.5g} mm'
+                    if net["unrouted_gaps"]:
+                        details += f'，未求得同层路径 {net["unrouted_gaps"]} 处'
         if spec.get("tool") == "tia" and row.get("data", {}).get("criteria", {}).get("diode_cases"):
             installed = row["data"]["installed"]
             noise = installed["cases"][installed["worst"]["noise_uv"]["case_index"]]

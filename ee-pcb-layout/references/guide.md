@@ -70,15 +70,31 @@ python3 scripts/delay.py routes.csv --limit-ps 12
 从技能目录执行，--net 可以重复，--svg 可省略。示例预期退出 1。
 
 ```sh
-uv run scripts/return_path.py assets/split.kicad_pcb --layer F.Cu --reference-layer B.Cu --reference-net GND --net DP --net DM --svg coverage.svg
+uv run scripts/return_path.py assets/split.kicad_pcb --layer F.Cu --reference-layer B.Cu --reference-net GND --net DP --net DM --detour --svg coverage.svg
 ```
 
-![测试板的参考层投影，DP 中间红色段缺少地铜，DM 完整覆盖](../assets/split.svg)
+![测试板的参考层投影，DP 中间红色段缺少地铜，DM 完整覆盖](../assets/split-detour.svg)
 
 - 绿色为同层同网已填充的区域并集，蓝色为走线投影，红色为投影未覆盖部分。坐标为 KiCad 文件中的绝对毫米位置。DP 的中心线从 (14,10) 至 (16,10) 跨过缺口，缺少投影面积约 0.4 mm²。DM 在本例全程覆盖。两个名字仅作演示，样板没有设计成耦合差分对。
 - 按直线和三点圆弧中心线计算 uncovered_mm 和 gaps。按实际半线宽加 --extra-mm 扩展成圆端投影，默认外扩量为零。uncovered_area_mm2 按每个网络的投影并集统计，uncovered_bounds_mm 为各未覆盖区域的 [最小 x, 最小 y, 最大 x, 最大 y]。哪怕中心线全部覆盖，投影边缘也可能落在铜面外。弧线采用弦逼近，--arc-error-mm 默认 0.001 mm，边缘交叠很小时减小误差并回到原板复核。
 - 返回 0 代表指定投影被填充覆盖，1 表示存在未覆盖部分，2 表示输入或执行错误，3 表示缺少目标走线或参考填充。部分网络已发现缺口且其他网络无法判定时，返回 1 并给出 incomplete=true。
 - 投影仅处理指定层上保存的 filled_polygon。不能反映焊盘、走线、过孔本身对参考层的补铜，无法判断孤岛的实际连接、跨层回流、阻抗变化或电磁发射。不要用覆铜外边界代替填充。对孔洞和热焊盘周围的发现应结合 Gerber 和网络连通性复查。板上存在多个参考面时分别分析。
+
+### 比较跨缝位置的同层绕行距离
+
+[TI SLLA414A 第 3 节](https://www.ti.com/lit/an/slla414a/slla414a.pdf#page=7) 说明参考面开缝如何迫使高频回流绕行。用 `--detour` 在每段中心线缺口的两个端点之间搜索同层填充内的最短折线。图中紫色虚线沿槽壁向下 3 mm、横向 2 mm、向上 3 mm，合计 8 mm。相对两端 2 mm 直线距离多出 6 mm。即使找到绕行路径，跨缝仍然超限。
+
+每段结果见 `gaps[].detour`。路径计算把端点和多边形顶点相连，仅保留完全落在同一填充多边形内或边界上的线段，再搜索最短路径。对弧线，`extra_mm` 以端点弦长为基准。每个网络的 `max_extra_mm` 只统计已求解路径，没有结果时为 null。先看 `unrouted_gaps`，逐项检查原因。
+
+| 状态 | 审板时如何处理 |
+|---|---|
+| routed | 按 path_mm 回到板上定位绕行处，优先尝试移动信号线消除跨缝 |
+| separate_fills | 缺口两端在不同填充多边形，检查过孔和其他层的连接 |
+| unanchored | 至少一个端点未落在填充上，检查分段、板边和数值精度 |
+| vertex_limit | 该多边形含孔洞合计超过 256 个顶点，跳过可见性搜索 |
+| unresolved | 未得到可靠路径，人工复查填充边界 |
+
+此距离按零宽度线计算，允许沿铜边行走。它不能证明铜颈宽度足够，也不能直接换算成电感、回流电流密度、时延或辐射。每条走线段独立检查，缺口跨越多段时不会自动拼接。
 
 ## 核对换层回流过孔
 

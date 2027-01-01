@@ -10,12 +10,14 @@ BOARD = (ROOT / "assets/split.kicad_pcb").read_text()
 
 
 class CoverageTests(unittest.TestCase):
-    def check(self, text=BOARD, names=("DP", "DM"), code=1, extra=0, drc=None):
+    def check(self, text=BOARD, names=("DP", "DM"), code=1, extra=0, drc=None, detour=False):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "test.kicad_pcb")
             path.write_text(text)
             cmd = ["uv", "run", ROOT / "scripts/return_path.py", path, "--layer", "F.Cu",
                    "--reference-layer", "B.Cu", "--reference-net", "GND", "--extra-mm", str(extra)]
+            if detour:
+                cmd.extend(["--detour","--svg",Path(tmp,"view.svg")])
             if drc:
                 report = Path(tmp, "drc.json")
                 report.write_text(json.dumps(drc))
@@ -25,6 +27,8 @@ class CoverageTests(unittest.TestCase):
             result = subprocess.run(cmd, capture_output=True, text=True)
             self.assertEqual(result.returncode, code, result.stderr)
             self.assertEqual(path.read_text(), text)
+            if detour:
+                self.svg = Path(tmp,"view.svg").read_text()
             return json.loads(result.stdout)
 
     def test_island_prevents_coverage_claim(self):
@@ -68,3 +72,41 @@ class CoverageTests(unittest.TestCase):
         nets = self.check(text)["nets"]
         self.assertEqual(nets["DP"]["uncovered_mm"], 4)
         self.assertEqual(nets["DM"]["uncovered_mm"], 0)
+
+    def test_detour_not_clearance(self):
+        nets = self.check(detour=True)["nets"]
+        self.assertEqual(nets["DP"]["status"],"over")
+        route = nets["DP"]["gaps"][0]["detour"]
+        self.assertEqual(route["path_mm"],[[14,10],[14,13],[16,13],[16,10]])
+        self.assertEqual(route["length_mm"],8)
+        self.assertEqual(nets["DP"]["max_extra_mm"],6)
+        self.assertIn("DP geometric detour 8 mm",self.svg)
+        self.assertIsNone(nets["DM"]["max_extra_mm"])
+        self.assertNotIn("detour",self.check()["nets"]["DP"]["gaps"][0])
+
+    def test_no_path_through_separate_fills(self):
+        text = BOARD.split("(filled_polygon")[0]+"""(filled_polygon (layer "B.Cu")
+          (pts (xy 8 8) (xy 14 8) (xy 14 18) (xy 8 18)))
+          (filled_polygon (layer "B.Cu")
+          (pts (xy 16 8) (xy 22 8) (xy 22 18) (xy 16 18)))))"""
+        dp = self.check(text,detour=True)["nets"]["DP"]
+        self.assertEqual(dp["unrouted_gaps"],1)
+        self.assertEqual(dp["gaps"][0]["detour"]["status"],"separate_fills")
+        self.assertIsNone(dp["max_extra_mm"])
+        self.assertNotIn("<polyline",self.svg)
+
+    def test_unanchored_segment_not_snapped(self):
+        dp = self.check(BOARD.replace("(start 10 10)","(start 15 10)"),detour=True)["nets"]["DP"]
+        self.assertEqual(dp["gaps"][0]["detour"]["status"],"unanchored")
+
+    def test_hole_prefers_shorter_side(self):
+        text = BOARD.split("(filled_polygon")[0]+"""(filled_polygon (layer "B.Cu") (pts
+          (xy 8 8) (xy 13 9) (xy 13 13) (xy 17 13) (xy 17 9) (xy 13 9)
+          (xy 8 8) (xy 22 8) (xy 22 18) (xy 8 18)))))"""
+        route = self.check(text,detour=True)["nets"]["DP"]["gaps"][0]["detour"]
+        self.assertEqual(route["path_mm"],[[13,10],[13,9],[17,9],[17,10]])
+
+    def test_vertex_limit_explicit(self):
+        points = " ".join(f"(xy {8+i/50} 18)" for i in range(259,0,-1))
+        dp = self.check(BOARD.replace("(xy 8 18)",points+" (xy 8 18)"),detour=True)["nets"]["DP"]
+        self.assertEqual(dp["gaps"][0]["detour"]["status"],"vertex_limit")

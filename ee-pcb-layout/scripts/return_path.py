@@ -4,6 +4,7 @@
 # ///
 """Project selected KiCad tracks onto saved copper zone fills on one reference layer."""
 import argparse
+import heapq
 import json
 import math
 from pathlib import Path
@@ -94,6 +95,46 @@ def centerline(item, tolerance):
                                   for t in angles), end])
 
 
+def detour(copper, gap):
+    """Shortest zero-width path on one closed polygon between the two gap edges."""
+    start, end = gap["start_mm"], gap["end_mm"]
+    a, b = sh.Point(start), sh.Point(end)
+    if not copper.covers(a) or not copper.covers(b):
+        return dict(status="unanchored")
+    poly = next((p for p in parts(copper, "Polygon") if p.covers(a) and p.covers(b)), None)
+    if poly is None:
+        return dict(status="separate_fills")
+    # The shortest polygonal path bends only at vertices. Bound the cost
+    # before constructing any visibility edges on a detailed board.
+    count = sh.get_num_coordinates(poly)-1-len(poly.interiors)
+    if count > 256:
+        return dict(status="vertex_limit", vertices=int(count))
+    nodes = {xy for ring in [poly.exterior, *poly.interiors] for xy in list(ring.coords)[:-1]}
+    nodes.update([start,end])
+    sh.prepare(poly)
+    queue = [(0.,start)]
+    distance, previous = {start:0.}, {}
+    while queue:
+        length, point = heapq.heappop(queue)
+        if point not in nodes:
+            continue
+        nodes.remove(point)
+        if point == end:
+            path = [end]
+            while path[-1] != start:
+                path.append(previous[path[-1]])
+            return dict(status="routed", path_mm=path[::-1], length_mm=length,
+                        chord_mm=math.dist(start,end), extra_mm=max(0.,length-math.dist(start,end)))
+        for target in nodes:
+            candidate = length+math.dist(point,target)
+            if (candidate < distance.get(target,math.inf)
+                    and poly.covers(sh.LineString([point,target]))):
+                distance[target] = candidate
+                previous[target] = point
+                heapq.heappush(queue,(candidate,target))
+    return dict(status="unresolved")
+
+
 def overlay(destination, copper, traces, report):
     from xml.etree.ElementTree import Element, SubElement, ElementTree
     root = Element("svg", xmlns="http://www.w3.org/2000/svg", viewBox="0 0 960 680")
@@ -132,6 +173,15 @@ def overlay(destination, copper, traces, report):
             draw(projection.difference(copper), "#dc3d28", name+" outside fill")
             x, y, _, _ = projection.bounds
             text(x*scale+dx, y*scale+dy-7, name)
+            for gap in report["nets"][name]["gaps"]:
+                route = gap.get("detour", {})
+                if route.get("status") == "routed":
+                    points = " ".join(f"{u*scale+dx:.4f},{v*scale+dy:.4f}" for u,v in route["path_mm"])
+                    node = SubElement(root, "polyline", points=points, stroke="#7533a0", fill="none",
+                                      **{"stroke-width":"3","stroke-dasharray":"7 4"})
+                    SubElement(node,"title").text = f'{name} geometric detour {route["length_mm"]:.4g} mm'
+        if report.get("detour_requested"):
+            text(755, 75, "Dashed: fill path")
     ElementTree(root).write(destination, encoding="utf-8", xml_declaration=True)
 
 
@@ -157,6 +207,9 @@ def check(board, a):
             for gap in parts(line.difference(copper), "LineString"):
                 gaps.append(dict(start_mm=gap.coords[0], end_mm=gap.coords[-1],
                                  length_mm=gap.length, track=attr(item, "uuid", attr(item, "tstamp"))))
+        if a.detour:
+            for gap in gaps:
+                gap["detour"] = detour(copper, gap)
         traces[name] = sh.union_all(projections)
         missing = traces[name].difference(copper)
         results[name] = dict(status="over" if gaps or missing.area > 0 else "within",
@@ -170,6 +223,14 @@ def check(board, a):
     report = dict(file=a.board.name, layer=a.layer, reference_layer=a.reference_layer,
                 reference_net=a.reference_net, extra_mm=a.extra_mm, arc_error_mm=a.arc_error_mm,
                 drc_isolated_uuids=sorted(isolated), missing_zone_fills=absent, nets=results, incomplete=incomplete, sampled_status=status)
+    if a.detour:
+        report["detour_requested"] = True
+        for row in results.values():
+            if "gaps" in row:
+                routes = [gap["detour"] for gap in row["gaps"]]
+                row["unrouted_gaps"] = sum(route["status"] != "routed" for route in routes)
+                row["max_extra_mm"] = max((route["extra_mm"] for route in routes
+                                           if route["status"] == "routed"),default=None)
     if a.svg:
         if a.svg.suffix.lower() != ".svg":
             raise ValueError("Choose an .svg output")
@@ -187,6 +248,7 @@ if __name__ == "__main__":
     p.add_argument("--reference-net", required=True)
     p.add_argument("--extra-mm", type=float, default=0)
     p.add_argument("--arc-error-mm", type=float, default=.001)
+    p.add_argument("--detour", action="store_true", help="Trace shortest geometric paths around centerline gaps")
     p.add_argument("--svg", type=Path, help="Draw the reference fill, projections and gaps")
     args = p.parse_args()
     if args.layer == args.reference_layer or not 0 <= args.extra_mm < math.inf or not 0 < args.arc_error_mm < math.inf:
