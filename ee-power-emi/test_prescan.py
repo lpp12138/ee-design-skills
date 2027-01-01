@@ -433,3 +433,68 @@ class PreScanTests(unittest.TestCase):
         entries[0]["group"] = "common"
         self.cfg["uncertainty"]["correlations"] = [["a","b",.2]]
         self.assertIsNone(self.sweep(expected=2))
+
+    def correlation_table(self):
+        self.cfg = json.loads((ROOT/"assets/prescan-correlation-table.json").read_text())
+        return self.cfg["uncertainty"]["correlation_table"]
+
+    def test_correlation_table_interpolation(self):
+        table = self.correlation_table()
+        table["knots"][1]["pairs"] = [["antenna", "receiver", -.1], ["amplifier", "cable", .2]]
+        budget = self.sweep(expected=2)["uncertainty"]
+        self.assertEqual(budget["correlation_pairs"], 2)
+        self.assertEqual(budget["evaluated"], 7)
+        rows = budget["rows"]
+        self.assertEqual(rows[2]["correlation_table"]["bounds_hz"], [30e6, 75e6])
+        self.assertAlmostEqual(rows[2]["correlation_table"]["weight"], 2/3)
+        self.assertAlmostEqual(rows[2]["combined_db"]**2, .94-.176)
+        self.assertEqual(rows[4]["cross_variance_db2"], 0)
+        self.assertAlmostEqual(rows[-1]["cross_variance_db2"], .24)
+        self.assertEqual(rows[-1]["correlation_table"]["bounds_hz"], [120e6, 120e6])
+
+    def test_correlation_table_missing_and_exact_only(self):
+        table = self.correlation_table()
+        table["max_gap_hz"] = 44999999
+        data = self.sweep(expected=2)
+        self.assertEqual(data["evaluated"], 7)
+        self.assertEqual(data["uncertainty"]["evaluated"], 3)
+        self.assertEqual(data["uncertainty"]["missing"][0]["correlation_table"]["reason"], "gap")
+        table.update(max_gap_hz=0, knots=table["knots"][1:2])
+        self.cfg["uncertainty"]["components"][1]["standard_db"][0][0] = 45e6
+        budget = self.sweep(expected=2)["uncertainty"]
+        self.assertEqual(budget["evaluated"], 1)
+        self.assertEqual(budget["missing"][0]["components"], ["antenna"])
+        self.assertEqual(budget["missing"][0]["correlation_table"]["reason"], "outside_table")
+        self.assertEqual(budget["pending"], 6)
+
+    def test_correlation_table_requires_consistent_valid_knots(self):
+        for mutation in ("empty", "order", "negative", "pairs", "fixed", "group", "indefinite"):
+            table = self.correlation_table()
+            knots = table["knots"]
+            budget = self.cfg["uncertainty"]
+            if mutation == "empty":
+                table["knots"] = []
+            elif mutation == "order":
+                knots[1]["hz"] = knots[0]["hz"]
+            elif mutation == "negative":
+                table["max_gap_hz"] = -1
+            elif mutation == "pairs":
+                knots[1]["pairs"].pop()
+            elif mutation == "fixed":
+                budget["correlations"] = knots[0]["pairs"]
+            elif mutation == "group":
+                budget["components"][0]["group"] = "shared"
+            else:
+                for knot in knots:
+                    knot["pairs"] = [["cable", "pad", 0], ["pad", "antenna", 0]]
+                knots[-1].update(hz=150e6, pairs=[["cable", "pad", .9], ["pad", "antenna", .9]])
+            self.assertIsNone(self.sweep(expected=2), mutation)
+
+    def test_correlation_table_singular_matrices(self):
+        table = self.correlation_table()
+        for knot, rho in zip(table["knots"], (1, -1, 1)):
+            knot["pairs"] = [["receiver", "antenna", rho], ["cable", "receiver", 1],
+                             ["antenna", "cable", rho]]
+        data = self.sweep(expected=2)["uncertainty"]
+        self.assertAlmostEqual(data["rows"][3]["combined_db"]**2, (.4+.2-.9)**2+.1**2+.3**2)
+        self.assertAlmostEqual(data["rows"][1]["combined_db"]**2, .6**2+.7**2+2*.6*.7/3+.1**2+.3**2)

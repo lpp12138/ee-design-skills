@@ -1,5 +1,6 @@
 """Screen dB-domain margins with an explicit standard uncertainty budget."""
 import math
+from bisect import bisect_left
 from fractions import Fraction
 
 
@@ -33,6 +34,46 @@ def correlations(entries, rows, number):
     return pairs
 
 
+class CorrelationTable:
+    """Interpolate complete correlation matrices on a shared calibration grid."""
+
+    def __init__(self, table, entries, number):
+        if not isinstance(table, dict) or set(table) != {"max_gap_hz", "knots"}:
+            raise ValueError("Expected correlation_table with max_gap_hz and knots")
+        self.gap = number(table["max_gap_hz"])
+        knots = table["knots"]
+        if self.gap < 0 or not isinstance(knots, list) or not knots:
+            raise ValueError("Expected nonnegative max_gap_hz and a nonempty correlation grid")
+        self.hz, self.matrices = [], []
+        for knot in knots:
+            if not isinstance(knot, dict) or set(knot) != {"hz", "pairs"}:
+                raise ValueError("Each correlation knot requires hz and pairs")
+            hz = number(knot["hz"])
+            if hz <= 0 or (self.hz and hz <= self.hz[-1]):
+                raise ValueError("Correlation frequencies must be positive and increasing")
+            matrix = correlations(entries, knot["pairs"], number)
+            if self.matrices and matrix.keys() != self.matrices[0].keys():
+                raise ValueError("Use the same component pairs at every knot, including explicit zeros")
+            self.hz.append(hz)
+            self.matrices.append(matrix)
+
+    def at(self, hz):
+        i = bisect_left(self.hz, hz)
+        if i < len(self.hz) and hz == self.hz[i]:
+            return self.matrices[i], dict(bounds_hz=[hz, hz], weight=0.)
+        if not i or i == len(self.hz):
+            return None, dict(reason="outside_table")
+        lo, hi = self.hz[i-1:i+1]
+        a, b, f = (Fraction(str(v)) for v in (lo, hi, hz))
+        if b-a > Fraction(str(self.gap)):
+            return None, dict(reason="gap", bounds_hz=[lo, hi])
+        # One convex combination preserves semidefiniteness, even for singular endpoints.
+        t = (f-a)/(b-a)
+        left, right = self.matrices[i-1:i+1]
+        matrix = {key: (1-t)*x + t*right[key] for key, x in left.items()}
+        return matrix, dict(bounds_hz=[lo, hi], weight=float(t))
+
+
 def combine(terms, pairs):
     diagonal = math.fsum(x*x for x in terms.values())
     cross = math.fsum(2*float(rho)*terms[a]*terms[b] for (a, b), rho in pairs.items())
@@ -46,7 +87,9 @@ def combine(terms, pairs):
 
 
 def prepare(spec, signs, factor, number):
-    if set(spec) - {"correlations"} != {"k", "components"} or number(spec["k"]) <= 0:
+    if "correlations" in spec and "correlation_table" in spec:
+        raise ValueError("Choose fixed correlations or a correlation_table")
+    if set(spec) - {"correlations", "correlation_table"} != {"k", "components"} or number(spec["k"]) <= 0:
         raise ValueError("Expected positive coverage factor k and components")
     components = spec["components"]
     if not isinstance(components, list) or not components:
@@ -78,6 +121,9 @@ def prepare(spec, signs, factor, number):
 def assess(points, spec, signs, factor, number):
     k, entries = prepare(spec, signs, factor, number)
     pairs = correlations(entries, spec["correlations"], number) if "correlations" in spec else {}
+    table = (CorrelationTable(spec["correlation_table"], entries, number)
+             if "correlation_table" in spec else None)
+    pair_count = len(table.matrices[0]) if table else len(pairs)
     rows, missing, pending = [], [], []
     for point in points:
         hz = point["hz"]
@@ -91,8 +137,13 @@ def assess(points, spec, signs, factor, number):
             # Independent components cannot alias explicitly named groups.
             key = ("shared", group) if group else ("single", name)
             groups.setdefault(key, []).append(terms[name])
-        if absent:
-            missing.append(dict(hz=hz, components=absent))
+        if table:
+            pairs, evidence = table.at(hz)
+        if absent or pairs is None:
+            issue = dict(hz=hz, components=absent)
+            if pairs is None:
+                issue["correlation_table"] = evidence
+            missing.append(issue)
             continue
         if pairs:
             combined, cross = combine(terms, pairs)
@@ -108,7 +159,9 @@ def assess(points, spec, signs, factor, number):
                          remaining_range_db=[low, high], status=status))
         if pairs:
             rows[-1]["cross_variance_db2"] = cross
-    return dict(k=k, correlation_pairs=len(pairs), evaluated=len(rows), rows=rows, missing=missing, uncertain_hz=pending,
+        if table:
+            rows[-1]["correlation_table"] = evidence
+    return dict(k=k, correlation_pairs=pair_count, evaluated=len(rows), rows=rows, missing=missing, uncertain_hz=pending,
                 over=sum(r["status"] == "over" for r in rows),
                 within=sum(r["status"] == "within" for r in rows),
                 pending=len(missing)+len(pending),

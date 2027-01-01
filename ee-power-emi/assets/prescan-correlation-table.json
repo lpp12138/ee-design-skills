@@ -1,0 +1,95 @@
+{
+  "setup": "Synthetic 3 m vertical, peak, RBW 120 kHz",
+  "skip": 1,
+  "frequency": "Frequency (MHz)",
+  "scale_hz": 1000000,
+  "reading": "Peak (dBuV)",
+  "unit": "dBuV/m",
+  "corrections": {
+    "antenna_factor": [
+      [
+        30000000,
+        10
+      ],
+      [
+        120000000,
+        16
+      ]
+    ],
+    "cable_loss": [
+      [
+        30000000,
+        1
+      ],
+      [
+        120000000,
+        4
+      ]
+    ],
+    "attenuator_loss": 3,
+    "preamp_gain": 20
+  },
+  "limits": [
+    [
+      30000000,
+      60000000,
+      50,
+      48,
+      "log"
+    ],
+    [
+      60000000,
+      120000000,
+      44,
+      44,
+      "linear"
+    ]
+  ],
+  "uncertainty": {
+    "k": 2,
+    "correlation_table": {
+      "max_gap_hz": 45000000,
+      "knots": [
+        {"hz": 30000000, "pairs": [["cable", "amplifier", 0.8], ["receiver", "antenna", -0.4]]},
+        {"hz": 75000000, "pairs": [["cable", "amplifier", 0.2], ["receiver", "antenna", -0.1]]},
+        {"hz": 120000000, "pairs": [["cable", "amplifier", -0.4], ["receiver", "antenna", 0.2]]}
+      ]
+    },
+    "components": [
+      {
+        "id": "receiver",
+        "source": "reading",
+        "standard_db": 0.4
+      },
+      {
+        "id": "antenna",
+        "source": "antenna_factor",
+        "standard_db": [
+          [
+            30000000,
+            0.6
+          ],
+          [
+            120000000,
+            1.2
+          ]
+        ]
+      },
+      {
+        "id": "cable",
+        "source": "cable_loss",
+        "standard_db": 0.2
+      },
+      {
+        "id": "pad",
+        "source": "attenuator_loss",
+        "standard_db": 0.1
+      },
+      {
+        "id": "amplifier",
+        "source": "preamp_gain",
+        "standard_db": 0.3
+      }
+    ]
+  }
+}
