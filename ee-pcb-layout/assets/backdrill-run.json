@@ -1,0 +1,11 @@
+{
+  "samples": ["A01", "A02"],
+  "tool": "T2",
+  "groups": [
+    {
+      "side": "bottom",
+      "depth_mm": 1.22,
+      "targets": [{"net": "DP", "at_mm": [15, 10], "must_not_cut": "In1.Cu"}]
+    }
+  ]
+}

@@ -207,7 +207,7 @@ uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/back
 
 ## 核对背钻切片记录
 
-在 ee-pcb-layout 目录运行下列命令。示例 CSV 为合成记录。每个 --sample 是一块预期取样的板，程序按样板和方案中全部目标孔端的组合生成核对表。若各板取样位置不同，按相同取样方案分开运行。采用与生产记录对应的板版本、叠层、刀具和深度方案。若实际使用的刀号与 evaluated_tool 不一致，请只保留实际刀具再复算。工具不核实制造批次或刀号。
+在 ee-pcb-layout 目录运行下列命令。示例 CSV 为合成记录。每个 --sample 是一块预期取样的板，程序按样板和方案中全部目标孔端的组合生成核对表。若各板取样位置不同，按相同取样方案分开运行。采用与生产记录对应的板版本、叠层、刀具和深度方案。已知实际刀号和设定深度时，按下节加入 --run-record。未提供时用候选方案对照，不能据此确认生产设置。
 
 ```sh
 uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/backdrill.json \
@@ -228,3 +228,23 @@ CSV 用 sample、net、x_mm、y_mm、side、must_not_cut 匹配板号、网络�
 | 上限小于下限 | empty_window | 先处理设计约束冲突 |
 
 design_status 保留读入切片前的结果。sections.status 单独评价样本规格。model_comparison 用同一规则比较候选工艺预测范围，model_review 统计符合规格但与预测范围完全分离的记录。此类记录需检查层深、刀号、深度设置与测量基准。单独出现时退出 3。发现明确超限时退出 1，同时保留其他待复核项。切片记录不能消除原有设计失败，也不替代整批抽检或通道实测。notch.after_ghz 仍是设计预测。
+
+## 按生产记录复算
+
+在 ee-pcb-layout 目录运行下列合成案例。使用 --run-record 时，--radial 必须指向带刀号的清单。
+
+```sh
+uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/backdrill.json \
+  --radial assets/backdrill-tools.json --notch-extra-mm 0.05 \
+  --run-record assets/backdrill-run.json --sections assets/backdrill-sections.csv \
+  --sample A01 --sample A02
+```
+
+一个记录文件对应同一刀具和同一组加工设置。samples 列出此次核对的样板编号，联合切片检查时须与全部 --sample 一致。tool 对应刀具清单中的 id。groups 中每组给出入钻面、完整的 targets 和 depth_mm。depth_mm 是按同一铜面基准折算的有效去镀铜设定深度，仍需计入控深误差。请先核实板厂记录单位、刀尖补偿与基准。分刀或不同设置的批次应分开核对。
+
+- 根据入钻面、网络、孔位、保护层匹配整组，允许组和孔位重新排序。错组、漏组、重复组、未知刀号及样板清单不符退出 2。
+- planned_tool 是工艺筛选的首选刀号。evaluated_tool 为记录刀号。此模式只核查已记录的设置，recommended_tool 始终为空。候选窗口及 joint_options 用来对比可选方案，不能替代 recorded_group_failures 和径向检查。
+- 每组 candidate_mm 保留记录刀具的候选值。recorded.depth_mm 是记录值。failures 分别用 too_shallow、too_deep、off_grid 标记深度不足、过深和步进不符。任一项命中均退出 1，其他可行刀具不会覆盖此结果。
+- 合成样例原方案首选 T3。记录使用 T2，候选值为 1.20 mm，记录值为 1.22 mm。按记录值预测剩余 0.105～0.255 mm，切片对照和理想陷波都使用这个范围。预测下界为负时代表可能切入保护层，不能解读为实测负长度。
+
+工具根据提供的记录计算，无法验证记录是否与机台实际执行一致。生产追溯仍要保存板版本、批号、刀具清单版本和原始测量记录。

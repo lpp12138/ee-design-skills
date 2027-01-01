@@ -14,7 +14,7 @@ class DepthTests(unittest.TestCase):
         self.group = self.plan["groups"][0]
         self.target = self.group["targets"][0]
 
-    def check(self, code=0, board=BOARD, radial=None, notch=None, sections=None, samples=(), **stack):
+    def check(self, code=0, board=BOARD, radial=None, notch=None, sections=None, samples=(), record=None, **stack):
         with tempfile.TemporaryDirectory() as tmp:
             src, plan = Path(tmp, "board.kicad_pcb"), Path(tmp, "plan.json")
             src.write_text(board)
@@ -26,6 +26,10 @@ class DepthTests(unittest.TestCase):
                 extra = ["--radial", spec]
             if notch is not None:
                 extra.extend(["--notch-extra-mm", str(notch)])
+            if record is not None:
+                run = Path(tmp, "run.json")
+                run.write_text(json.dumps(record))
+                extra.extend(["--run-record", run])
             if sections is not None:
                 csv_path = Path(tmp, "section.csv")
                 csv_path.write_text(sections)
@@ -325,3 +329,53 @@ class DepthTests(unittest.TestCase):
             self.check(2, sections=bad, samples=["A01", "A02"])
         self.check(2, sections=src)
         self.check(2, sections=src, samples=["A01", "A02", "A02"])
+
+    def test_run_recomputes_notch_and_section_predictions(self):
+        record = json.loads((ROOT/"assets/backdrill-run.json").read_text())
+        tools = json.loads((ROOT/"assets/backdrill-tools.json").read_text())
+        src = (ROOT/"assets/backdrill-sections.csv").read_text()
+        data = self.check(record=record, radial=tools, notch=.05, sections=src, samples=["A02", "A01"])
+        self.assertEqual((data["planned_tool"], data["evaluated_tool"]), ("T3", "T2"))
+        self.assertIsNone(data["recommended_tool"])
+        self.assertAlmostEqual(data["notch"]["after_ghz"], 117.015010929)
+        self.assertEqual(data["groups"][0]["candidate_mm"], 1.2)
+        self.assertEqual(data["groups"][0]["recorded"]["depth_mm"], 1.22)
+        self.assertEqual(data["sections"]["rows"][0]["predicted_range_mm"], [.105, .255])
+        self.assertEqual(data["removal_margin_mm"], .005)
+
+    def test_run_rejects_off_grid_or_bad_tool_despite_valid_alternatives(self):
+        record = json.loads((ROOT/"assets/backdrill-run.json").read_text())
+        tools = json.loads((ROOT/"assets/backdrill-tools.json").read_text())
+        for d, failure in [(1.215, "off_grid"), (1.23, "too_deep"), (1.17, "too_shallow")]:
+            record["groups"][0]["depth_mm"] = d
+            data = self.check(1, record=record, radial=tools, notch=.05)
+            self.assertEqual(data["groups"][0]["recorded"]["failures"], [failure])
+            self.assertEqual(data["notch"]["status"], "not_evaluated")
+            self.assertEqual(data["recorded_group_failures"], 1)
+        record["groups"][0]["depth_mm"] = 1.20
+        record["tool"] = "T1"
+        data = self.check(1, record=record, radial=tools)
+        self.assertEqual(data["radial_failures"], 1)
+        self.assertEqual(data["recorded_group_failures"], 0)
+
+    def test_run_group_identity_and_order(self):
+        record = json.loads((ROOT/"assets/backdrill-run.json").read_text())
+        tools = json.loads((ROOT/"assets/backdrill-tools.json").read_text())
+        top = dict(side="top", targets=[dict(net="DP", at_mm=[17, 10], must_not_cut="In1.Cu")])
+        self.plan.update(min_residual_mm=.02, drill_tolerance_mm=.005, layer_tolerance_mm=.005)
+        self.plan["groups"].append(top)
+        record["groups"].insert(0, dict(top, depth_mm=.1))
+        data = self.check(record=record, radial=tools)
+        self.assertEqual([g["recorded"]["depth_mm"] for g in data["groups"]], [1.22, .1])
+        record["groups"][0] = record["groups"][1]
+        self.check(2, record=record, radial=tools)
+
+    def test_run_invalid_input_and_wrong_batch(self):
+        record = json.loads((ROOT/"assets/backdrill-run.json").read_text())
+        tools = json.loads((ROOT/"assets/backdrill-tools.json").read_text())
+        for bad in [dict(tool="unknown"), dict(samples=["A01", "A01"]), dict(groups=[]),
+                    dict(groups=[dict(record["groups"][0], side="top")])]:
+            self.check(2, radial=tools, record=dict(record, **bad))
+        self.check(2, record=record)
+        self.check(2, radial=tools, record=record, samples=["A01"],
+                   sections=(ROOT/"assets/backdrill-sections.csv").read_text())

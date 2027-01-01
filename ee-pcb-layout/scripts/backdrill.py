@@ -127,6 +127,60 @@ def depths(result, plan, write=False):
     return windows
 
 
+def audit_run(result, record, samples):
+    """Match complete groups by via identity and use recorded setpoints for predictions."""
+    def identity(group):
+        targets = group["targets"]
+        if not isinstance(targets, list) or not targets:
+            raise ValueError("Expected a nonempty list of run targets")
+        return group["side"], tuple(sorted((location(t), t["must_not_cut"]) for t in targets))
+
+    boards = record["samples"]
+    if (not isinstance(boards, list) or not boards or
+            any(not isinstance(s, str) or not s or s != s.strip() for s in boards) or
+            len(set(boards)) != len(boards) or (samples and set(samples) != set(boards))):
+        raise ValueError("Expected unique run sample IDs matching the declared section samples")
+    result["recorded_samples"] = boards
+    if (set(record) != {"tool", "groups", "samples"} or not isinstance(record["groups"], list)
+            or len(record["groups"]) != len(result["groups"])):
+        raise ValueError("Provide tool, samples and all recorded depth groups exactly once")
+    recorded = {}
+    for group in record["groups"]:
+        if (set(group) != {"depth_mm", "side", "targets"} or
+                any(set(t) != {"net", "at_mm", "must_not_cut"} for t in group["targets"])):
+            raise ValueError("Invalid recorded group or target fields")
+        depth = nm(group["depth_mm"])
+        if depth <= 0:
+            raise ValueError("Recorded effective depth must be positive")
+        recorded[identity(group)] = depth
+
+    tool = next(t for t in result["tools"] if t["id"] == record["tool"])
+    error = nm(result["combined_tolerance_mm"])
+    failed = 0
+    for group in result["groups"]:
+        depth = recorded.pop(identity(group), None)
+        if depth is None:
+            raise ValueError("Missing, duplicate or changed recorded group")
+        lo, hi = nm(group["lower_mm"]), nm(group["upper_mm"])
+        reasons = []
+        if depth < lo:
+            reasons.append("too_shallow")
+        if depth > hi:
+            reasons.append("too_deep")
+        if depth % nm(tool["step_mm"]):
+            reasons.append("off_grid")
+        failed += bool(reasons)
+        group["recorded"] = dict(depth_mm=depth/SCALE, failures=reasons,
+                                 margin_mm=min(depth-lo, hi-depth)/SCALE)
+        for row in group["targets"]:
+            residual = nm(row["original_mm"]) - depth
+            row["residual_range_mm"] = [(residual-error)/SCALE, (residual+error)/SCALE]
+    result.update(recorded_group_failures=failed, recommended_tool=None,
+                  scope="recorded_depth_and_radial_screen")
+    if failed:
+        result["sampled_status"] = "over"
+
+
 def constrain_notch(result, baseline, plan, allowance):
     extra = nm(Decimal(allowance))
     if extra < 0:
@@ -182,9 +236,12 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--radial", type=Path, help="Single tool or tool catalog with XY allowances (JSON)")
     parser.add_argument("--notch-extra-mm", help="Enable notch constraint with additional post-drill length in mm")
+    parser.add_argument("--run-record", type=Path, help="Recorded tool ID and effective depths by group")
     parser.add_argument("--sections", type=Path, help="CSV of measured residuals and absolute uncertainties")
     parser.add_argument("--sample", action="append", help="Expected board ID, repeat for every sampled board")
     args = parser.parse_args()
+    if args.run_record and not args.radial:
+        parser.error("--run-record requires --radial with a tool catalog")
     if bool(args.sections) != bool(args.sample):
         parser.error("Use --sections together with one or more --sample IDs")
     try:
@@ -199,7 +256,15 @@ if __name__ == "__main__":
             constrain_notch(result, baseline, plan, args.notch_extra_mm)
         if args.radial:
             from backdrill_radial import screen
-            screen(board, result, json.loads(args.radial.read_text(encoding="utf-8-sig"), parse_float=Decimal), nm, plan, depths)
+            record = None
+            if args.run_record:
+                record = json.loads(args.run_record.read_text(encoding="utf-8-sig"), parse_float=Decimal)
+                if not isinstance(record, dict) or not isinstance(record.get("tool"), str):
+                    raise ValueError("Expected run record with tool ID")
+            spec = json.loads(args.radial.read_text(encoding="utf-8-sig"), parse_float=Decimal)
+            screen(board, result, spec, nm, plan, depths, record["tool"] if record else None)
+            if record:
+                audit_run(result, record, args.sample)
         if args.notch_extra_mm is not None:
             project_notch(result, baseline, stack)
         if args.sections:

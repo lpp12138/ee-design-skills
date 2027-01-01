@@ -134,7 +134,7 @@ def margin(distance, radius):
     return 0. if abs(delta) < 1e-12 else delta
 
 
-def screen(board, result, spec, nm, plan, depths):
+def screen(board, result, spec, nm, plan, depths, recorded_tool=None):
     barrel, tools = candidates(spec, nm, plan)
 
     def process(tool):
@@ -164,6 +164,13 @@ def screen(board, result, spec, nm, plan, depths):
     eligible = [tool for tool in tools if tool["joint_status"] != "over"]
     # Break numerical ties by smaller nominal diameter, then stable tool ID.
     best = min(eligible or tools, key=lambda t: (-round(t["worst_margin_mm"], 12), t["tool_diameter_mm"], t["id"]))
+    if recorded_tool is not None:
+        if "tools" not in spec:
+            raise ValueError("Run records require an identified tool catalog")
+        result["planned_tool"] = best["id"] if best["joint_status"] == "within" else None
+        best = next((t for t in tools if t["id"] == recorded_tool), None)
+        if best is None:
+            raise ValueError(f"Unknown recorded tool {recorded_tool}")
     depths(result, process(best), write=True)
     if "tools" in spec:
         result.update(joint_options=sum(t["joint_status"] == "within" for t in tools),
