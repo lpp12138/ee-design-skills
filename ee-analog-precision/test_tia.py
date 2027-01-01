@@ -196,3 +196,57 @@ class TIATests(unittest.TestCase):
             text = Path(tmp,"check.md").read_text()
             self.assertIn("上升沿后采样最差误差 8.4179%",text)
             self.assertIn("下降沿后恢复最差误差 8.3605%",text)
+
+    def test_periodic_ngspice_and_first_pulse(self):
+        self.cfg = json.loads((ROOT/"assets/tia-periodic.json").read_text())
+        result = self.run_case()
+        self.assertEqual(result["installed"]["failed"],["capture_pct","recovery_pct"])
+        self.assertEqual(result["recommended"]["cap_pf"],2.4)
+        case = result["installed"]["cases"][0]
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["ngspice","-n","-b",ROOT/"assets/tia-periodic.cir"],
+                           cwd=tmp,capture_output=True,check=True)
+            data = [list(map(float,line.split())) for line in Path(tmp,"periodic.dat").read_text().splitlines()]
+        before = min(data,key=lambda tv:abs(tv[0]*1e9-30500))
+        self.assertAlmostEqual(case["pre_edge_mv"],1000*before[1],delta=.002)
+        for key,start,target in [("capture",30500,case["target_mv"]),("recovery",31300,0)]:
+            err, at = max(((v*1000-target,t*1e9-start) for t,v in data if 700<=t*1e9-start<=800),
+                          key=lambda item:abs(item[0]))
+            self.assertAlmostEqual(case[key]["error_mv"],err,delta=.001)
+            self.assertAlmostEqual(case[key]["at_ns"],at,delta=.4)
+            self.assertLess(case["first"][key]["abs_pct"],9.15)
+        del self.cfg["pulse"]["period_ns"]
+        self.run_case(0)
+
+    def test_periodic_fixed_point_unequal_intervals(self):
+        sys.path.insert(0,str(ROOT/"scripts"))
+        try:
+            from tia_pulse import periodic_start, evolve
+        finally:
+            sys.path.pop(0)
+        for damping in (.15, .999999, 1., 1.000001, 5.):
+            for on,off in ((.3,2.),(3.,.5),(1.,8.)):
+                x,v = periodic_start(damping,on,off)
+                high,speed = evolve(x,v,damping,on)
+                low,end = evolve(high+1,speed,damping,off)
+                self.assertAlmostEqual(low-1,x,places=11)
+                self.assertAlmostEqual(end,v,places=11)
+            x,v = periodic_start(damping,1e-12,3e-12)
+            self.assertAlmostEqual(x,-.75,places=10)
+            self.assertAlmostEqual(v,0.,places=10)
+
+    def test_period_must_fit_both_windows(self):
+        self.cfg = json.loads((ROOT/"assets/tia-periodic.json").read_text())
+        for period in (True,0,800,1599):
+            self.cfg["pulse"]["period_ns"] = period
+            self.run_case(2)
+
+    def test_periodic_report(self):
+        verify = ROOT.parent/"ee-sim-verify"
+        with tempfile.TemporaryDirectory() as tmp:
+            p = subprocess.run([sys.executable,verify/"scripts/project.py",verify/"assets/tia-periodic.json",
+                                "--out","check"],cwd=tmp,capture_output=True,text=True)
+            self.assertEqual(p.returncode,1,p.stderr or p.stdout)
+            text = Path(tmp,"check.md").read_text()
+            self.assertIn("周期稳态判定，周期 1600 ns",text)
+            self.assertIn("同工况首拍 8.4179%",text)

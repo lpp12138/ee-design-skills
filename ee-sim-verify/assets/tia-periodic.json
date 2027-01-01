@@ -1,0 +1,47 @@
+{
+  "title": "光电二极管跨阻读出",
+  "checks": [
+    {
+      "id": "TIA-01",
+      "tool": "tia",
+      "name": "周期稳态采样与恢复",
+      "args": [
+        "../../ee-analog-precision/assets/tia-periodic.json"
+      ],
+      "source": "示例预算，非真实器件限值",
+      "evidence": "1 µA，周期 1600 ns，脉宽 800 ns，两沿后各 700 至 800 ns",
+      "metrics": [
+        {
+          "path": "installed.worst.phase_deg.value",
+          "label": "相位裕量",
+          "unit": "°",
+          "min": 55
+        },
+        {
+          "path": "installed.worst.bandwidth_hz.value",
+          "label": "带宽",
+          "unit": "Hz",
+          "min": 600000
+        },
+        {
+          "path": "installed.worst.noise_uv.value",
+          "label": "输出噪声",
+          "unit": "µV RMS",
+          "max": 70
+        },
+        {
+          "path": "installed.worst.capture_pct.value",
+          "label": "采样误差",
+          "unit": "%",
+          "max": 9.15
+        },
+        {
+          "path": "installed.worst.recovery_pct.value",
+          "label": "恢复残余",
+          "unit": "%",
+          "max": 9.15
+        }
+      ]
+    }
+  ]
+}

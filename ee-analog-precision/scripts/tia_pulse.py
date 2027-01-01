@@ -1,4 +1,4 @@
-"""Continuous-window error bounds for an isolated rectangular photocurrent pulse."""
+"""Continuous-window error bounds for isolated or periodic rectangular photocurrent pulses."""
 import math
 
 from noise import checked
@@ -49,6 +49,32 @@ def worst(x, v, a, interval, unit, span_mv):
     return dict(at_ns=lo+time*unit, error_mv=-error*span_mv, abs_pct=100*abs(error))
 
 
+def complement(a, t):
+    """Entries of I - exp(A*t), avoiding subtraction from 1 at short periods."""
+    if a > 1:
+        w = math.sqrt((a-1)*(a+1))
+        slow = -t/(a+w)
+        s = -math.exp(slow)*math.expm1(-2*w*t)/(2*w)
+        h = -math.expm1(slow)-s/(a+w)
+    else:
+        w = math.sqrt((1-a)*(1+a))
+        decay = math.exp(-a*t)
+        s = decay*(math.sin(w*t)/w if w else t)
+        h = -math.expm1(-a*t)+2*decay*math.sin(w*t/2)**2-a*s
+    if t*max(1.,a) < 1e-4:
+        h = t*t*(.5-a*t/3+(4*a*a-1)*t*t/24)
+    return h, -s, s, h+2*a*s
+
+
+def periodic_start(a, on, off):
+    # Relative to the high target, the rising-edge state z satisfies
+    # (I-M(period)) z = -(I-M(off)) [1,0]^T for transition matrix M.
+    h, j, k, l = complement(a,on+off)
+    u, _, v, _ = complement(a,off)
+    det = h*l-j*k
+    return (j*v-l*u)/det, (k*u-h*v)/det
+
+
 def pulse_result(spec, scale, d, dc_ohm):
     width = checked(spec["width_ns"], True)
     span = checked(spec["delta_ua"], True)*dc_ohm/1000
@@ -58,8 +84,18 @@ def pulse_result(spec, scale, d, dc_ohm):
             raise ValueError("Each pulse window requires two endpoints")
     if spec["capture_ns"][1] > width:
         raise ValueError("Capture must lie inside the pulse")
-    capture = worst(-1., 0., a, spec["capture_ns"], unit, span)
-    x, v = evolve(-1., 0., a, width/unit)
+    x, v = -1., 0.
+    extra = {}
+    if "period_ns" in spec:
+        period = checked(spec["period_ns"], True)
+        if period <= width or spec["recovery_ns"][1] > period-width:
+            raise ValueError("Period must exceed pulse width and include the recovery window")
+        x, v = periodic_start(a, width/unit, (period-width)/unit)
+        extra["pre_edge_mv"] = -(1+x)*span
+        first = pulse_result({k: val for k,val in spec.items() if k != "period_ns"}, scale,d,dc_ohm)
+        extra["first"] = {key:first[key] for key in ("capture","recovery")}
+    capture = worst(x, v, a, spec["capture_ns"], unit, span)
+    x, v = evolve(x, v, a, width/unit)
     recovery = worst(1+x, v, a, spec["recovery_ns"], unit, span)
-    return dict(target_mv=-span, capture=capture, recovery=recovery,
+    return dict(**extra, target_mv=-span, capture=capture, recovery=recovery,
                 capture_pct=capture["abs_pct"], recovery_pct=recovery["abs_pct"])

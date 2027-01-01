@@ -1,0 +1,18 @@
+TIA, repeating 800 ns pulse every 1.6 us
+Iphoto 0 inv pulse(0 1u 100n 1p 1p 799.999n 1.6u)
+Ctotal inv 0 45p
+Rsh inv 0 100k
+Rf inv out 100k
+Cf inv out 2.24p
+Gamp 0 state 0 inv 1
+Rdc state 0 100k
+Cint state 0 7.957747154594767n
+Eout out 0 state 0 1
+.control
+set numdgt=15
+set wr_singlescale
+tran 0.2n 32.2u 30.4u 0.2n
+wrdata periodic.dat v(out)
+quit
+.endc
+.end

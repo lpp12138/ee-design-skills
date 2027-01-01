@@ -508,11 +508,17 @@ def markdown(report):
                         f'<br>最小带宽工况 {cell(installed["worst"]["bandwidth_hz"]["sensor"])}')
         if spec.get("tool") == "tia" and row.get("data", {}).get("criteria", {}).get("pulse"):
             installed = row["data"]["installed"]
+            pulse = row["data"]["criteria"]["pulse"]
+            if "period_ns" in pulse:
+                details += f'<br>周期稳态判定，周期 {pulse["period_ns"]:g} ns，首拍仅供对照'
             for key, label in (("capture","上升沿后采样"), ("recovery","下降沿后恢复")):
                 case = installed["cases"][installed["worst"][key+"_pct"]["case_index"]]
                 peak = case[key]
                 details += (f'<br>{label}最差误差 {peak["abs_pct"]:.5g}% @ {peak["at_ns"]:.6g} ns'
                             f'，偏差 {peak["error_mv"]:+.5g} mV，总反馈电容 {case["total_cf_pf"]:.5g} pF')
+                if "first" in case:
+                    details += (f'，同工况首拍 {case["first"][key]["abs_pct"]:.5g}%'
+                                f'，稳态上升沿前 {case["pre_edge_mv"]:+.5g} mV')
         if spec.get("tool") == "hotplug" and row.get("data", {}).get("criteria"):
             inputs = row["data"]["criteria"]
             for name, case in inputs.get("cases", {"输入": inputs}).items():

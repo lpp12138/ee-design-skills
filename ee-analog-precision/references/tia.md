@@ -116,4 +116,23 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/tia-pulse.json --o
 - `capture_ns` 的两个端点从电流上升沿算起，须在脉宽内。误差为实际输出变化量减去目标变化量。`recovery_ns` 从下降沿算起，误差为相对初始基线的残余。两个窗口可分别退化成单个时刻。
 - `max_capture_pct` 和 `max_recovery_pct` 均以目标幅度的绝对值为分母。脚本把二阶响应的位移和速度传递到下降沿，再分别求窗口端点及首个内部极值。欠阻尼时后续极值幅度递减，临界或过阻尼时最多一个内部极值。
 
-在两沿后 750 至 1400 ns 的窗口内，2.2 pF 方案虽通过频域和噪声筛查，最差采样误差和恢复残余仍分别达到 8.42% 和 8.36%。[ngspice 瞬态网表](../assets/tia-pulse.cir) 可复核 low_bias、总反馈电容 2.24 pF 下的这两个峰值。将外接电容改为 2.4 pF，所列工况均通过 6.5% 示例限值。该模型仅用于线性小信号筛查，未覆盖重复脉冲累积、压摆率、过载恢复、ADC 采样反冲及光源有限边沿。
+在两沿后 750 至 1400 ns 的窗口内，2.2 pF 方案虽通过频域和噪声筛查，最差采样误差和恢复残余仍分别达到 8.42% 和 8.36%。[ngspice 瞬态网表](../assets/tia-pulse.cir) 可复核 low_bias、总反馈电容 2.24 pF 下的这两个峰值。将外接电容改为 2.4 pF，所列工况均通过 6.5% 示例限值。该单次脉冲算例仅用于线性小信号筛查，未覆盖重复脉冲累积、压摆率、过载恢复、ADC 采样反冲及光源有限边沿。
+
+## 重复照明和周期稳态
+
+在 [周期输入](../assets/tia-periodic.json) 中，`pulse.period_ns` 表示相邻光电流上升沿的间隔。上升沿后检查采样，下降沿后检查恢复。恢复窗口必须在下一次脉冲到来前结束，允许恰好落在下一上升沿。若实际系统交替驱动不同光源，先按 [ADI 光学传感器教程](https://www.analog.com/en/resources/technical-articles/tutorial-improve-sensor-performance-and-snr-in-pulse-oximeter-designs.html) 核对每路照明及暗场间隔。本示例只适用于等幅、等宽、等周期的单路脉冲。
+
+对每个反馈电容与传感器工况，令 z 为上升沿处相对高电流目标的归一化输出误差及其归一化时间导数，M(t) 为该二阶系统的自由响应矩阵。导通结束时相对基线的状态为 M(on)z + [1,0]ᵀ。下一上升沿前的状态与本次相同，故可直接解
+
+```text
+(I − M(period)) z = −(I − M(off)) [1,0]ᵀ
+```
+
+`pre_edge_mv` 是稳态上升沿前相对无脉冲基线的输出偏差。限值和选型按周期稳态执行，`first` 保留同工况从静止起步的首拍，仅供对照。若要求首拍也达标，去掉 `period_ns` 单独运行一次。两种结果都不能保证启动中间每一拍满足限值。
+
+```sh
+python3 ee-analog-precision/scripts/tia.py ee-analog-precision/assets/tia-periodic.json
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/tia-periodic.json --out periodic-check
+```
+
+示例采用 800 ns 脉宽和 1600 ns 周期。两条命令均应返回 1。low_bias、总反馈电容 2.24 pF 时，首拍采样误差为 8.42%，周期稳态为 9.18%，超出 9.15% 的演示限值。[独立瞬态网表](../assets/tia-periodic.cir) 在第 20 拍核对峰值和上升沿前电压。这个周期数只用于该网表，实际电路需检查相邻周期是否已收敛。
