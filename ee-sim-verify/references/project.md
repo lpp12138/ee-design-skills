@@ -534,3 +534,20 @@ python3 ee-sim-verify/scripts/compare.py reports/rf-a.json reports/rf-b.json --o
 | bounded | 指定源和负载反射范围内的端接检查 |
 
 各类的 `regressed_hz`、`persistent_hz`、`resolved_hz` 只描述该类。若无条件判据恢复而 μ 仍不足，该点继续出现在 overall 的持续失败列表。改动频率网格、配置或出现不完整记录时，不计算逐频转换。`removed_hz` 和 `added_hz` 记录两版频点集合差，各类 `unmeasured_hz` 列出新版未复测的旧失败频率。补测时按原参考面、偏置和温度复核。Markdown 每类最多显示五个频点，完整列表见 JSON。
+
+## 从背钻切片复跑四端口回读
+
+在仓库根目录执行下列命令。计划使用合成数据，运行目录中不需要事先准备中间文件。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/backdrill-project.json \
+  --only READBACK --jobs 3 --out reports/backdrill
+```
+
+[计划文件](../assets/backdrill-project.json) 中的 input_from 依次传递两种数据。
+
+1. SECTION 用 backdrill 检查指定样板的两个孔端，把完整的 JSON 结果交给 MODEL。只有同一块板上有完整配对时才生成模型。缺一侧时报告证据不足，未声明的样板或无法唯一确定的配对按输入错误处理。
+2. MODEL 用 stub_pair 扫描指定频带，按 --export-case worst 将峰值对应的固定长度组合写入临时 S4P。报告 JSON 的 MODEL 结果中保留 export_s4p 文本，供复核。不要在计划中同时指定 --touchstone。
+3. READBACK 用 skew 从四端口文件重新计算模式转换。端口按近正、近负、远正、远负自动设置为 1 2 3 4。完整覆盖导出频带时，readback_delta_db 为回读最大 SCD21 减去对应导出组合的最大 SCD21。示例容差为 ±0.000001 dB。若只复核子频带，差值留空，需单独制定子频带判据。
+
+回读默认配对极性来自 MODEL 的 --nets，先正后负。若改用 center，比较对象为中心长度组合。不要用中心模型的回读差值判断其他公差组合。示例的峰值上界与下界见 MODEL，READBACK 只复核固定几何的导出数据。两者来自同一理想模型，不能计为独立的实板测量。复跑时程序重新生成依赖数据，旧报告只用于选择检查项。

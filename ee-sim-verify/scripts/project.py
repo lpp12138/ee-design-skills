@@ -221,7 +221,8 @@ def execute(tool, script, args, item, directory, record, cancel):
 # Producer, output option, and compatible consumer. Inputs always come
 # from this invocation, even when the requested checks are out of order.
 # None passes the complete JSON result to the consumer.
-LINKS = {"staircase_plan": (None, "staircase"),
+LINKS = {"backdrill": (None, "stub_pair"), "stub_pair": ("--touchstone", "skew"),
+         "staircase_plan": (None, "staircase"),
          "iq": ("--csv", "spectrum"),
          "osl": ("--export", "feed"),
          "pwm_table": (None, "pwm_trigger"),
@@ -315,7 +316,9 @@ def run_plan(checks, directory, jobs=1, progress=False, timeout=None):
             if ref:
                 consumers.setdefault(ref, []).append(key)
                 if ref not in files:
-                    ext = {"osl": "s1p", "feed": "s1p", "pwm_table": "json"}.get(specs[ref]["tool"], "csv")
+                    producer = specs[ref]["tool"]
+                    ext = ("json" if LINKS[producer][0] is None else
+                           {"osl": "s1p", "feed": "s1p", "stub_pair": "s4p"}.get(producer, "csv"))
                     files[ref] = Path(tmp)/f"input-{len(files)}.{ext}"
         # A producer may itself depend on another check. Only roots start ready.
         waiting = {key for keys in consumers.values() for key in keys}
@@ -361,6 +364,12 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
                 raise ValueError(f"Missing or incompatible input_from: {ref}")
             if previous[ref]["status"] == "error":
                 raise ValueError(f"Cannot use {ref}: {previous[ref]['error']}")
+            if tool == "skew":
+                if not inputs[ref].exists():
+                    return dict(record, status="incomplete", incomplete=True,
+                                error=f"{ref} 缺少配对切片，无法导出 S4P")
+                if "--ports" not in args:
+                    args = [*args, "--ports", "1", "2", "3", "4"]
             if tool == "feed" and not inputs[ref].exists():
                 return dict(record, status="incomplete", incomplete=True,
                             error=f"{ref} 未导出完整校准 S1P，无法去嵌")
@@ -396,6 +405,20 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
         if not result.stdout.strip():
             raise ValueError(result.stderr.strip() or "No JSON output")
         data = json.loads(result.stdout)
+        if tool == "skew" and "input_from" in item:
+            if data["ports"] != [1, 2, 3, 4]:
+                raise ValueError("Generated S4P requires --ports 1 2 3 4")
+            model = previous[ref]["data"]
+            data.update(file=ref, sample=model["sample"], nets=model["nets"],
+                        model_case=model["export_case"], model_status=previous[ref]["status"])
+            if data["first_hz"] == model["start_hz"] and data["last_hz"] == model["stop_hz"]:
+                case = model["cases"][model["export_case"]]
+                data["readback_delta_db"] = data["max_scd_db"] - case["max_scd_db"]
+            else:
+                data["readback_delta_db"] = None
+        if tool in ("stub_pair", "skew") and "input_from" in item and previous[ref]["incomplete"]:
+            data["incomplete"] = True
+            record["incomplete_from"] = ref
         if tool == "spectrum" and "input_from" in item:
             data.update(file=ref, source_path=previous[ref]["data"]["source_path"])
             if previous[ref]["incomplete"]:
@@ -426,6 +449,12 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
                 data["exported"] = "export_s1p"
                 if tool == "feed":
                     output.with_suffix(".json").write_text(json.dumps(data,allow_nan=False),encoding="utf-8")
+        elif output is not None and tool == "stub_pair":
+            if output.exists():
+                record["export_s4p"] = output.read_text(encoding="ascii")
+                data["exported"] = "export_s4p"
+            elif not data.get("incomplete"):
+                raise ValueError("Expected S4P from stub_pair")
         elif output is not None and LINKS[tool][0] is None:
             output.write_text(result.stdout, encoding="utf-8")
         elif output is not None:
@@ -510,6 +539,13 @@ def markdown(report):
             details = f'输入 {spec["input_from"]}<br>' + details
         if row.get("missing_coverage_from"):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
+        if row.get("incomplete_from"):
+            details += f'<br>上游证据不足 {cell(row["incomplete_from"])}'
+        if spec.get("tool") == "stub_pair" and row.get("data", {}).get("reason"):
+            details += "<br>缺少完整的同板切片配对"
+        if spec.get("tool") == "skew" and "model_case" in row.get("data", {}):
+            data = row["data"]
+            details += f'<br>样板 {cell(data["sample"])}，导出组合 {cell(data["model_case"])}'
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
         if spec.get("tool") == "stability" and row.get("data",{}).get("coverage"):

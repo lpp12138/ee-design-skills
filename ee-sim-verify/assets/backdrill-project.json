@@ -1,0 +1,44 @@
+{
+  "title": "差分过孔切片与模式转换复核（合成样例）",
+  "checks": [
+    {
+      "id": "SECTION",
+      "name": "同板切片与刀具筛选",
+      "tool": "backdrill",
+      "args": ["../../ee-pcb-layout/assets/backdrill-pair.kicad_pcb",
+               "../../ee-pcb-layout/assets/stubs.json", "../../ee-pcb-layout/assets/backdrill-pair.json",
+               "--radial", "../../ee-pcb-layout/assets/backdrill-process.json",
+               "--sections", "../../ee-pcb-layout/assets/backdrill-pair.csv", "--sample", "A01"],
+      "evidence": "合成切片 CSV 与 KiCad 走线",
+      "source": "示例方案限定配对残桩差 0.12 mm",
+      "metrics": [{"path": "sections.measured", "label": "已测孔端", "unit": "个"},
+                  {"path": "sections.pair_violations", "label": "配对超限", "unit": "组"}]
+    },
+    {
+      "id": "MODEL",
+      "name": "连续频带模式转换",
+      "tool": "stub_pair",
+      "input_from": "SECTION",
+      "args": ["--sample", "A01", "--nets", "DP", "DM", "--er", "4.41", "--stub-ohm", "50",
+               "--start-hz", "1e9", "--stop-hz", "30e9", "--points", "291", "--max-scd-db", "-30",
+               "--band-tol-db", "0.001", "--export-case", "worst"],
+      "evidence": "两条独立无损支节，长度取切片测量区间",
+      "source": "示例要求 SCD21 不超过 −30 dB",
+      "metrics": [{"path": "max_scd_db", "label": "峰值下界", "unit": "dB"},
+                  {"path": "band.upper_db", "label": "峰值上界", "unit": "dB"},
+                  {"path": "worst_hz", "label": "峰值频点", "unit": "Hz"}]
+    },
+    {
+      "id": "READBACK",
+      "name": "最坏长度组合四端口回读",
+      "tool": "skew",
+      "input_from": "MODEL",
+      "args": ["--bound-ps", "10", "--max-scd-db", "-30"],
+      "evidence": "同一模型导出的 S4P，固定几何逐点复算",
+      "source": "示例相对群延时上界假设为 10 ps",
+      "metrics": [{"path": "max_scd_db", "label": "最大 SCD21", "unit": "dB"},
+                  {"path": "readback_delta_db", "label": "回读差值", "unit": "dB", "min": -0.000001, "max": 0.000001},
+                  {"path": "min_sdd21_db", "label": "最小 SDD21", "unit": "dB"}]
+    }
+  ]
+}

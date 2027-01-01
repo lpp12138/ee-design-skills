@@ -12,6 +12,7 @@ description: 执行电子硬件仿真、项目批量验证、板卡版次回归�
 - 测试券超限、测量区间跨界或波形覆盖不足时，按 [导出测试券复测清单](references/project.md#导出测试券复测清单) 运行 scripts/retest.py --coupons。复测时保留券号和原始判据。
 - 对比改板前后结果时按 [对比两版报告](references/project.md#对比两版报告) 运行 scripts/compare.py。逐项确认测量面、工况和判据，报告新增超限、超限消除、裕量变化与缺失检查。射频稳定性对比同时检查旧失败点漏测和失败频点迁移。按 [补扫清单](references/project.md#导出放大器稳定性补扫清单) 合并缺失带边、必测频点和两版扫频间隔。已知仪器步进时用 --frequency-step-hz 重新规划，按首个可用刻度和上限指定 --frequency-start-hz、--frequency-stop-hz 并检查 unresolved。对齐另一台仪器时用 --peer-frequency-step-hz 和对应量程参数。
 - 处理差分通道或频率相关延迟时，先读 [四端口与群延时](references/mixed.md)，确认单端端口映射、极性和参考面。
+- 从背钻切片复核模式转换时用[四端口回读计划](references/project.md#从背钻切片复跑四端口回读)，核对导出组合和全频带回读差值。
 - 诊断差模转共模时，按 [对内偏斜与幅度不平衡](references/skew.md) 运行 scripts/skew.py，核对两腿响应和相位可信区间。单独记录虚拟补偿，按原始响应判定。
 - 运行 scripts/check.py 取得 JSON。记录输入版本、工具版本、扫描范围、样本间距、最差值与位置、限值和裕量。没有限值时只报告数值。
 - 用手算极限或已知标准件核对量级。将频率步长或时间步长减半复跑，直到结果变化小于项目允许的数值误差。检查峰值附近、边界及未采样区。跨角点比较使用一致定义。

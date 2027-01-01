@@ -15,10 +15,16 @@ def number(x):
     return x
 
 
+class MissingSection(ValueError):
+    """The selected pair exists, but one of its two sections is absent."""
+
+
 def lengths(report, sample, nets):
     sections = report["sections"]
     matches = [p for p in sections["pairs"] if p["sample"] == sample
                and {t["net"] for t in p["targets"]} == set(nets)]
+    if len(matches) == 1 and len(set(nets)) == 2 and matches[0].get("status") == "missing":
+        raise MissingSection("Missing one or both sections")
     if len(set(nets)) != 2 or len(matches) != 1 or "lines" not in matches[0]:
         raise ValueError("Need one complete, unambiguous measured pair for this sample and nets")
     pair = matches[0]
@@ -166,7 +172,13 @@ def analyze(a):
     if (a.stop_hz-a.start_hz)/(a.points-1) <= math.ulp(a.stop_hz):
         raise ValueError("Frequency step too small")
     report = json.loads(a.report.read_text(encoding="utf-8-sig"))
-    legs = lengths(report, a.sample, a.nets)
+    try:
+        legs = lengths(report, a.sample, a.nets)
+    except MissingSection as exc:
+        return dict(sample=a.sample, nets=a.nets, source_status=report["sampled_status"],
+                    sampled_status="over" if report["sampled_status"] == "over" else "unconfirmed",
+                    incomplete=True, reason=str(exc), export_case=None, max_scd_db=None, worst_hz=None,
+                    band=None, cases=None, five_case_max_scd_db=None)
     cases = {"center": [leg[0] for leg in legs]}
     for left, right in itertools.product((1, 2), repeat=2):
         name = ("low" if left == 1 else "high") + "_" + ("low" if right == 1 else "high")
@@ -218,7 +230,7 @@ def analyze(a):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("report", type=Path)
     parser.add_argument("--sample", required=True)
     parser.add_argument("--nets", nargs=2, required=True, metavar=("PLUS", "MINUS"))
