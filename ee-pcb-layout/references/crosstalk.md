@@ -90,7 +90,7 @@ uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk-multi.k
 | multi | M | 至少两个不同邻网连续出现的区间，中途可能更换邻网。用同层 S 行查具体网络 |
 | union | ALL | 全部受扰线的去重总长及预算判定 |
 
-未设置的预算和对应判定留空。incomplete 为真时回看 JSON 的 skipped_arcs 和 missing_straight_nets。SVG 仅绘制所选网络的直线段，不含过孔、焊盘、圆弧和参考面。
+未设置的预算和对应判定留空。incomplete 为真时回看 JSON 的 skipped_arcs 和 missing_straight_nets。SVG 默认仅绘制所选网络的直线段，不含过孔、焊盘、圆弧和参考面。
 
 ## 近似平行走线的局部净距
 
@@ -126,4 +126,20 @@ uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk-angle.k
 
 对每个邻网线段，将两条线的半宽之和加上净距阈值作为半径。用受扰线中心线分别与邻线的有限长矩形带和两端圆盘求交，再在同一铜层、同一受扰直线上取并集。只计入严格小于阈值的正长度部分，恰好相切不计。示例中 DATA 右端圆头让受扰区间多出 √(0.7² − 0.6²) ≈ 0.361 mm。其左端延伸与 CLK 的邻近区间重叠，因此不重复增加并集长度。最终累计并行 11.014 mm，全角度邻近 11.375 mm，超过示例预算 11.2 mm，退出 1。
 
-JSON 的 proximity.sections 和 CSV 中 kind 为 near 的 N 行记录分段坐标及邻网集合。near_union 行给出总长和判定。SVG 紫色底线为全角度邻近区间，S 编号和表格仍指并行筛查。两类长度互有重叠，不要相加。受扰线长度止于自身中心线端点，不在其端点之外延长。不同铜层分开计量。焊盘、过孔和圆弧未纳入模型，发生同层交叉时应另做原生 DRC。几何邻近长度不能直接换算成串扰电压。
+JSON 的 proximity.sections 和 CSV 中 kind 为 near 的 N 行记录分段坐标及邻网集合。near_union 行给出总长和判定。SVG 紫色底线为全角度邻近区间，S 编号和表格仍指并行筛查。两类长度互有重叠，不要相加。受扰线长度止于自身中心线端点，不在其端点之外延长。不同铜层分开计量。默认忽略焊盘、过孔和圆弧，发生同层交叉时应另做原生 DRC。几何邻近长度不能直接换算成串扰电压。
+
+### 邻网过孔的影响范围
+
+在仓库根目录运行以下示例，检查 DP 附近的 GND 过孔。这里选用 GND 仅为演示几何计算，不代表回流过孔会产生干扰。
+
+```sh
+uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/vias.kicad_pcb \
+  --victim DP --aggressor GND --gap-below-mm 0.85 --max-parallel-mm 1 \
+  --max-near-mm 0.9 --include-vias --svg via.svg --csv via.csv
+```
+
+DP 线宽 0.2 mm，过孔盘直径 0.7 mm，筛查半径为 0.1 + 0.35 + 0.85 = 1.3 mm。孔心距 DP 中心线 1.2 mm，半弦长为 √(1.3² − 1.2²) = 0.5 mm。DP 在此换层，顶层和底层各占半弦，合计 1 mm，超过示例预算，退出 1。邻网直线与孔盘覆盖同一段时只计一次。
+
+- `--include-vias` 只影响 `--max-near-mm`。沿板文件的铜层顺序取过孔起止层及中间层。每层均按完整圆盘估算，忽略钻孔空腔和未连接层去盘，可能高估。逐层自定义 padstack 会报输入错误。
+- JSON 的 `proximity.vias` 列出选中邻网的孔心、盘径和铜层。SVG 在有选中走线的层上画出这些圆盘。只有过孔的邻网仍列入 `missing_straight_nets`，开启该选项后可参与邻近判定。受扰网仍须有直线。
+- 不计算受扰过孔孔壁、层间耦合或器件焊盘。复核孔盘实际形状时以原生版图和制造输出为准。

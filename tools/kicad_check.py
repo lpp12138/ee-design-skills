@@ -83,7 +83,12 @@ def check_board(directory, name):
         rows = {r["net"]: r for r in result["transitions"]}
         best = rows["DP"]["best_qualified_mm"]
         ok = not result["incomplete"] and abs(best-1.2) < 1e-6 and rows["DM"]["status"] == "over"
-        metrics = dict(best_mm=best, dm=rows["DM"]["status"])
+        check = solve("crosstalk", "--victim", "DP", "--aggressor", "GND", "--gap-below-mm", ".85",
+                      "--max-parallel-mm", "1", "--max-near-mm", ".9", "--include-vias")
+        near = check["proximity"]
+        ok = (ok and not check["incomplete"] and near["over"] and len(near["vias"]) == 1
+              and [(s["layer"], s["length_mm"]) for s in near["sections"]] == [("B.Cu", .5), ("F.Cu", .5)])
+        metrics = dict(best_mm=best, dm=rows["DM"]["status"], near_mm=near["length_mm"])
     elif name == "crosstalk":
         result = solve("crosstalk", "--victim", "SENSE", "--aggressor", "CLK",
                        "--gap-below-mm", ".5", "--max-parallel-mm", "8")

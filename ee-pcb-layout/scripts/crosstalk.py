@@ -125,7 +125,26 @@ def angled_intervals(groups, layer, victim, direction, clearance, angle, overlap
                         overlaps[net, left, (s, t, right)].append((lo, hi, gap))
 
 
-def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_multi=None, angle=0, max_near=None):
+def source_vias(board, names, aggressors):
+    stack = [entry[1] for entry in field(board, "layers") if str(entry[1]).endswith(".Cu")]
+    for item in children(board, "via"):
+        net = net_name(item, names)
+        if net not in aggressors:
+            continue
+        if next(children(item, "padstack"), None):
+            raise ValueError(f"Unsupported per-layer via padstack on {net}")
+        lo, hi = sorted(stack.index(layer) for layer in field(item, "layers"))
+        diameter = float(attr(item, "size"))
+        if lo == hi or not 0 < diameter < math.inf:
+            raise ValueError(f"Invalid via span or diameter on {net}")
+        x, y = point(field(item, "at"))
+        yield dict(net=net, center_mm=[x/1e6, y/1e6], diameter_mm=diameter, layers=stack[lo:hi+1])
+
+
+def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_multi=None, angle=0, max_near=None,
+            include_vias=False):
+    if include_vias and max_near is None:
+        raise ValueError("--include-vias requires --max-near-mm")
     if not 0 <= angle < 90:
         raise ValueError("Expected 0 <= max angle < 90 degrees")
     selected = {victim, *aggressors}
@@ -194,17 +213,20 @@ def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_
     total = math.fsum(s["length_mm"] for s in sections)
     total_over = max_exposed is not None and total > max_exposed+1e-9
     missing = sorted(selected-seen)
-    incomplete = bool(missing or arcs)
+    vias = list(source_vias(board, names, aggressors)) if include_vias else []
+    incomplete = bool(set(missing)-{via["net"] for via in vias} or arcs)
     violations = sum(r["over"] for r in runs) + sum(r["over"] for r in multi) + int(total_over)
     proximity = None
     if max_near is not None:
         from trace_proximity import proximity as intervals
         near = []
-        for layer, (u, v), spans in intervals(groups, victim, clearance):
+        for layer, (u, v), spans in intervals(groups, victim, clearance, vias):
             near.extend(exposure(layer, u, v, spans, defaultdict(list)))
         near.sort(key=lambda s: (s["layer"], s["victim_mm"]))
         length = math.fsum(s["length_mm"] for s in near)
         proximity = dict(sections=near, length_mm=length, limit_mm=max_near, over=length > max_near+1e-9)
+        if include_vias:
+            proximity["vias"] = vias
         violations += int(proximity["over"])
     return dict(proximity=proximity, victim=victim, aggressors=sorted(set(aggressors)), gap_below_mm=clearance,
                 max_parallel_mm=budget, max_angle_deg=angle, missing_straight_nets=missing, skipped_arcs=arcs,
@@ -228,6 +250,7 @@ if __name__ == "__main__":
     p.add_argument("--max-exposed-mm", type=float, help="Total victim length next to any selected net")
     p.add_argument("--max-multi-mm", type=float, help="Longest continuous run next to at least two distinct nets")
     p.add_argument("--max-near-mm", type=float, help="Total victim length near round-ended traces at any angle")
+    p.add_argument("--include-vias", action="store_true", help="Include aggressor via lands in --max-near-mm")
     p.add_argument("--svg", type=Path, help="Layer maps with selected victim sections")
     p.add_argument("--csv", type=Path, help="Coordinates of sections, pairs and multi-net runs")
     args = p.parse_args()
@@ -236,7 +259,7 @@ if __name__ == "__main__":
         if str(board[0]) != "kicad_pcb":
             raise ValueError("Expected kicad_pcb")
         result = analyze(board, args.victim, args.aggressor, args.gap_below_mm, args.max_parallel_mm,
-                         args.max_exposed_mm, args.max_multi_mm, args.max_angle_deg, args.max_near_mm)
+                         args.max_exposed_mm, args.max_multi_mm, args.max_angle_deg, args.max_near_mm, args.include_vias)
         if args.svg or args.csv:
             from crosstalk_export import export
             export(args, board, result)

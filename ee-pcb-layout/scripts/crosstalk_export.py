@@ -107,12 +107,18 @@ def plot(path, board, report):
         label(32, top+7, f'All angles incl. round ends   /   {near["length_mm"]:.6g} mm'
               f'   /   {near["limit_mm"]:g} mm limit     •     Purple underlay, CSV rows N', 16, color, True)
         top += 40
+    via_layers = defaultdict(list)
+    for via in (report["proximity"] or {}).get("vias", []):
+        for layer in via["layers"]:
+            via_layers[layer].append(via)
     for layer, tracks in sorted(layers.items()):
         label(32, top+22, short(layer, 28), 18, bold=True)
         label(1086, top+22, "Board coordinates in mm   /   +Y down", 14, muted, anchor="end")
         box(32, top+36, 1054, 252, "#f2f6f9")
-        xs, ys = zip(*(p for _, a, b, _ in tracks for p in (a, b)))
-        width = max(t[3] for t in tracks)
+        centers = [via["center_mm"] for via in via_layers[layer]]
+        xs, ys = zip(*([p for _, a, b, _ in tracks for p in (a, b)] + centers))
+        trace_width = max(t[3] for t in tracks)
+        width = max([trace_width] + [v["diameter_mm"] for v in via_layers[layer]])
         scale = min(970/(max(xs)-min(xs)+width), 204/(max(ys)-min(ys)+width))
         def xy(p):
             return 559+(p[0]-(minx+maxx)/2)*scale, top+162+(p[1]-(miny+maxy)/2)*scale
@@ -124,9 +130,14 @@ def plot(path, board, report):
                        f'stroke-width="{stroke:.3f}"><title>{escape(text)}</title></path>')
         for i, row in enumerate((report["proximity"] or {}).get("sections", []), 1):
             if row["layer"] == layer:
-                line(*row["victim_mm"], 18, "#c2a4f5", f"N{i} / "+", ".join(row["aggressors"]))
+                line(*row["victim_mm"], max(18, trace_width*scale+8) if centers else 18, "#c2a4f5", f"N{i} / "+", ".join(row["aggressors"]))
         for net, a, b, w in tracks:
             line(a, b, max(2, w*scale), blue if net == victim else "#7894a7", net)
+        for via in via_layers[layer]:
+            x, y = xy(via["center_mm"])
+            radius = max(2, via["diameter_mm"]*scale/2)
+            out.append(f'<circle cx="{x:.3f}" cy="{y:.3f}" r="{radius:.3f}" fill="#527787">'
+                       f'<title>Via / {escape(via["net"])}</title></circle>')
         for key, row in sections[layer]:
             a, b = row["victim_mm"]
             line(a, b, 6, red if len(row["aggressors"]) > 1 else orange,
@@ -160,7 +171,8 @@ def plot(path, board, report):
             label(948, top, f'{row["length_mm"]:.6g} mm', 15, color, True)
             top += 32
         top += 12
-    label(32, top+10, f'Straight segments only   •   {len(report["skipped_arcs"])} skipped arcs'
+    geometry = "Straight segments + neighbor via disks" if any(via_layers.values()) else "Straight segments only"
+    label(32, top+10, f'{geometry}   •   {len(report["skipped_arcs"])} skipped arcs'
           f'   •   {len(report["missing_straight_nets"])} missing straight nets   •   Highlight widths are schematic.', 14, muted)
     height = top+38
     header = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="{height}" viewBox="0 0 1120 {height}" '

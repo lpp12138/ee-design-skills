@@ -36,7 +36,7 @@ def capsule(direction, victim, source, radius_nm):
     # lies between the endpoints. For vertical sources that test is constant.
     if dx:
         lo, hi = sorted((x+Fraction(y*dy, dx), s+Fraction(t*dy, dx)))
-    elif min(y, t) <= 0 <= max(y, t):
+    elif dy and min(y, t) <= 0 <= max(y, t):
         lo, hi = a, b
     else:
         lo = hi = a
@@ -56,13 +56,17 @@ def capsule(direction, victim, source, radius_nm):
             return start, stop, 0
 
 
-def proximity(groups, victim, gap):
+def proximity(groups, victim, gap, vias=()):
     sources = defaultdict(list)
     for (layer, direction), nets in groups.items():
         for net, spans in nets.items():
             if net != victim:
                 for span in spans:
                     sources[layer].append((net, endpoints(direction, span), span[3]))
+    for via in vias:
+        center = tuple(round(x*1e6) for x in via["center_mm"])
+        for layer in via["layers"]:
+            sources[layer].append((via["net"], (center, center), via["diameter_mm"]))
     trees = {layer: STRtree([bounds(ends, width*5e5) for _, ends, width in items])
              for layer, items in sources.items()}
     for (layer, direction), nets in groups.items():

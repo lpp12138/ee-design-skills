@@ -253,3 +253,45 @@ class CrosstalkTests(unittest.TestCase):
             self.assertAlmostEqual(sum(float(r["length_mm"]) for r in rows if r["kind"] == "near"),
                                    near["length_mm"])
             self.assertEqual([r["id"] for r in rows if r["over"] == "True"], ["NEAR"])
+
+
+class ViaProximityTests(unittest.TestCase):
+    solve = CrosstalkTests.solve
+    stack = '(layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (2 "In2.Cu" signal) (31 "B.Cu" signal))'
+    via = '(via blind (at 5 0) (size 0.8) (drill 0.3) (layers "In1.Cu" "F.Cu") (net "CLK"))'
+    trace = segment("SENSE", "0 0", "10 0")
+    flags = ["--max-near-mm", "2", "--include-vias"]
+
+    def test_blind_via_only_source(self):
+        pcb = board(self.stack, self.trace, self.via, self.via.replace("CLK", "SENSE"),
+                    segment("SENSE", "0 0", "10 0", layer="In1.Cu"),
+                    segment("SENSE", "0 0", "10 0", layer="In2.Cu"))
+        self.solve(pcb, 3, options=self.flags[:-1])
+        with tempfile.TemporaryDirectory() as tmp:
+            svg = Path(tmp)/"plot.svg"
+            result = self.solve(pcb, 1, options=self.flags+["--svg", svg])
+            self.assertEqual(svg.read_text().count("Via / CLK"), 2)
+        self.assertEqual(result["missing_straight_nets"], ["CLK"])
+        self.assertFalse(result["incomplete"])
+        self.assertEqual(result["exposed_mm"], 0)
+        near = result["proximity"]
+        self.assertEqual(near["length_mm"], 4)
+        self.assertEqual([s["layer"] for s in near["sections"]], ["F.Cu", "In1.Cu"])
+        self.assertEqual(near["vias"][0]["layers"], ["F.Cu", "In1.Cu"])
+        self.assertEqual(near["sections"][0]["victim_mm"], [[4, 0], [6, 0]])
+
+    def test_via_union_and_tangency(self):
+        crossing = segment("CLK", "5 -1", "5 1")
+        pcb = board(self.stack, self.trace, self.via, self.via, crossing)
+        result = self.solve(pcb, options=self.flags)
+        self.assertEqual(result["proximity"]["length_mm"], 2)
+        tangent = board(self.stack, self.trace, self.via.replace("5 0", "5 1"))
+        self.assertEqual(self.solve(tangent, options=self.flags)["proximity"]["length_mm"], 0)
+        self.solve(tangent, 3, nets=("CLK", "ABSENT"), options=self.flags)
+
+    def test_invalid_via_inputs(self):
+        self.solve(board(self.stack, self.trace, self.via), 2, options=["--include-vias"])
+        for invalid in ('(size 0)', '(size 0.8) (padstack (mode custom))'):
+            self.solve(board(self.stack, self.trace, self.via.replace("(size 0.8)", invalid)), 2,
+                       options=self.flags)
+        self.solve(board(self.stack, self.trace, self.via.replace("In1", "In9")), 2, options=self.flags)
