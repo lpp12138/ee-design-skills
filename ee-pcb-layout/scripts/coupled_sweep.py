@@ -5,34 +5,34 @@ import csv
 import math
 
 
-def sample(rows, time):
+def sample(rows, time, column=2):
     i = bisect_left(rows, time, key=lambda row: row[0])
     if i == len(rows):
         if math.isclose(time, rows[-1][0], rel_tol=1e-10):
-            return rows[-1][2]
+            return rows[-1][column]
         raise ValueError("Sample outside transient")
     if rows[i][0] == time:
-        return rows[i][2]
+        return rows[i][column]
     if not i:
         raise ValueError("Sample outside transient")
     a, b = rows[i-1], rows[i]
-    return a[2]+(b[2]-a[2])*(time-a[0])/(b[0]-a[0])
+    return a[column]+(b[column]-a[column])*(time-a[0])/(b[0]-a[0])
 
 
-def window_minimum(rows, start, end, sign=1):
+def window_minimum(rows, start, end, sign=1, column=2):
     # A linear segment takes its minimum at an endpoint. Include both cuts.
-    best = (sign*sample(rows, start), start)
+    best = (sign*sample(rows, start, column), start)
     i = bisect_left(rows, start, key=lambda row: row[0])
     while i < len(rows) and rows[i][0] < end:
-        best = min(best, (sign*rows[i][2], rows[i][0]))
+        best = min(best, (sign*rows[i][column], rows[i][0]))
         i += 1
-    return min(best, (sign*sample(rows, end), end))
+    return min(best, (sign*sample(rows, end, column), end))
 
 
-def valid_centers(rows, minimum, before, after, stop, sign=1):
+def valid_centers(rows, minimum, before, after, stop, sign=1, column=2):
     """Erode continuous high intervals by the required margins on either side."""
     windows = []
-    t, v = rows[0][0], sign*rows[0][2]
+    t, v = rows[0][0], sign*rows[0][column]
     start = t if v >= minimum else None
 
     def add(end):
@@ -41,7 +41,7 @@ def valid_centers(rows, minimum, before, after, stop, sign=1):
             windows.append([a, b])
 
     for row in rows[1:]:
-        time, value = row[0], sign*row[2]
+        time, value = row[0], sign*row[column]
         if (value >= minimum) != (v >= minimum):
             cross = t+(time-t)*(minimum-v)/(value-v)
             if value >= minimum:
@@ -84,12 +84,13 @@ def resistance_cases(nominal, driver):
 
 def feed_positions(feed, numeric):
     fields = {"length_mm", "z0_ohm", "ps_per_mm", "installed_mm", "positions_mm"}
-    if not isinstance(feed, dict) or set(feed) != fields:
+    if not isinstance(feed, dict) or set(feed)-{"tail_mm"} != fields:
         raise ValueError("Expected feed length_mm, z0_ohm, ps_per_mm, installed_mm and positions_mm")
     total = numeric(feed["length_mm"])
     speed = numeric(feed["ps_per_mm"])
     impedance = numeric(feed["z0_ohm"])
     installed = numeric(feed["installed_mm"], True)
+    tail = numeric(feed.get("tail_mm", 0), True)
     values = feed["positions_mm"]
     if not isinstance(values, list) or not values:
         raise ValueError("Expected a nonempty array of feed positions")
@@ -97,7 +98,7 @@ def feed_positions(feed, numeric):
     if len(positions) != len(values) or max(positions | {installed}) > total:
         raise ValueError("Positions must be distinct distances within the feed")
     return [dict(position_mm=x, feed_mm=total, feed_z0_ohm=impedance,
-                 lead_ps=x*speed, post_ps=(total-x)*speed)
+                 lead_ps=x*speed, post_ps=(total-x)*speed, tail_mm=tail, tail_ps=tail*speed)
             for x in sorted(positions | {installed})]
 
 
@@ -173,18 +174,20 @@ def sweep(cfg, run, spec, folder, simulate, save):
             case = dict(cfg, source_ohm=resistance if not corner else corner["source_high_ohm"])
             case[edge+"_ps"] = duration
             report, deck, wave = simulate(case, run, edge, corner)
-            level = sample(wave, time)
+            column = -1 if position.get("tail_ps") else 2
+            level = sample(wave, time, column)
             # Negate both voltage and threshold for the low-state upper bound.
             sign = -1 if falling else 1
             threshold = maximum if falling else minimum
-            signed, at = window_minimum(wave, start, end, sign)
+            signed, at = window_minimum(wave, start, end, sign, column)
             extreme = sign*signed
-            valid = valid_centers(wave, sign*threshold, before, after, stop, sign)
+            valid = valid_centers(wave, sign*threshold, before, after, stop, sign, column)
             common = intersect(common, valid)
             key = f"case-{len(cases)+1:03d}"
             item = dict(id=key, edge=edge,
                         rise_ps=None if falling else duration, fall_ps=duration if falling else None,
-                        aggressor_far_v=level, window_start_ps=start, window_end_ps=end,
+                        aggressor_far_v=sample(wave, time), receiver_v=level,
+                        sample_node=report["sample_node"], window_start_ps=start, window_end_ps=end,
                         window_min_v=None if falling else extreme, window_min_ps=None if falling else at,
                         window_max_v=extreme if falling else None, window_max_ps=at if falling else None,
                         signal_margin_mv=sign*(extreme-threshold)*1000)

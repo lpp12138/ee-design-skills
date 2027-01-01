@@ -55,9 +55,11 @@ def resolve(board, run, spec, cfg):
     if abs(stop-start-run["length_mm"]) > 1e-7:
         raise ValueError("Near and far must follow the route from the resistor toward the receiver")
     # Only the approach to the coupled region belongs to the extra transmission line.
-    geometry = dict(installed_mm=lead.length, length_mm=lead.length+start)
+    tail = post.length-stop
+    geometry = dict(installed_mm=lead.length, length_mm=lead.length+start,
+                    tail_mm=tail if tail > 1e-7 else 0.)
     evidence = dict(**geometry, post_to_near_mm=start, coupled_mm=stop-start,
-                    excluded_tail_mm=post.length-stop, layer=run["layer"], pins=pins,
+                    receiver_mm=routes["post"]["to"][1:], layer=run["layer"], pins=pins,
                     lead_net=routes["lead"]["net"], post_net=routes["post"]["net"],
                     footprint_value=value, installed_series_ohm=resistance, resistor_entry_mm=routes["lead"]["to"][1:],
                     resistor_exit_mm=routes["post"]["from"][1:])

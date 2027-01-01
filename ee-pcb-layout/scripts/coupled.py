@@ -123,17 +123,22 @@ def simulate(cfg, run, edge="rise", driver=None):
     initial, final = (drive, 0) if edge == "fall" else (0, drive)
     step = min(positive(cfg["step_ps"]), duration/32, even/32, odd/32)
     before, after = feed_delays(driver)
-    for delay in (before, after):
+    tail = (driver or {}).get("tail_ps", 0)
+    for delay in (before, after, tail):
         if delay:
             step = min(step, delay/16)
-    if stop < duration+2*(max(even, odd)+before+after) or (duration+stop)/step > 500000:
+    if stop < duration+2*(max(even, odd)+before+after+tail) or (duration+stop)/step > 500000:
         raise ValueError("Observe at least an edge plus a round trip and at most 500000 steps")
     pin_probe = " v(pin)" if driver and "position_mm" in driver else ""
+    receiver = "rx" if tail else "af"
+    tail_line = f'Ttail af 0 rx 0 Z0={driver["feed_z0_ohm"]} TD={tail*1e-12}' if tail else ""
+    tail_probe = " v(rx)" if tail else ""
     lead = duration
     deck = f"""Symmetric lossless even and odd mode lines
 Vstep drive 0 PWL(0 {initial} {lead*1e-12} {initial} {(lead+duration)*1e-12} {final})
 {drive_network(cfg, driver)}
-Rload af 0 {positive(cfg["aggressor_far_ohm"])}
+{tail_line}
+Rload {receiver} 0 {positive(cfg["aggressor_far_ohm"])}
 Rnear bn 0 {positive(cfg["victim_near_ohm"])}
 Rfar bf 0 {positive(cfg["victim_far_ohm"])}
 {convert("n")}
@@ -144,7 +149,7 @@ Todd on 0 of 0 Z0={positive(cfg["odd_ohm"])} TD={odd*1e-12}
 set numdgt=16
 set wr_singlescale
 tran {step*1e-12} {(lead+stop)*1e-12} 0 {step*1e-12}
-wrdata wave.dat v(an) v(af) v(bn) v(bf){pin_probe}
+wrdata wave.dat v(an) v(af) v(bn) v(bf){pin_probe}{tail_probe}
 quit
 .endc
 .end
@@ -159,7 +164,7 @@ quit
         rows = []
         for line in (path/"wave.dat").read_text().splitlines():
             t, an, af, bn, bf, *extra = map(float, line.split())
-            if len(extra) != int(bool(pin_probe)):
+            if len(extra) != int(bool(pin_probe))+int(bool(tail_probe)):
                 raise ValueError("Unexpected transient columns")
             row = (t*1e12-lead, an, af, bn*1000, bf*1000, *extra)
             if not all(map(math.isfinite, row)) or (rows and not 0 < row[0]-rows[-1][0] <= step*1.01):
@@ -174,7 +179,7 @@ quit
         del model["source_ohm"]
         model.update(driver)
     report = dict(run=run, edge=edge, model_source=cfg["model_source"], model=model, even_ps=even, odd_ps=odd,
-                  step_ps=step, observe_ps=stop)
+                  step_ps=step, observe_ps=stop, sample_node=receiver)
     if pin_probe:
         report["pin_min_v"] = min(row[5] for row in rows)
         report["pin_max_v"] = max(row[5] for row in rows)
@@ -211,6 +216,8 @@ def save(folder, result, circuit, wave):
         columns = ["time_ps","aggressor_near_v","aggressor_far_v","next_mv","fext_mv"]
         if "pin_min_v" in result:
             columns.append("driver_pin_v")
+        if result["sample_node"] == "rx":
+            columns.append("receiver_v")
         writer.writerow(columns)
         writer.writerows(wave)
 

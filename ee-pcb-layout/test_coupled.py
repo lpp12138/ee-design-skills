@@ -299,7 +299,7 @@ class CoupledTests(unittest.TestCase):
         route = report["routed_feed"]
         self.assertAlmostEqual(route["installed_mm"], 4+8**.5)
         self.assertAlmostEqual(route["post_to_near_mm"], 3.4)
-        self.assertAlmostEqual(route["excluded_tail_mm"], 3.4)
+        self.assertAlmostEqual(route["tail_mm"], 3.4)
         self.assertAlmostEqual(route["coupled_mm"], 13.2)
         self.assertEqual(route["installed_series_ohm"], 30)
         self.assertEqual(route["resistor_entry_mm"], [8, 10])
@@ -325,6 +325,44 @@ class CoupledTests(unittest.TestCase):
         self.run_case(2, board=board, sweep=dict(spec, feed=dict(spec["feed"], installed_mm=1)))
         self.cfg.update(aggressor_near_mm=[26.6, 10], victim_near_mm=[26.6, 10.6])
         self.run_case(2, board=board, sweep=spec)
+
+    def test_tail_moves_sample_to_receiver(self):
+        self.cfg.update(even_ohm=50, odd_ohm=50, even_ps_per_mm=6)
+        spec = dict(series_ohm=[0], driver_high_ohm=50, driver_low_ohm=50, tolerance_pct=0,
+                    rise_ps=[60], fall_ps=[60], aggressor_sample_ps=193.2,
+                    aggressor_min_v=.3, aggressor_low_max_v=.2,
+                    feed=dict(length_mm=12, z0_ohm=50, ps_per_mm=6, installed_mm=0, positions_mm=[0]))
+        self.assertEqual(self.run_case(0, sweep=spec)["cases"][0]["sample_node"], "af")
+        spec["feed"]["tail_mm"] = 4
+        report = self.run_case(sweep=spec, out=True)
+        up, down = report["cases"]
+        # 151.2 ps to the exit, 175.2 ps to the receiver, 60 ps full ramp.
+        for item, end, rx in ((up, .35, .15), (down, .15, .35)):
+            self.assertEqual(item["sample_node"], "rx")
+            self.assertAlmostEqual(item["aggressor_far_v"], end, delta=.0005)
+            self.assertAlmostEqual(item["receiver_v"], rx, delta=.0005)
+            self.assertAlmostEqual(item["signal_margin_mv"], -150, delta=.5)
+            self.assertFalse(item["passed"])
+            folder = self.path/"sim"/item["id"]
+            self.assertIn("Ttail af 0 rx 0", (folder/"pair.cir").read_text())
+            self.assertIn("Rload rx 0", (folder/"pair.cir").read_text())
+            with (folder/"wave.csv").open() as f:
+                self.assertIn("receiver_v", csv.DictReader(f).fieldnames)
+            self.assertEqual(len(ElementTree.parse(folder/"wave.svg").findall(".//{*}polyline")), 4)
+        self.assertAlmostEqual(report["candidates"][0]["common_signal_centers_ps"][0][0], 211.2, delta=.02)
+
+    def test_tail_handles_load_reflection(self):
+        self.cfg.update(even_ohm=50, odd_ohm=50, even_ps_per_mm=6, aggressor_far_ohm=100)
+        spec = dict(series_ohm=[0], driver_high_ohm=50, driver_low_ohm=50, tolerance_pct=0,
+                    rise_ps=[60], aggressor_sample_ps=250, aggressor_min_v=.6,
+                    feed=dict(length_mm=12, z0_ohm=50, ps_per_mm=6, installed_mm=0,
+                              positions_mm=[0], tail_mm=10))
+        case, = self.run_case(sweep=spec)["cases"]
+        # At 250 ps reflection has reached the receiver but not yet returned to af.
+        self.assertAlmostEqual(case["aggressor_far_v"], .5, delta=.0005)
+        self.assertAlmostEqual(case["receiver_v"], (250-211.2)/60*2/3, delta=.0005)
+        spec["feed"]["tail_mm"] = -1
+        self.run_case(2, sweep=spec)
 
     def test_invalid_feed_rejected(self):
         spec = json.loads((ROOT/"assets/coupled-placement.json").read_text())

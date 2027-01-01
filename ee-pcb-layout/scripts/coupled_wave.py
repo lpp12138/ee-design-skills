@@ -120,12 +120,14 @@ def plot(path, report, rows):
         extreme, limit = window[metric+"_v"], window["required_v"]
         at = window[metric+"_ps"]
         color = red if (extreme > limit if falling else extreme < limit) else "#12735a"
-        label(36, 718, "Drive far end  /  V", 18, ink, bold=True)
+        tail = report["sample_node"] == "rx"
+        label(36, 718, "Receiver  /  V" if tail else "Drive far end  /  V", 18, ink, bold=True)
         label(240, 718, f'{title} {extreme:.5g} V at {at:.5g} ps', 16, color, bold=True)
         label(590, 718, f'Required {op} {limit:g} V', 16, mute)
         label(1084, 718, f'Window {window["start_ps"]:.5g} – {window["end_ps"]:.5g} ps', 16, mute, "end")
-        vmin = min(0, min(r[2] for r in rows))
-        vmax = max(limit, max(r[2] for r in rows))
+        columns = (2, -1) if tail else (2,)
+        vmin = min(0, min(r[k] for r in rows for k in columns))
+        vmax = max(limit, max(r[k] for r in rows for k in columns))
         def y_signal(value):
             return 932-170*(value-vmin)/(vmax-vmin)
         out.append('<rect x="92" y="747" width="972" height="200" fill="#f1f5f8"/>')
@@ -139,7 +141,11 @@ def plot(path, report, rows):
             label(80, y_signal(value)+5, f"{value:.4g}", 13, mute, "end")
         line(92, y_signal(limit), 1064, y_signal(limit), red, "6 5")
         line(x(window["sample_ps"]), 747, x(window["sample_ps"]), 947, ink, "3 3")
-        points = " ".join(f"{x(t):.2f},{y_signal(v):.2f}" for v, t in envelope(rows, 2, x))
+        if tail:
+            points = " ".join(f"{x(t):.2f},{y_signal(v):.2f}" for v, t in envelope(rows, 2, x))
+            out.append(f'<polyline points="{points}" fill="none" stroke="#647789" stroke-width="2" stroke-dasharray="6 4"/>')
+            label(92, 990, f'Gray dashed = coupled exit     •     Teal = receiver after {model["tail_mm"]:.5g} mm ({model["tail_ps"]:.5g} ps)', 14, mute)
+        points = " ".join(f"{x(t):.2f},{y_signal(v):.2f}" for v, t in envelope(rows, columns[-1], x))
         out.append(f'<polyline points="{points}" fill="none" stroke="#057c75" stroke-width="2.4"/>')
         out.append(f'<circle cx="{x(at):.2f}" cy="{y_signal(extreme):.2f}" r="5" fill="{color}"/>')
         label(36, 1011, "Time from drive edge (ps)     •     Pink = over noise limit     •     Gold = sampling window     •     Dotted line = sample", 15, mute)
