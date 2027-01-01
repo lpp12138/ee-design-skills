@@ -53,3 +53,33 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/hotplug-corners.js
 
 - 每个候选在所有列出的工况下使用同一标称组合。各指标取粗细两档的观测值和结束后上界四者之最大值。最小相对裕量取所有工况及四项指标中最小的 (上限 − 评估值) / 上限。worst 保留各指标的限制工况。裕量相同按配置顺序取第一组。仅评价列出的离散组合，未搜索连续区间极值。
 - 至少一组全部通过时返回 0，selected 只从已通过组合中选取。pending_count 另列尚有可能通过的未定组合。没有通过组合且存在未定组合时返回 3。每组都至少有一个确认超限的工况时返回 1。两种无解或待定情形下 selected 都为 null，不能把负裕量最小的组合作为通过方案。
+
+## 用实测电源波形替换线性斜坡
+
+先确认测量平面。把探头接在模型中 line_ohm 和 line_uh 的上游，记录实际驱动电压和时间原点。若测量点已经在线束末端，不能再把同一线束串入模型。改变负载后，带限流或反馈的电源可能改变输出波形。此时每个候选都应重新核实激励，或改用含电源动态的联合模型。
+
+在单工况配置或某个 cases 条目中，删除 source_v 和 rise_us，改用以下字段。路径相对配置文件所在目录解析。参见[混合工况配置](../assets/hotplug-source.json)和[合成 CSV](../assets/hotplug-source.csv)。
+
+```json
+{
+  "source_trace": {
+    "csv": "hotplug-source.csv",
+    "max_gap_ns": 250,
+    "settled_us": 2,
+    "settled_span_v": 0.01
+  }
+}
+```
+
+- CSV 表头固定为 time_s,source_v，单位为秒和伏。截取包含零电压起始点的非负记录，核对仪器零偏，首点必须为 0,0。保留原始记录，勿直接把带预偏置的波形强制归零。时间严格递增，至少 3 点，最多 20000 点。相邻间隔超过 max_gap_ns 时拒绝仿真。
+- 末尾 settled_us 窗口至少有两个原始点，计入线性插值的左端点后，峰峰值不得超过 settled_span_v。末值须为正。stop_us 应晚于最后一个采样点。未满足这些条件时返回输入错误，不能据此判定电路通过或超限。
+- 按 [ngspice 手册 PWL 电压源说明](https://ngspice.sourceforge.io/docs/ngspice-46-manual.pdf#page=96) 对相邻点线性插值，最后一点之后保持末值。仿真最大步长取 step_ns 和记录时长的 1/20 中较小者，再减半复算。每次仿真从源节点回读采样点的时间和电压，verified_source_points 记录核对数量。原始文件指纹、末段波动和最大采样间隔保存在 criteria。未采到的尖峰仍然无法恢复。
+- 用足够带宽和时间分辨率覆盖最快变化。末端平台检查只是本模型采用恒压延拓的前提，无法保证实际电源后续仍保持恒压。当前工具不核验反向电流和负压。
+
+从仓库根目录运行[对照项目](../../ee-sim-verify/assets/hotplug-source.json)，预期退出码为 1。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/hotplug-source.json --out source-review
+```
+
+短线束工况下，线性波形与分段波形都从 0 V 出发，在 12 µs 首次达到 12.6 V。分段波形在 2 µs 时已达到 12 V，随后缓慢上升。对 1 Ω 与 22 µF 组合，正向浪涌由线性模型的 24.62 A 增至 30.49 A，超过 30 A 示例上限。跨工况通过的组合由两组降至零组。这两条波形的 10%–90% 上升时间不同，不能仅凭最终到达时刻替代实际激励。

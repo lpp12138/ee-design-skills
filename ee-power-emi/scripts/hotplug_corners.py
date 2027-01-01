@@ -11,7 +11,7 @@ def rank(c, validate, assess):
         validate(part, "uf esr_ohm ohm")
     for case in c["cases"].values():
         validate(case, "source_v rise_us line_uh line_ohm input_uf input_esr_ohm",
-                 ("scale",) if isinstance(case, dict) and "scale" in case else ())
+                 tuple(k for k in ("scale", "source_trace") if isinstance(case, dict) and k in case))
         if "scale" in case:
             validate(case["scale"], "uf esr_ohm ohm")
         if c["stop_us"] <= case["rise_us"]:

@@ -500,6 +500,14 @@ def markdown(report):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
+        if spec.get("tool") == "hotplug" and row.get("data", {}).get("criteria"):
+            inputs = row["data"]["criteria"]
+            for name, case in inputs.get("cases", {"输入": inputs}).items():
+                if "source_trace" in case:
+                    trace = case["source_trace"]
+                    details += (f'<br>{cell(name)} 电源波形 {cell(trace["csv"])}，'
+                                f'{trace["samples"]} 点，最大间隔 {trace["observed_gap_ns"]:g} ns，'
+                                f'末值 {trace["final_v"]:g} V')
         if spec.get("tool") == "hotplug" and row.get("data", {}).get("candidates"):
             sweep = row["data"]
             selected = sweep["selected"]

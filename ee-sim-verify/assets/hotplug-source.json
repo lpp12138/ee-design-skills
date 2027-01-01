@@ -1,0 +1,23 @@
+{
+  "title": "12 V 接入瞬态与阻尼选型",
+  "checks": [
+    {
+      "id": "VIN-SHAPED",
+      "tool": "hotplug",
+      "name": "短线束分段上升",
+      "args": ["../../ee-power-emi/assets/hotplug-source.json"],
+      "evidence": "短线束前 2 µs 到 12 V，12 µs 到 12.6 V，合成 CSV",
+      "source": "示例工程预算，保持同一阻尼组合覆盖全部工况",
+      "metrics": [{"path": "passing_count", "label": "通过方案", "unit": "组"}]
+    },
+    {
+      "id": "VIN-RAMP",
+      "tool": "hotplug",
+      "name": "全程线性上升",
+      "args": ["../../ee-power-emi/assets/hotplug-ramp.json"],
+      "evidence": "相同线束与电容偏差，三种工况均假设上升 12 µs",
+      "source": "示例工程预算，保持同一阻尼组合覆盖全部工况",
+      "metrics": [{"path": "passing_count", "label": "通过方案", "unit": "组"}]
+    }
+  ]
+}

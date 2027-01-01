@@ -1,5 +1,6 @@
 """Simulate one unloaded DC input connection with and without an RC damping branch."""
 import argparse
+import csv
 import json
 import math
 from pathlib import Path
@@ -16,13 +17,18 @@ def validate(obj, keys, nested=()):
             raise ValueError(f"Expected positive finite {key}")
 
 
-def netlist(c, damped, step):
+def netlist(c, damped, step, points):
+    if points:
+        source = ["Vsrc src 0 PWL(0 0"] + [f"+ {t} {v}" for t, v in points[1:]]
+        source[-1] += ")"
+    else:
+        source = [f"Vsrc src 0 PWL(0 0 {c['rise_us']}u {c['source_v']})"]
     lines = ["DC input connection, initially discharged",
              ".options reltol=1e-7 vntol=1e-9 abstol=1e-11 method=trap",
-             f"Vsrc src 0 PWL(0 0 {c['rise_us']}u {c['source_v']})",
+             *source,
              f"Rline src lead {c['line_ohm']}", f"Lline lead pin {c['line_uh']}u",
              f"Resr pin cap {c['input_esr_ohm']}", f"Cin cap 0 {c['input_uf']}u"]
-    vectors = "v(pin) i(Lline) v(cap)"
+    vectors = "v(src) v(pin) i(Lline) v(cap)"
     if damped:
         d = c["damper"]
         lines += [f"Rd pin sense {d['ohm']}", f"Rbulk sense bulk {d['esr_ohm']}",
@@ -34,12 +40,13 @@ def netlist(c, damped, step):
     return "\n".join(lines)+"\n"
 
 
-def simulate(c, damped, step):
+def simulate(c, damped, step, points):
     d = c["damper"]
     peak = current = power = energy = last_t = last_p = 0.
     peak_t = current_t = None
+    knot = 0
     with tempfile.TemporaryDirectory() as folder:
-        Path(folder, "input.cir").write_text(netlist(c, damped, step))
+        Path(folder, "input.cir").write_text(netlist(c, damped, step, points))
         p = subprocess.run(["ngspice", "-n", "-b", "input.cir"], cwd=folder,
                            text=True, capture_output=True, timeout=60)
         trace = Path(folder, "trace.dat")
@@ -48,9 +55,17 @@ def simulate(c, damped, step):
         with trace.open() as stream:
             for index, line in enumerate(stream):
                 values = list(map(float, line.split()))
-                t, pin, i, vc, *branch = values
+                t, src, pin, i, vc, *branch = values
                 if not all(map(math.isfinite, values)) or (index and t <= last_t):
                     raise ValueError("Invalid transient samples")
+                if points and knot < len(points):
+                    target, volts = points[knot]
+                    if math.isclose(t, target, rel_tol=1e-12, abs_tol=1e-18):
+                        if not math.isclose(src, volts, rel_tol=1e-9, abs_tol=1e-9):
+                            raise ValueError(f"Source voltage mismatch at {target} s")
+                        knot += 1
+                    elif t > target:
+                        raise ValueError(f"ngspice skipped source sample at {target} s")
                 vd, vr = branch if damped else (0, 0)
                 watts = vr*vr/d["ohm"]
                 energy += (watts+last_p)*(t-last_t)/2
@@ -60,6 +75,8 @@ def simulate(c, damped, step):
                     peak, peak_t = pin, t
                 if i > current:
                     current, current_t = i, t
+        if points and knot != len(points):
+            raise ValueError("Missing source waveform samples")
         if not math.isclose(last_t, c["stop_us"]*1e-6, rel_tol=1e-8):
             raise ValueError("Truncated transient: "+p.stderr[-500:])
 
@@ -80,14 +97,14 @@ def simulate(c, damped, step):
                 pulse_mj=(energy+residual/2)*1000 if damped else 0)
     return dict(pin_v=peak, pin_at_s=peak_t, inrush_a=current, inrush_at_s=current_t,
                 pulse_mj=energy*1000, peak_w=power, tail_bounds=tail,
-                remaining_uj=residual*5e5, step_s=step, samples=index+1)
+                remaining_uj=residual*5e5, step_s=step, samples=index+1, verified_source_points=knot)
 
 
-def assess(c, damped):
+def assess(c, damped, points=None):
     step = min(c["step_ns"]*1e-9, c["rise_us"]*1e-6/20)
     if c["stop_us"]*1e-6 > 500000*step:
         raise ValueError("Too many transient steps, review time units")
-    coarse, fine = (simulate(c, damped, dt) for dt in (step, step/2))
+    coarse, fine = (simulate(c, damped, dt, points) for dt in (step, step/2))
     failed, unresolved = [], []
     for key, limit in c["limits"].items():
         if abs(coarse[key]-fine[key]) > 0.001*limit or (coarse[key] > limit) != (fine[key] > limit):
@@ -101,17 +118,37 @@ def assess(c, damped):
     return fine
 
 
-def check(c):
+def check(c, directory=Path(".")):
+    from hotplug_source import prepare
+    traces = {}
+
+    def run(config, damped):
+        trace = config.get("source_trace")
+        return assess(config, damped, traces[trace["sha256"]] if trace else None)
+
+    if isinstance(c, dict) and isinstance(c.get("cases"), dict):
+        c = dict(c, cases={name: prepare(case, directory, traces, validate)
+                           for name, case in c["cases"].items()})
+    else:
+        c = prepare(c, directory, traces, validate)
     if isinstance(c, dict) and ("cases" in c or "candidates" in c):
         from hotplug_corners import rank
-        return rank(c, validate, assess)
+        result = rank(c, validate, run)
+        for name, case in c["cases"].items():
+            if "source_trace" in case:
+                case.pop("rise_us")
+                case.pop("source_v")
+        return result
     validate(c, "source_v rise_us line_uh line_ohm input_uf input_esr_ohm stop_us step_ns",
-             ("limits", "damper"))
+             ("limits", "damper", "source_trace") if traces else ("limits", "damper"))
     validate(c["damper"], "uf esr_ohm ohm")
     validate(c["limits"], "pin_v inrush_a pulse_mj peak_w")
     if c["stop_us"] <= c["rise_us"]:
         raise ValueError("Run past the end of the voltage ramp")
-    base, damped = assess(c, False), assess(c, True)
+    base, damped = run(c, False), run(c, True)
+    if traces:
+        c.pop("rise_us")
+        c.pop("source_v")
     return dict(baseline=base, damped=damped, criteria=c,
                 sampled_status=damped["status"], incomplete=bool(damped["unresolved"]))
 
@@ -128,8 +165,8 @@ if __name__ == "__main__":
     parser.add_argument("config", type=Path)
     args = parser.parse_args()
     try:
-        result = check(json.loads(args.config.read_text(encoding="utf-8-sig"), object_pairs_hook=unique))
+        result = check(json.loads(args.config.read_text(encoding="utf-8-sig"), object_pairs_hook=unique), args.config.parent)
         print(json.dumps(result, indent=2, allow_nan=False))
-    except (OSError, ValueError, ArithmeticError, subprocess.TimeoutExpired) as exc:
+    except (OSError, csv.Error, ValueError, ArithmeticError, subprocess.TimeoutExpired) as exc:
         parser.error(str(exc))
     raise SystemExit({"within": 0, "over": 1, "unconfirmed": 3}[result["sampled_status"]])
