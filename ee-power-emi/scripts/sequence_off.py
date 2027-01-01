@@ -1,4 +1,5 @@
-"""Bound common continuous low-voltage dwell over a single power-cycle window."""
+"""Continuous threshold intervals and shared dwell across sampled rails."""
+from operator import le, lt
 
 
 def append_run(runs, start, stop, join):
@@ -10,30 +11,31 @@ def append_run(runs, start, stop, join):
         runs.append((start, stop))
 
 
-def below(trace, bounds, slew, limit, guaranteed):
-    """Segments strictly below limit. A touch at equality separates two runs."""
+def below(trace, bounds, slew, limit, guaranteed, inclusive=False):
+    """Threshold intervals. A touch at equality splits strict runs only."""
+    accepted = le if inclusive else lt
     runs = []
     side = 1 if guaranteed else 0
     for i in range(1, len(trace)):
         a, b = trace[i-1][0], trace[i][0]
         left, right = bounds[i-1][side], bounds[i][side]
         if not slew:
-            if left < limit:
+            if accepted(left, limit):
                 append_run(runs, a, b, True)
         elif guaranteed:
             # min(left + S*t, right + S*(dt-t)) < limit: union.
             end = min(b, a+(limit-left)/slew)
             start = max(a, b-(limit-right)/slew)
-            if end > start:
-                append_run(runs, a, b, left < limit)
+            if end > start or (inclusive and end == start):
+                append_run(runs, a, b, accepted(left, limit))
             else:
-                append_run(runs, a, end, left < limit)
+                append_run(runs, a, end, accepted(left, limit))
                 append_run(runs, start, b, False)
         else:
             # max(left - S*t, right - S*(dt-t)) < limit: intersection.
             start = max(a, a+(left-limit)/slew)
             end = min(b, b-(right-limit)/slew)
-            append_run(runs, start, end, left < limit)
+            append_run(runs, start, end, accepted(left, limit))
     return runs
 
 
@@ -60,7 +62,7 @@ def longest(runs):
 
 
 def before_edge(guaranteed, possible, edge):
-    """Continuous low time immediately preceding an uncertain crossing.
+    """Continuous dwell immediately preceding an uncertain crossing.
 
     A run (a,b) counts up to an edge at b, but an edge at a cannot
     borrow any time from this run. A touch inside the bracket resets dwell.

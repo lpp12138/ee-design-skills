@@ -1,0 +1,16 @@
+Two rails and a reset control. Inject a 2 mA pulse into an IO rail with 100 ohm source resistance.
+Vcore core 0 1
+Vio src 0 1.8
+Rout src io 100
+Cout io 0 1u
+Istep 0 io pulse(0 2m 900u 1u 1u 300u 5m)
+Vrst rst 0 pulse(0 3 1500u 1u 1u 3m 5m)
+.control
+set numdgt=15
+tran 10u 2m 0 0.5u
+linearize v(core) v(io) v(rst)
+set wr_singlescale
+wrdata release.dat v(core) v(io) v(rst)
+quit
+.endc
+.end

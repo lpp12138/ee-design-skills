@@ -339,6 +339,72 @@ def power_cycle(samples, rule, gap, events=None, crossings=None):
     return result
 
 
+def valid_before(samples, rule, gap, events, crossings):
+    """Require every rail to remain in its voltage window until release."""
+    ref = name(rule["before_event"])
+    rails = rule["rails"]
+    columns = [name(c["column"]) for c in rails]
+    if not columns or len(set(columns)) != len(columns) or "time_s" in columns:
+        raise ValueError("Expected distinct rail channels")
+    if ref not in events or events[ref]["column"] in columns:
+        raise ValueError("Expected a separate release event")
+    start, stop = pair(rule["window_s"])
+    minimum = number(rule["min_valid_s"])
+    scale = number(rule.get("timebase_ppm", 0))/1_000_000
+    if start >= stop or minimum <= 0 or not 0 <= scale < 1:
+        raise ValueError("Check release window, minimum time and timebase error")
+    trace, reasons = window(samples, start, stop, gap)
+    edge = crossings[ref]
+    result = dict(before_event=ref, crossing_s=events[ref]["crossing_s"], columns=columns,
+                  min_valid_s=float(minimum), reasons=reasons, status="unconfirmed",
+                  duration_s=None, margin_s=None, rails=[])
+    if events[ref]["status"] != "within" or not edge:
+        reasons.append("unconfirmed_control_edge")
+    elif edge[0] < start or edge[1] > stop:
+        reasons.append("edge_outside_window")
+    elif (edge[0]-start)*(1-scale) < minimum:
+        reasons.append("insufficient_pretrigger")
+    common = [[(start, stop)], [(start, stop)]]
+    for c in rails:
+        channel = c["column"]
+        low, high = pair(c["limits_v"])
+        if low == high:
+            raise ValueError("Expected a nonempty voltage band")
+        error, slew = channel_errors(c)
+        bounds = rail_bounds(trace, channel, error, slew)
+        if bounds is None:
+            reasons.append("inconsistent_slew:"+channel)
+            continue
+        inverted = [(-hi, -lo) for lo, hi in bounds]
+        runs = []
+        for i, guaranteed in enumerate((True, False)):
+            under = below(trace, bounds, slew, high, guaranteed, inclusive=True)
+            above = below(trace, inverted, slew, -low, guaranteed, inclusive=True)
+            runs.append(intersect(under, above))
+            common[i] = intersect(common[i], runs[i])
+        if not reasons:
+            lo, _, hi, _ = before_edge(*runs, edge)
+            result["rails"].append(dict(column=channel, limits_v=[float(low), float(high)],
+                duration_s=[float(lo*(1-scale)), float(hi*(1+scale))],
+                clipped_at_start=bool(runs[1] and runs[1][0][0] == start and runs[1][0][1] >= edge[0])))
+    if reasons:
+        result["rails"] = []
+        return result
+    lower, certain, upper, possible = before_edge(*common, edge)
+    lower *= 1-scale
+    upper *= 1+scale
+    result.update(duration_s=[float(lower), float(upper)], guaranteed_window_s=certain,
+                  possible_window_s=possible, margin_s=float(lower-minimum),
+                  clipped_at_start=bool(common[1] and common[1][0][0] == start and common[1][0][1] >= edge[0]))
+    if lower >= minimum:
+        result["status"] = "within"
+    elif upper < minimum:
+        result["status"] = "over"
+    else:
+        reasons.append("valid_time_uncertain")
+    return result
+
+
 def unique(items):
     values = dict(items)
     if len(values) != len(items):
@@ -354,16 +420,18 @@ def analyze(path):
     ramps = cfg.get("ramps", [])
     transitions = cfg.get("transitions", [])
     cycles = cfg.get("power_cycles", [])
+    releases = cfg.get("valid_before", [])
     gap = number(cfg["max_gap_s"])
     if (not isinstance(specs, dict) or not isinstance(rules, list) or not isinstance(tracks, list)
             or not isinstance(ramps, list) or not isinstance(transitions, list)
-            or not isinstance(cycles, list) or not (rules or tracks or ramps or transitions or cycles) or gap <= 0):
+            or not isinstance(cycles, list) or not isinstance(releases, list)
+            or not (rules or tracks or ramps or transitions or cycles or releases) or gap <= 0):
         raise ValueError("Expected at least one sequence check and positive max_gap_s")
     source = path.parent/name(cfg["csv"])
     columns = {name(s["column"]) for s in specs.values()}
     columns.update(name(rule[key]["column"]) for rule in tracks for key in ("positive", "negative"))
     columns.update(name(rule["column"]) for rule in ramps + transitions)
-    for cycle in cycles:
+    for cycle in cycles + releases:
         if not isinstance(cycle["rails"], list):
             raise ValueError("Expected a list of rails")
         columns.update(name(c["column"]) for c in cycle["rails"])
@@ -374,6 +442,7 @@ def analyze(path):
     events, bounds, checks = {}, {}, []
     for key, spec in specs.items():
         events[name(key)], bounds[key] = event(samples, spec, gap)
+    valid_checks = [valid_before(samples, rule, gap, events, bounds) for rule in releases]
     off_checks = [power_cycle(samples, rule, gap, events, bounds) for rule in cycles]
     for rule in rules:
         a, b = name(rule["from"]), name(rule["to"])
@@ -392,13 +461,14 @@ def analyze(path):
                 elif margin >= 0 and all(events[k]["status"] == "within" for k in (a,b)):
                     row["status"] = "within"
         checks.append(row)
-    states = [x["status"] for x in [*events.values(), *checks, *tracking_checks, *ramp_checks, *durations, *off_checks]]
+    states = [x["status"] for x in [*events.values(), *checks, *tracking_checks, *ramp_checks, *durations, *off_checks, *valid_checks]]
     incomplete = "unconfirmed" in states or any(
         set(e["reasons"])-{"recrossed"} for e in events.values())
     incomplete |= any(t["incomplete"] for t in tracking_checks + ramp_checks)
     criteria = {key: value for key, value in cfg.items() if key != "csv"}
     return dict(criteria=criteria, file=source.name, max_gap_s=float(gap), events=events, delays=checks,
                 tracking=tracking_checks, ramps=ramp_checks, transitions=durations, power_cycles=off_checks,
+                valid_before=valid_checks,
                 violations=states.count("over"), incomplete=incomplete,
                 sampled_status="over" if "over" in states else "unconfirmed" if incomplete else "within")
 

@@ -467,3 +467,87 @@ class SequenceTests(unittest.TestCase):
                         duration = max((t-a for a,b in runs if a<t<=b),default=0)
                         self.assertLessEqual(lo,duration)
                         self.assertGreaterEqual(hi,duration)
+
+    def reset_case(self):
+        self.cfg = json.loads((ROOT/"assets/reset-release.json").read_text())
+        self.rows = (ROOT/"assets/reset-release.csv").read_text().splitlines()
+        return self.cfg["valid_before"][0]
+
+    def test_reset_over_and_undervoltage(self):
+        self.reset_case()
+        for v in ("1.95","1.65"):
+            self.rows[13] = "12e-4,1,"+v+",0"
+            r = self.solve(1)["valid_before"][0]
+            self.assertGreater(r["rails"][0]["duration_s"][0], .0006)
+            self.assertEqual(r["rails"][1]["duration_s"], r["duration_s"])
+            self.assertAlmostEqual(r["duration_s"][0], .0002533333333)
+            self.assertAlmostEqual(r["duration_s"][1], .00038)
+
+    def test_reset_recovery_and_limited_record(self):
+        hold = self.reset_case()
+        self.rows[13] = "12e-4,1,1.8,0"
+        hold["window_s"] = [.0006,.002]
+        r = self.solve(0)["valid_before"][0]
+        self.assertTrue(r["clipped_at_start"])
+        self.assertEqual(r["duration_s"], [.000895,.001005])
+        hold["window_s"] = [.001,.002]
+        r = self.solve(3)["valid_before"][0]
+        self.assertIn("insufficient_pretrigger", r["reasons"])
+        self.assertIsNone(r["duration_s"])
+
+    def test_reset_ambiguous_and_missing(self):
+        hold = self.reset_case()
+        hold["min_valid_s"] = .0003
+        self.assertIn("valid_time_uncertain",self.solve(3)["valid_before"][0]["reasons"])
+        self.rows = [line.replace(",3",",0") for line in self.rows]
+        self.assertIn("unconfirmed_control_edge",self.solve(3)["valid_before"][0]["reasons"])
+
+    def test_reset_inclusive_limits(self):
+        hold = self.reset_case()
+        hold["window_s"] = [.0005,.002]
+        for rail in hold["rails"]:
+            rail.update(max_slew_v_s=0, error_v=0, timing_error_s=0)
+        for i in range(5,21):
+            self.rows[i+1] = f"{i}e-4,0.9,1.9,{3 if i>=16 else 0}"
+        self.assertEqual(self.solve(0)["valid_before"][0]["duration_s"], [.000995,.001105])
+
+    def test_reset_touches_upper_limit_between_samples(self):
+        hold = self.reset_case()
+        self.rows[13] = "12e-4,1,1.8,0"
+        for rail in hold["rails"]:
+            rail.update(max_slew_v_s=2000,error_v=0,timing_error_s=0)
+        self.assertEqual(self.solve(0)["valid_before"][0]["status"], "within")
+        hold["rails"][0]["max_slew_v_s"] = 2001
+        self.assertEqual(self.solve(3)["valid_before"][0]["duration_s"][0], 0)
+
+    def test_reset_bad_setup(self):
+        for update in (dict(rails=[]),dict(before_event="bad"),dict(min_valid_s=0)):
+            self.reset_case().update(update)
+            self.solve(2)
+        self.reset_case()["rails"][0]["limits_v"] = [1,1]
+        self.solve(2)
+        self.reset_case()["rails"][0]["column"] = "reset_v"
+        self.solve(2)
+
+    def test_reset_spice_pulse_recovery(self):
+        import math
+        hold = self.reset_case()
+        self.cfg["max_gap_s"] = .00001
+        self.cfg["events"]["reset_n"].update(error_v=0,timing_error_s=0)
+        for rail in hold["rails"]:
+            rail.update(max_slew_v_s=2000,error_v=0,timing_error_s=0)
+        subprocess.run(["ngspice","-n","-b",ROOT/"assets/reset-release.cir"],cwd=self.base,
+                       check=True,capture_output=True)
+        self.rows = self.rows[:1]
+        for i,line in enumerate((self.base/"release.dat").read_text().splitlines()):
+            t,core,io,rst = map(float,line.split())
+            self.assertAlmostEqual(t, i*1e-5, places=12)
+            self.rows.append(f"{i}e-5,{core},{io},{rst}")
+        r = self.solve(1)["valid_before"][0]
+        # Exact RC response after a trapezoid with 1 us ramps and 300 us flat top.
+        peak = .2*100*(-math.expm1(-.01))*(-math.expm1(-3.01))
+        recovery_us = 1202 + 100*math.log(peak/.1)
+        duration = (1500.5-recovery_us)*1e-6
+        self.assertLessEqual(r["duration_s"][0], duration)
+        self.assertGreaterEqual(r["duration_s"][1], duration)
+        self.assertLess(r["duration_s"][1]-r["duration_s"][0], .00005)

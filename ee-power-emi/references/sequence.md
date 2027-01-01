@@ -104,3 +104,14 @@ guaranteed_window_s 和 possible_window_s 分别记录最长保证时段和最�
 - 下界要求同一个保证低电压段覆盖所有可能的控制时刻。若边沿范围跨过一次反弹，下界可降至零。上界只使用能持续到某个可能控制时刻的低电压段。
 - 低电压必须保持到边沿之前。若电源恰好在边沿时刻触及阈值，此前连续低电压时间可用。边沿之前已经结束的低电压段不计入。
 - 若控制信号未确认、反复穿越阈值或边沿范围越出放电检查窗口，此项待复核，不自动改用整窗最长时间。控制信号自身的保持失败仍单独报告。各通道必须使用同一时间基准。边沿误差以 events 中的参数为准，放电误差以 rails 中的参数为准。
+
+## 复位释放前多路电源是否稳定
+
+[ADI 多电源监控器说明](https://www.analog.com/en/resources/technical-articles/supervisors-in-multivoltage-systems.html)介绍了多路供电和复位延迟的关系。核对被测芯片的电压要求、复位极性、监控器阈值和延迟容差。只带欠压检测的监控器可能无法识别过压。这里验证的是给定的系统电压窗口和控制边沿，不能据此推断内部 POR 电路状态。
+
+在 ee-power-emi 目录执行 `python3 scripts/sequence.py assets/reset-release.json`。该[示例配置](../assets/reset-release.json)要求 RESET_N 上升之前两路电源同时在允许范围内至少 600 μs。[合成记录](../assets/reset-release.csv)中核心电源保持稳定，但 IO 在 1.2 ms 达到 1.95 V，超过 1.90 V 上限。到控制边沿前，两路连续稳定时间只有约 253–380 μs，示例退出码为 1。
+
+- valid_before 的 before_event 引用独立的控制信号事件。低有效复位观察上升沿，高有效复位观察下降沿。每个 rails 项填写 column、limits_v、error_v、timing_error_s、max_slew_v_s。limits_v 上下限均包含在内。max_slew_v_s 应覆盖给定窗口内可能出现的正负变化率。
+- 分别计算每路电压上下包络，找出一定满足和可能满足上下限的区间，再分别取各轨的交集。只计算紧邻控制边沿的连续时间。早期稳定时间不能跨过欠压或过压累加。对每路和共同区间都输出 duration_s，单位为秒。timebase_ppm 用于计入可选时基误差。
+- 预触发记录至少要覆盖最早可能控制边沿之前的 min_valid_s，计入时基误差后不足会报 insufficient_pretrigger。clipped_at_start 为真表示可能稳定区间延伸到窗口起点，报告时长仅指窗内部分。记录不足、控制边沿未确认和采样缺口都需要复测。
+- 运行 `python3 -m unittest test_sequence.SequenceTests.test_reset_spice_pulse_recovery`。独立的 [ngspice 电路](../assets/reset-release.cir)在 1.8 V 供电的 100 Ω、1 μF 网络注入 2 mA 梯形电流脉冲，按 10 μs 间隔采样，检查复位释放前的时长区间是否覆盖解析解。此处器件值和限值均为演示参数。
