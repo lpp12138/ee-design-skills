@@ -28,6 +28,15 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_rail_reversal(self):
+        check = dict(id="RAMP", tool="sequence", args=[str(POWER/"ramp.json")],
+                     metrics=[dict(path="ramps.0.reverse_range_v.0")])
+        result, md = self.execute([check], code=1)
+        self.assertEqual(result["results"][0]["status"], "outside")
+        self.assertIn("core_v 上电回落 超限", md)
+        self.assertIn("采样点 200 与 400 μs", md)
+        self.assertIn("io_v 上电回落 满足", md)
+
     def test_voltage_tracking(self):
         check = dict(id="TRACK", tool="sequence", args=[str(POWER/"sequence-tracking.json")],
                      metrics=[dict(path="tracking.0.violations")])

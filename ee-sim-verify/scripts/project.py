@@ -755,6 +755,18 @@ def markdown(report):
                 if check["delay_s"]:
                     low, high = check["delay_s"]
                     details += f' {low*1e6:.6g} 至 {high*1e6:.6g} μs'
+            for ramp in data.get("ramps", []):
+                label = {"within":"满足", "over":"超限", "unconfirmed":"待复核"}[ramp["status"]]
+                event = "上电回落" if ramp["edge"] == "rise" else "掉电反弹"
+                details += f'<br>{cell(ramp["column"])} {event} {label}'
+                if ramp["reverse_range_v"]:
+                    low, high = ramp["reverse_range_v"]
+                    details += f'，最大反向变化 {low*1e3:.6g} 至 {high*1e3:.6g} mV'
+                if ramp["confirmed_pair_s"]:
+                    a, b = ramp["confirmed_pair_s"]
+                    details += f'，采样点 {a*1e6:.6g} 与 {b*1e6:.6g} μs'
+                if ramp["reasons"]:
+                    details += f'，{cell(", ".join(ramp["reasons"]))}'
             for track in data.get("tracking", []):
                 label = {"within":"满足", "over":"超限", "unconfirmed":"待复核"}[track["status"]]
                 details += f'<br>{cell(track["positive"])} − {cell(track["negative"])} {label}'

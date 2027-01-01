@@ -119,6 +119,78 @@ def peak(a, b, i, dt, sign):
     return max(sum(min(l+s*t, r+s*(dt-t)) for l, r, s in cones) for t in corners)
 
 
+def window(samples, start, stop, gap):
+    trace = [(t, row) for t, row in samples if start <= t <= stop]
+    reasons = []
+    if len(trace) < 2 or trace[0][0] != start or trace[-1][0] != stop:
+        reasons.append("missing_window_edge")
+    if any(b[0]-a[0] > gap for a, b in zip(trace, trace[1:])):
+        reasons.append("sample_gap")
+    return trace, reasons
+
+
+def channel_errors(channel):
+    error, timing, slew = (number(channel[k]) for k in ("error_v", "timing_error_s", "max_slew_v_s"))
+    if min(error, timing, slew) < 0:
+        raise ValueError("Expected nonnegative voltage errors, time errors and slew bounds")
+    return error + timing*slew, slew
+
+
+def ramp(samples, rule, gap):
+    """Bound the maximum earlier-to-later reversal over a complete ramp window."""
+    start, stop = pair(rule["window_s"])
+    column, edge = name(rule["column"]), rule["edge"]
+    limit = number(rule["max_reverse_v"])
+    if start == stop or column == "time_s" or edge not in ("rise", "fall") or limit < 0:
+        raise ValueError("Expected a voltage ramp, positive window and nonnegative reversal limit")
+    error, slew = channel_errors(rule)
+    trace, reasons = window(samples, start, stop, gap)
+    bounds = rail_bounds(trace, column, error, slew)
+    result = dict(column=column, edge=edge, samples=len(trace), max_reverse_v=float(limit),
+                  effective_error_v=float(error), status="unconfirmed", incomplete=True,
+                  reasons=reasons, reverse_range_v=None, margin_v=None, confirmed_pair_s=None)
+    if bounds is None:
+        reasons.append("inconsistent_slew:"+column)
+        return result
+    if len(trace) < 2:
+        return result
+    if edge == "fall":
+        bounds = [(-hi, -lo) for lo, hi in bounds]
+    # A prior sample's lower bound minus a later upper bound proves a reversal.
+    prior, prior_time = bounds[0][0], trace[0][0]
+    proven = possible = Fraction(0)
+    peak_before = None
+    for i in range(1, len(trace)):
+        t = trace[i][0]
+        low, high = bounds[i]
+        if prior-high > proven:
+            proven = prior-high
+            result["confirmed_pair_s"] = [float(prior_time), float(t)]
+        if low > prior:
+            prior, prior_time = low, t
+        span = slew*(t-trace[i-1][0])
+        left_low, left_high = bounds[i-1]
+        # Inside one interval, dropping by D consumes at least D of
+        # variation. Reaching the endpoints consumes another D+low-left_high.
+        same = min(span, (span+left_high-low)/2)
+        trough = (left_low+low-span)/2
+        possible = max(possible, same)
+        if peak_before is not None:
+            possible = max(possible, peak_before-trough)
+        peak_here = (left_high+high+span)/2
+        peak_before = peak_here if peak_before is None else max(peak_before, peak_here)
+    possible = min(possible, slew*(trace[-1][0]-trace[0][0]))
+    result.update(reverse_range_v=[float(proven), float(possible)], margin_v=float(limit-possible))
+    if proven > limit:
+        result["status"] = "over"
+    elif possible > limit:
+        reasons.append("possible_reversal")
+    elif not reasons:
+        result["status"] = "within"
+    result["incomplete"] = bool(reasons)
+    return result
+
+
 def tracking(samples, rule, gap):
     start, stop = pair(rule["window_s"])
     low, high = pair(rule["limits_v"])
@@ -126,19 +198,11 @@ def tracking(samples, rule, gap):
     keys = [name(c["column"]) for c in channels]
     if start == stop or len(set(keys)) != 2 or "time_s" in keys:
         raise ValueError("Expected a positive tracking window and two distinct voltage channels")
-    trace = [(t, row) for t, row in samples if start <= t <= stop]
-    reasons = []
-    if len(trace) < 2 or trace[0][0] != start or trace[-1][0] != stop:
-        reasons.append("missing_window_edge")
-    if any(b[0]-a[0] > gap for a, b in zip(trace, trace[1:])):
-        reasons.append("sample_gap")
+    trace, reasons = window(samples, start, stop, gap)
     rails = []
     errors = []
     for c in channels:
-        error, timing, slew = (number(c[k]) for k in ("error_v", "timing_error_s", "max_slew_v_s"))
-        if min(error, timing, slew) < 0:
-            raise ValueError("Expected nonnegative tracking errors and slew bounds")
-        effective = error + timing*slew
+        effective, slew = channel_errors(c)
         errors.append(float(effective))
         bounds = rail_bounds(trace, c["column"], effective, slew)
         if bounds is None:
@@ -191,14 +255,17 @@ def analyze(path):
     specs = cfg.get("events", {})
     rules = cfg.get("delays", [])
     tracks = cfg.get("tracking", [])
+    ramps = cfg.get("ramps", [])
     gap = number(cfg["max_gap_s"])
     if (not isinstance(specs, dict) or not isinstance(rules, list) or not isinstance(tracks, list)
-            or not (rules or tracks) or gap <= 0):
+            or not isinstance(ramps, list) or not (rules or tracks or ramps) or gap <= 0):
         raise ValueError("Expected named events, delay checks and positive max_gap_s")
     source = path.parent/name(cfg["csv"])
     columns = {name(s["column"]) for s in specs.values()}
     columns.update(name(rule[key]["column"]) for rule in tracks for key in ("positive", "negative"))
+    columns.update(name(rule["column"]) for rule in ramps)
     samples = read_trace(source, columns)
+    ramp_checks = [ramp(samples, rule, gap) for rule in ramps]
     tracking_checks = [tracking(samples, rule, gap) for rule in tracks]
     events, bounds, checks = {}, {}, []
     for key, spec in specs.items():
@@ -220,12 +287,12 @@ def analyze(path):
                 elif margin >= 0 and all(events[k]["status"] == "within" for k in (a,b)):
                     row["status"] = "within"
         checks.append(row)
-    states = [x["status"] for x in [*events.values(), *checks, *tracking_checks]]
+    states = [x["status"] for x in [*events.values(), *checks, *tracking_checks, *ramp_checks]]
     incomplete = "unconfirmed" in states or any(
         set(e["reasons"])-{"recrossed"} for e in events.values())
-    incomplete |= any(t["incomplete"] for t in tracking_checks)
+    incomplete |= any(t["incomplete"] for t in tracking_checks + ramp_checks)
     criteria = {key: value for key, value in cfg.items() if key != "csv"}
-    return dict(criteria=criteria, file=source.name, max_gap_s=float(gap), events=events, delays=checks, tracking=tracking_checks,
+    return dict(criteria=criteria, file=source.name, max_gap_s=float(gap), events=events, delays=checks, tracking=tracking_checks, ramps=ramp_checks,
                 violations=states.count("over"), incomplete=incomplete,
                 sampled_status="over" if "over" in states else "unconfirmed" if incomplete else "within")
 

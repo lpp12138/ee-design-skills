@@ -17,7 +17,7 @@ class SequenceTests(unittest.TestCase):
         self.rows = (ROOT/"assets/sequence.csv").read_text().splitlines()
 
     def solve(self, code):
-        (self.base/"sequence.csv").write_text("\n".join(self.rows)+"\n")
+        (self.base/self.cfg["csv"]).write_text("\n".join(self.rows)+"\n")
         plan = self.base/"example.json"
         plan.write_text(json.dumps(self.cfg))
         run = subprocess.run([sys.executable, ROOT/"scripts/sequence.py",plan], text=True,
@@ -181,3 +181,75 @@ class SequenceTests(unittest.TestCase):
         self.assertEqual(len(values),301)
         self.assertLessEqual(low,min(values))
         self.assertGreaterEqual(high,max(values))
+
+    def ramp_case(self):
+        self.cfg = json.loads((ROOT/"assets/ramp.json").read_text())
+        self.rows = (ROOT/"assets/ramp.csv").read_text().splitlines()
+        return self.cfg["ramps"][0]
+
+    def test_cumulative_reversal_with_good_timing(self):
+        self.ramp_case()
+        r = self.solve(1)
+        self.assertEqual(r["delays"][0]["status"], "within")
+        core, io = r["ramps"]
+        self.assertEqual(core["reverse_range_v"], [.09,.26])
+        self.assertEqual(core["confirmed_pair_s"], [.0002,.0004])
+        self.assertEqual(io["status"], "within")
+
+    def test_falling_rebound(self):
+        rule = self.ramp_case()
+        self.cfg = dict(csv="ramp.csv", max_gap_s=.0001, ramps=[dict(rule,edge="fall")])
+        self.rows = ["time_s,core_v"] + [f"{i}e-4,{x}" for i,x in enumerate(
+            [1,.8,.6,.65,.7,.5,.3,.1,0])]
+        self.assertEqual(self.solve(1)["ramps"][0]["reverse_range_v"], [.09,.26])
+
+    def test_unresolved_between_samples(self):
+        rule = self.ramp_case()
+        self.cfg = dict(csv="ramp.csv", max_gap_s=.0001, ramps=[rule])
+        rule.update(window_s=[0,.0001], error_v=0, max_reverse_v=.049)
+        self.rows = ["time_s,core_v","0,0","1e-4,0.1"]
+        r = self.solve(3)["ramps"][0]
+        self.assertEqual(r["reverse_range_v"], [0,.05])
+        rule["max_reverse_v"] = .05
+        self.assertEqual(self.solve(0)["ramps"][0]["margin_v"], 0)
+
+    def test_no_slew_means_no_reversal(self):
+        rule = self.ramp_case()
+        self.cfg = dict(csv="ramp.csv", max_gap_s=.0001, ramps=[rule])
+        rule.update(window_s=[0,.0002], max_slew_v_s=0, max_reverse_v=0)
+        self.rows = ["time_s,core_v","0,1","1e-4,1","2e-4,1"]
+        self.assertEqual(self.solve(0)["ramps"][0]["reverse_range_v"], [0,0])
+
+    def test_slew_inconsistent(self):
+        rule = self.ramp_case()
+        rule["max_slew_v_s"] = 100
+        self.assertEqual(self.solve(3)["ramps"][0]["reasons"], ["inconsistent_slew:core_v"])
+
+    def test_gap_retains_proven_reversal(self):
+        self.ramp_case()
+        self.rows.pop(4)
+        r = self.solve(1)
+        self.assertTrue(r["incomplete"])
+        self.assertEqual(r["ramps"][0]["reasons"], ["sample_gap"])
+
+    def test_invalid_ramp(self):
+        for opts in [dict(edge="both"),dict(max_reverse_v=-1),dict(timing_error_s=-1),
+                     dict(window_s=[1,1]),dict(column="time_s")]:
+            self.ramp_case().update(opts)
+            self.solve(2)
+
+    def test_every_bounded_five_step_walk(self):
+        import itertools
+        from fractions import Fraction
+        from scripts.sequence import ramp
+        for edge in ("rise", "fall"):
+            sign = 1 if edge == "rise" else -1
+            for steps in itertools.product((-1,0,1), repeat=5):
+                line = list(itertools.accumulate(steps, initial=0))
+                trace = [(Fraction(i), {"v":Fraction(line[i])}) for i in (0,2,5)]
+                spec = dict(column="v", edge=edge, window_s=[0,5], max_reverse_v=1,
+                            max_slew_v_s=1, error_v=0, timing_error_s=0)
+                exact = max(sign*(line[i]-line[j]) for j in range(6) for i in range(j+1))
+                lo,hi = ramp(trace, spec, Fraction(3))["reverse_range_v"]
+                self.assertLessEqual(lo, exact)
+                self.assertGreaterEqual(hi, exact)

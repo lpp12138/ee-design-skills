@@ -1,0 +1,15 @@
+{
+  "csv": "ramp.csv",
+  "max_gap_s": 0.0001,
+  "events": {
+    "core": {"column":"core_v","edge":"rise","threshold_v":0.85,"window_s":[0,0.0012],"error_v":0.005,"timing_error_s":0},
+    "io": {"column":"io_v","edge":"rise","threshold_v":1.6,"window_s":[0,0.0012],"error_v":0.005,"timing_error_s":0}
+  },
+  "delays": [{"from":"core","to":"io","limits_s":[0.00025,0.00055]}],
+  "ramps": [
+    {"column":"core_v","edge":"rise","window_s":[0,0.0008],"max_reverse_v":0.06,
+     "max_slew_v_s":2000,"error_v":0.005,"timing_error_s":0},
+    {"column":"io_v","edge":"rise","window_s":[0.0007,0.0011],"max_reverse_v":0.02,
+     "max_slew_v_s":4500,"error_v":0.005,"timing_error_s":0}
+  ]
+}
