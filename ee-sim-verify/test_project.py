@@ -28,6 +28,14 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_power_cycle_before_enable(self):
+        check = dict(id="ENABLE", tool="sequence", args=[str(POWER/"restart-enable.json")],
+                     metrics=[dict(path="power_cycles.0.duration_s.1")])
+        result, md = self.execute([check], code=1)
+        self.assertEqual(result["results"][0]["status"], "outside")
+        self.assertIn("紧邻 enable 之前", md)
+        self.assertIn("边沿 3.49 至 4.01 ms，保持 0.27 至 0.83 ms", md)
+
     def test_power_cycle(self):
         check = dict(id="OFF", tool="sequence", args=[str(POWER/"restart.json")],
                      metrics=[dict(path="power_cycles.0.duration_s.1")])

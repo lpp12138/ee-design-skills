@@ -57,3 +57,23 @@ def longest(runs):
         return 0, None
     a, b = max(runs, key=lambda r: r[1]-r[0])
     return b-a, [float(a), float(b)]
+
+
+def before_edge(guaranteed, possible, edge):
+    """Continuous low time immediately preceding an uncertain crossing.
+
+    A run (a,b) counts up to an edge at b, but an edge at a cannot
+    borrow any time from this run. A touch inside the bracket resets dwell.
+    """
+    early, late = edge
+    lower, certain = 0, None
+    for a, b in guaranteed:
+        if a < early <= late <= b:
+            lower, certain = early-a, [float(a), float(early)]
+            break
+    upper, candidate = 0, None
+    for a, b in possible:
+        end = min(late, b)
+        if end >= early and end-a > upper:
+            upper, candidate = end-a, [float(a), float(end)]
+    return lower, certain, upper, candidate

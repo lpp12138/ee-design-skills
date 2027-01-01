@@ -399,3 +399,71 @@ class SequenceTests(unittest.TestCase):
             exact = max((len(list(g))+1 for v,g in itertools.groupby(volts) if v==0),default=0)
             self.assertLessEqual(low, exact)
             self.assertGreaterEqual(high, exact)
+
+    def enable_case(self):
+        self.cfg = json.loads((ROOT/"assets/restart-enable.json").read_text())
+        self.rows = (ROOT/"assets/restart-enable.csv").read_text().splitlines()
+        return self.cfg["power_cycles"][0]
+
+    def test_enable_excludes_earlier_discharge(self):
+        cycle = self.enable_case()
+        r = self.solve(1)["power_cycles"][0]
+        self.assertEqual(r["duration_s"], [.00027,.00083])
+        self.assertEqual(r["crossing_s"], [.00349,.00401])
+        self.assertEqual(r["guaranteed_window_s"], [.00322,.00349])
+        del cycle["before_event"]
+        self.assertEqual(self.solve(0)["power_cycles"][0]["duration_s"], [.00206,.00214])
+
+    def test_active_low_reenable(self):
+        cycle = self.enable_case()
+        self.cfg["events"]["enable"]["edge"] = "fall"
+        self.rows[1:] = [line[:-1]+str(1-int(line[-1])) for line in self.rows[1:]]
+        cycle["min_off_s"] = .0005
+        self.assertEqual(self.solve(3)["power_cycles"][0]["duration_s"], [.00027,.00083])
+        cycle["min_off_s"] = .00027
+        self.assertEqual(self.solve(0)["power_cycles"][0]["margin_s"], 0)
+
+    def test_enable_is_missing_or_bounces(self):
+        self.enable_case()
+        self.rows[9:] = [line[:-1]+"0" for line in self.rows[9:]]
+        cycle = self.solve(3)["power_cycles"][0]
+        self.assertEqual(cycle["reasons"], ["unconfirmed_control_edge"])
+        self.assertIsNone(cycle["duration_s"])
+        self.enable_case()
+        self.rows[10] = "0.0045,0.5,0"
+        r = self.solve(1)
+        self.assertEqual(r["events"]["enable"]["reasons"], ["recrossed"])
+        self.assertTrue(r["incomplete"])
+        self.assertIsNone(r["power_cycles"][0]["duration_s"])
+
+    def test_enable_outside_or_invalid(self):
+        cycle = self.enable_case()
+        cycle["window_s"] = [0,.003]
+        self.assertIn("edge_outside_cycle",self.solve(3)["power_cycles"][0]["reasons"])
+        cycle["before_event"] = "unknown"
+        self.solve(2)
+        self.enable_case()
+        self.cfg["events"]["enable"]["column"] = "core_v"
+        self.solve(2)
+
+    def test_enable_boundary_and_disconnected_runs(self):
+        from scripts.sequence_off import before_edge
+        runs = [(1,4),(4,6),(8,10)]
+        self.assertEqual(before_edge(runs,runs,(4,4)), (3,[1,4],3,[1,4]))
+        self.assertEqual(before_edge(runs,runs,(3,5)), (0,None,3,[1,4]))
+        self.assertEqual(before_edge(runs,runs,(7,8)), (0,None,0,None))
+        self.assertEqual(before_edge(runs,runs,(8,9)), (0,None,1,[8,9]))
+
+    def test_enable_bounds_against_brute_force(self):
+        from scripts.sequence_off import before_edge
+        from fractions import Fraction
+        import itertools
+        for bits in itertools.product([0,1], repeat=5):
+            runs = [(i,i+1) for i,v in enumerate(bits) if v]
+            for left in range(5):
+                for right in range(left+1,6):
+                    lo,_,hi,_ = before_edge(runs,runs,(left,right))
+                    for t in (Fraction(k,4) for k in range(left*4,right*4+1)):
+                        duration = max((t-a for a,b in runs if a<t<=b),default=0)
+                        self.assertLessEqual(lo,duration)
+                        self.assertGreaterEqual(hi,duration)

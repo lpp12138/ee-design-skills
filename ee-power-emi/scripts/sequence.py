@@ -8,9 +8,9 @@ import math
 from pathlib import Path
 
 if __package__:
-    from .sequence_off import below, intersect, longest
+    from .sequence_off import below, intersect, longest, before_edge
 else:
-    from sequence_off import below, intersect, longest
+    from sequence_off import below, intersect, longest, before_edge
 
 
 def number(x):
@@ -282,7 +282,7 @@ def tracking(samples, rule, gap):
     return report
 
 
-def power_cycle(samples, rule, gap):
+def power_cycle(samples, rule, gap, events=None, crossings=None):
     start, stop = pair(rule["window_s"])
     minimum = number(rule["min_off_s"])
     ppm = number(rule.get("timebase_ppm", 0))
@@ -295,6 +295,17 @@ def power_cycle(samples, rule, gap):
         raise ValueError("Power cycle needs distinct voltage channels")
     result = dict(columns=columns, min_off_s=float(minimum), reasons=reasons, status="unconfirmed",
                   duration_s=None, guaranteed_window_s=None, possible_window_s=None, margin_s=None)
+    edge = None
+    if "before_event" in rule:
+        ref = name(rule["before_event"])
+        if not events or ref not in events or events[ref]["column"] in columns:
+            raise ValueError("before_event requires a defined event on a separate control channel")
+        edge = crossings[ref]
+        result.update(before_event=ref, crossing_s=events[ref]["crossing_s"])
+        if events[ref]["status"] != "within" or not edge:
+            reasons.append("unconfirmed_control_edge")
+        elif edge[0] < start or edge[1] > stop:
+            reasons.append("edge_outside_cycle")
     common = [[(start, stop)], [(start, stop)]]
     for c in rails:
         channel = c["column"]
@@ -310,8 +321,11 @@ def power_cycle(samples, rule, gap):
             common[i] = intersect(common[i], below(trace, bounds, slew, limit, guaranteed))
     if reasons:
         return result
-    lower, certain = longest(common[0])
-    upper, possible = longest(common[1])
+    if edge is None:
+        lower, certain = longest(common[0])
+        upper, possible = longest(common[1])
+    else:
+        lower, certain, upper, possible = before_edge(*common, edge)
     lower *= 1-ppm/1_000_000
     upper *= 1+ppm/1_000_000
     result.update(duration_s=[float(lower), float(upper)], guaranteed_window_s=certain,
@@ -354,13 +368,13 @@ def analyze(path):
             raise ValueError("Expected a list of rails")
         columns.update(name(c["column"]) for c in cycle["rails"])
     samples = read_trace(source, columns)
-    off_checks = [power_cycle(samples, rule, gap) for rule in cycles]
     durations = [transition(samples, rule, gap) for rule in transitions]
     ramp_checks = [ramp(samples, rule, gap) for rule in ramps]
     tracking_checks = [tracking(samples, rule, gap) for rule in tracks]
     events, bounds, checks = {}, {}, []
     for key, spec in specs.items():
         events[name(key)], bounds[key] = event(samples, spec, gap)
+    off_checks = [power_cycle(samples, rule, gap, events, bounds) for rule in cycles]
     for rule in rules:
         a, b = name(rule["from"]), name(rule["to"])
         if a == b or a not in events or b not in events:

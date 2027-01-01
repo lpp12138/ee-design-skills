@@ -758,6 +758,11 @@ def markdown(report):
             for cycle in data.get("power_cycles", []):
                 label = {"within":"满足", "over":"过短", "unconfirmed":"待复核"}[cycle["status"]]
                 details += f'<br>{cell(", ".join(cycle["columns"]))} 共同低电压保持时间{label}'
+                if "before_event" in cycle:
+                    details += f'（紧邻 {cell(cycle["before_event"])} 之前）'
+                    if cycle["crossing_s"]:
+                        low, high = cycle["crossing_s"]
+                        details += f'，边沿 {low*1e3:.6g} 至 {high*1e3:.6g} ms，保持'
                 if cycle["duration_s"]:
                     low, high = cycle["duration_s"]
                     details += f' {low*1e3:.6g} 至 {high*1e3:.6g} ms'
