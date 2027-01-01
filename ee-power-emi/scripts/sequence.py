@@ -7,6 +7,11 @@ import json
 import math
 from pathlib import Path
 
+if __package__:
+    from .sequence_off import below, intersect, longest
+else:
+    from sequence_off import below, intersect, longest
+
 
 def number(x):
     if isinstance(x, bool):
@@ -277,6 +282,49 @@ def tracking(samples, rule, gap):
     return report
 
 
+def power_cycle(samples, rule, gap):
+    start, stop = pair(rule["window_s"])
+    minimum = number(rule["min_off_s"])
+    ppm = number(rule.get("timebase_ppm", 0))
+    if stop <= start or minimum <= 0 or not 0 <= ppm < 1_000_000:
+        raise ValueError("Expected positive window and minimum off time, valid timebase ppm")
+    trace, reasons = window(samples, start, stop, gap)
+    rails = rule["rails"]
+    columns = [name(c["column"]) for c in rails]
+    if not columns or len(set(columns)) != len(columns) or "time_s" in columns:
+        raise ValueError("Power cycle needs distinct voltage channels")
+    result = dict(columns=columns, min_off_s=float(minimum), reasons=reasons, status="unconfirmed",
+                  duration_s=None, guaranteed_window_s=None, possible_window_s=None, margin_s=None)
+    common = [[(start, stop)], [(start, stop)]]
+    for c in rails:
+        channel = c["column"]
+        limit = number(c["below_v"])
+        error, slew = channel_errors(c)
+        bounds = rail_bounds(trace, channel, error, slew)
+        if bounds is None:
+            reasons.append("inconsistent_slew:"+channel)
+            continue
+        if not bounds or min(bounds[0][0], bounds[-1][0]) <= limit:
+            reasons.append("cycle_not_bracketed:"+channel)
+        for i, guaranteed in enumerate((True, False)):
+            common[i] = intersect(common[i], below(trace, bounds, slew, limit, guaranteed))
+    if reasons:
+        return result
+    lower, certain = longest(common[0])
+    upper, possible = longest(common[1])
+    lower *= 1-ppm/1_000_000
+    upper *= 1+ppm/1_000_000
+    result.update(duration_s=[float(lower), float(upper)], guaranteed_window_s=certain,
+                  possible_window_s=possible, margin_s=float(lower-minimum))
+    if lower >= minimum:
+        result["status"] = "within"
+    elif upper < minimum:
+        result["status"] = "over"
+    else:
+        reasons.append("off_time_uncertain")
+    return result
+
+
 def unique(items):
     values = dict(items)
     if len(values) != len(items):
@@ -291,16 +339,22 @@ def analyze(path):
     tracks = cfg.get("tracking", [])
     ramps = cfg.get("ramps", [])
     transitions = cfg.get("transitions", [])
+    cycles = cfg.get("power_cycles", [])
     gap = number(cfg["max_gap_s"])
     if (not isinstance(specs, dict) or not isinstance(rules, list) or not isinstance(tracks, list)
             or not isinstance(ramps, list) or not isinstance(transitions, list)
-            or not (rules or tracks or ramps or transitions) or gap <= 0):
+            or not isinstance(cycles, list) or not (rules or tracks or ramps or transitions or cycles) or gap <= 0):
         raise ValueError("Expected at least one sequence check and positive max_gap_s")
     source = path.parent/name(cfg["csv"])
     columns = {name(s["column"]) for s in specs.values()}
     columns.update(name(rule[key]["column"]) for rule in tracks for key in ("positive", "negative"))
     columns.update(name(rule["column"]) for rule in ramps + transitions)
+    for cycle in cycles:
+        if not isinstance(cycle["rails"], list):
+            raise ValueError("Expected a list of rails")
+        columns.update(name(c["column"]) for c in cycle["rails"])
     samples = read_trace(source, columns)
+    off_checks = [power_cycle(samples, rule, gap) for rule in cycles]
     durations = [transition(samples, rule, gap) for rule in transitions]
     ramp_checks = [ramp(samples, rule, gap) for rule in ramps]
     tracking_checks = [tracking(samples, rule, gap) for rule in tracks]
@@ -324,13 +378,13 @@ def analyze(path):
                 elif margin >= 0 and all(events[k]["status"] == "within" for k in (a,b)):
                     row["status"] = "within"
         checks.append(row)
-    states = [x["status"] for x in [*events.values(), *checks, *tracking_checks, *ramp_checks, *durations]]
+    states = [x["status"] for x in [*events.values(), *checks, *tracking_checks, *ramp_checks, *durations, *off_checks]]
     incomplete = "unconfirmed" in states or any(
         set(e["reasons"])-{"recrossed"} for e in events.values())
     incomplete |= any(t["incomplete"] for t in tracking_checks + ramp_checks)
     criteria = {key: value for key, value in cfg.items() if key != "csv"}
     return dict(criteria=criteria, file=source.name, max_gap_s=float(gap), events=events, delays=checks,
-                tracking=tracking_checks, ramps=ramp_checks, transitions=durations,
+                tracking=tracking_checks, ramps=ramp_checks, transitions=durations, power_cycles=off_checks,
                 violations=states.count("over"), incomplete=incomplete,
                 sampled_status="over" if "over" in states else "unconfirmed" if incomplete else "within")
 

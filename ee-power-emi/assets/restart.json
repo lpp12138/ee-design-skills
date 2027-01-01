@@ -1,0 +1,12 @@
+{
+  "csv": "restart.csv",
+  "max_gap_s": 0.0005,
+  "power_cycles": [{
+    "window_s": [0, 0.005],
+    "min_off_s": 0.0018,
+    "rails": [
+      {"column":"core_v","below_v":0.3,"error_v":0.01,"timing_error_s":0.00001,"max_slew_v_s":1000},
+      {"column":"io_v","below_v":0.3,"error_v":0.01,"timing_error_s":0.00001,"max_slew_v_s":1000}
+    ]
+  }]
+}

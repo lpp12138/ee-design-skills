@@ -28,6 +28,13 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_power_cycle(self):
+        check = dict(id="OFF", tool="sequence", args=[str(POWER/"restart.json")],
+                     metrics=[dict(path="power_cycles.0.duration_s.1")])
+        result, md = self.execute([check], code=1)
+        self.assertEqual(result["results"][0]["status"], "outside")
+        self.assertIn("共同低电压保持时间过短 1.56 至 1.64 ms", md)
+
     def test_supply_transitions(self):
         check = dict(id="EDGE", tool="sequence", args=[str(POWER/"transitions.json")],
                      metrics=[dict(path="transitions.1.duration_s.1")])

@@ -755,6 +755,15 @@ def markdown(report):
                 if check["delay_s"]:
                     low, high = check["delay_s"]
                     details += f' {low*1e6:.6g} 至 {high*1e6:.6g} μs'
+            for cycle in data.get("power_cycles", []):
+                label = {"within":"满足", "over":"过短", "unconfirmed":"待复核"}[cycle["status"]]
+                details += f'<br>{cell(", ".join(cycle["columns"]))} 共同低电压保持时间{label}'
+                if cycle["duration_s"]:
+                    low, high = cycle["duration_s"]
+                    details += f' {low*1e3:.6g} 至 {high*1e3:.6g} ms'
+                details += f'，要求至少 {cycle["min_off_s"]*1e3:.6g} ms'
+                if cycle["reasons"]:
+                    details += f'，{cell(", ".join(cycle["reasons"]))}'
             for tr in data.get("transitions", []):
                 label = {"within":"满足", "over":"超限", "unconfirmed":"待复核"}[tr["status"]]
                 edge = "上升" if tr["edge"] == "rise" else "下降"

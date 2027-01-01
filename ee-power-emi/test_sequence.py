@@ -315,3 +315,87 @@ class SequenceTests(unittest.TestCase):
             self.assertLessEqual(lo, math.log(9)*100e-6)
             self.assertGreaterEqual(hi, math.log(9)*100e-6)
             self.assertAlmostEqual(hi-lo, 20e-6)
+
+    def restart(self):
+        self.cfg = json.loads((ROOT/"assets/restart.json").read_text())
+        self.rows = (ROOT/"assets/restart.csv").read_text().splitlines()
+        return self.cfg["power_cycles"][0]
+
+    def test_shared_low_time(self):
+        cycle = self.restart()
+        common = self.solve(1)["power_cycles"][0]
+        self.assertEqual(common["duration_s"], [.00156,.00164])
+        self.assertEqual(common["guaranteed_window_s"], [.00172,.00328])
+        for rail in cycle["rails"]:
+            cycle["rails"] = [rail]
+            self.assertEqual(self.solve(0)["power_cycles"][0]["duration_s"], [.00256,.00264])
+
+    def test_rebound_breaks_dwell(self):
+        cycle = self.restart()
+        cycle["min_off_s"] = .001
+        self.rows[6] = "0.0025,0.5,0"
+        r = self.solve(1)["power_cycles"][0]
+        self.assertLess(r["duration_s"][1], .001)
+        self.assertLessEqual(r["possible_window_s"][1], .0025)
+
+    def test_touching_limit_is_not_strictly_low(self):
+        cycle = self.restart()
+        cycle["min_off_s"] = .001
+        for rail in cycle["rails"]:
+            rail.update(error_v=0,timing_error_s=0)
+        self.rows[6] = "0.0025,0.3,0"
+        r = self.solve(1)["power_cycles"][0]
+        self.assertEqual(r["duration_s"][1], .0008)
+
+    def test_cycle_timebase(self):
+        cycle = self.restart()
+        cycle.update(min_off_s=.00156)
+        self.assertEqual(self.solve(0)["power_cycles"][0]["margin_s"], 0)
+        cycle["timebase_ppm"] = 100
+        r = self.solve(3)["power_cycles"][0]
+        self.assertEqual(r["duration_s"], [.001559844,.001640164])
+
+    def test_incomplete_cycle(self):
+        self.restart()
+        self.rows.pop(6)
+        self.assertIn("sample_gap", self.solve(3)["power_cycles"][0]["reasons"])
+        cycle = self.restart()
+        cycle["window_s"] = [.001,.005]
+        r = self.solve(3)["power_cycles"][0]
+        self.assertIn("cycle_not_bracketed:core_v", r["reasons"])
+        self.assertIsNone(r["duration_s"])
+
+    def test_cycle_input_errors(self):
+        for opts in [dict(min_off_s=0),dict(rails=[]),dict(timebase_ppm=-1)]:
+            self.restart().update(opts)
+            self.solve(2)
+        cycle = self.restart()
+        cycle["rails"][0]["column"] = "io_v"
+        self.solve(2)
+
+    def test_cycle_constant_high(self):
+        cycle = self.restart()
+        self.rows = [self.rows[0]]+[f"{i*5}e-4,1,1" for i in range(11)]
+        for rail in cycle["rails"]:
+            rail["max_slew_v_s"] = 0
+        r = self.solve(1)["power_cycles"][0]
+        self.assertEqual(r["duration_s"], [0,0])
+        self.assertIsNone(r["possible_window_s"])
+
+    def test_dwell_bounds_cover_piecewise_linear_walks(self):
+        import itertools
+        from fractions import Fraction
+        from scripts.sequence import power_cycle
+        rule = dict(window_s=[0,6], min_off_s=1,
+                    rails=[dict(column="v",below_v=1,error_v=0,timing_error_s=0,max_slew_v_s=1)])
+        for middle in itertools.product((0,1,2), repeat=5):
+            volts = (2, *middle, 2)
+            if any(abs(x-y)>1 for x,y in zip(volts,volts[1:])):
+                continue
+            samples = [(Fraction(i),dict(v=Fraction(volts[i]))) for i in (0,2,4,6)]
+            low, high = power_cycle(samples, rule, Fraction(2))["duration_s"]
+            # Adjacent values differ by at most one: a run of k zero samples
+            # is bounded on each side by 1 V and spans k+1 seconds.
+            exact = max((len(list(g))+1 for v,g in itertools.groupby(volts) if v==0),default=0)
+            self.assertLessEqual(low, exact)
+            self.assertGreaterEqual(high, exact)

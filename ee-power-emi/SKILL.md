@@ -5,7 +5,7 @@ description: 设计或审查 DC/DC 电源布局、多电源轨上电与掉电时
 
 # 开关电源、供电网络与干扰定位
 
-检查多电源轨上电与掉电时序时，按 [阈值、间隔与保持](references/sequence.md) 运行 scripts/sequence.py。核对器件要求、同步测点、通道偏斜、采样间隔和反向越过阈值的情况。用 transitions [核对上升和下降时间](references/sequence.md#按两个阈值检查上升和下降时间)，明确电压阈值与时基误差。用 ramps [检查上电回落与掉电反弹](references/sequence.md#检查上电回落与掉电反弹)，同时检查是否达到目标电压。用 tracking [检查轨间电压差](references/sequence.md#检查轨间电压差)，区分已确认超限与点间可能超限。
+检查多电源轨上电与掉电时序时，按 [阈值、间隔与保持](references/sequence.md) 运行 scripts/sequence.py。核对器件要求、同步测点、通道偏斜、采样间隔和反向越过阈值的情况。快速重启用 power_cycles [检查多轨共同放电时间](references/sequence.md#快速重启时是否充分放电)。用 transitions [核对上升和下降时间](references/sequence.md#按两个阈值检查上升和下降时间)，明确电压阈值与时基误差。用 ramps [检查上电回落与掉电反弹](references/sequence.md#检查上电回落与掉电反弹)，同时检查是否达到目标电压。用 tracking [检查轨间电压差](references/sequence.md#检查轨间电压差)，区分已确认超限与点间可能超限。
 
 排查多个时钟或变换器的干扰时，用 scripts/harmonics.py [跨工况追踪 EMI 峰](references/harmonics.md)，核对实测基频、误差界限、相同阶次及固定频率解释。多条已分辨的谱线用 --joint [核对共用基频](references/harmonics.md#多条谱线能否共用基频)。怀疑混频时用 --mix-order [检查双频组合](references/harmonics.md#检查两路频率的和频与差频)。多条谐波与互调峰同时出现时用 --joint-mix [检查共用时钟](references/harmonics.md#联合核对谐波与互调峰)。
 
