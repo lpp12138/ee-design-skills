@@ -19,10 +19,13 @@ class CoupledTests(unittest.TestCase):
         self.path = Path(folder.name)
         self.cfg = json.loads((ROOT/"assets/coupled.json").read_text())
 
-    def run_case(self, expected=1, board=BOARD, out=False):
+    def run_case(self, expected=1, board=BOARD, out=False, sweep=None):
         (self.path/"board.kicad_pcb").write_text(board)
         (self.path/"config.json").write_text(json.dumps(self.cfg))
         cmd = ["uv", "run", ROOT/"scripts/coupled.py", "board.kicad_pcb", "config.json"]
+        if sweep is not None:
+            (self.path/"grid.json").write_text(json.dumps(sweep))
+            cmd.extend(["--sweep", "grid.json"])
         proc = subprocess.run(cmd+(["--out", "sim"] if out else []), cwd=self.path, text=True, capture_output=True)
         self.assertEqual(proc.returncode, expected, proc.stderr or proc.stdout)
         self.assertNotIn("Traceback", proc.stderr)
@@ -106,6 +109,43 @@ class CoupledTests(unittest.TestCase):
                 self.run_case(2)
                 self.cfg[key] = old
         self.run_case(2, BOARD.replace("(width 0.2)", "(width 0.25)", 1))
+
+    def test_sweep_includes_original_and_checks_drive(self):
+        spec = json.loads((ROOT/"assets/coupled-sweep.json").read_text())
+        spec["rise_ps"].remove(60)
+        spec["source_ohm"].remove(50)
+        result = self.run_case(out=True, sweep=spec)
+        self.assertEqual(result["baseline_case"], "case-005")
+        self.assertEqual(len(result["cases"]), 20)
+        self.assertIsNone(result["selected_ohm"])
+        best = result["candidates"][0]
+        self.assertEqual(best["source_ohm"], 65)
+        self.assertEqual(best["limiting_check"], "fext")
+        self.assertAlmostEqual(best["worst_margin_mv"], -3.58, delta=.1)
+        self.assertEqual(result["candidates"][-1]["limiting_check"], "signal")
+        with (self.path/"sim/cases.csv").open() as f:
+            cases = list(csv.DictReader(f))
+        self.assertEqual(len(cases), 20)
+        for case in cases:
+            details = json.loads((self.path/"sim"/case["id"]/"report.json").read_text())
+            self.assertEqual(float(case["fext_peak_mv"]), details["fext"]["peak_mv"])
+            self.assertTrue((self.path/"sim"/case["id"]/"wave.svg").is_file())
+
+    def test_sweep_requires_every_rise(self):
+        self.cfg.update(rise_ps=80)
+        spec = dict(source_ohm=[100, 65], rise_ps=[120], aggressor_sample_ps=220, aggressor_min_v=.4)
+        report = self.run_case(0, sweep=spec)
+        self.assertEqual(report["selected_ohm"], 65)
+        self.assertTrue(any(row["passed"] and row["source_ohm"] == 50 for row in report["cases"]))
+        self.assertFalse(next(c for c in report["candidates"] if c["source_ohm"] == 50)["passed"])
+
+    def test_sweep_invalid_and_no_partial_results(self):
+        spec = dict(source_ohm=[65], rise_ps=[80], aggressor_sample_ps=220, aggressor_min_v=.4)
+        for patch in (dict(rise_ps=[]), dict(source_ohm=[40,40]), dict(aggressor_sample_ps=901),
+                      dict(rise_ps=[70, 800]), dict(extra=True), dict(aggressor_min_v=False)):
+            self.run_case(2, out=True, sweep=dict(spec, **patch))
+            self.assertFalse((self.path/"sim").exists())
+
 
 class PulseTests(unittest.TestCase):
     def test_two_polarities_in_one_interval(self):

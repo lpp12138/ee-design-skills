@@ -139,10 +139,34 @@ quit
     return report, deck, rows
 
 
+def encode(result):
+    return json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
+
+
+def save(folder, result, circuit, wave):
+    output = encode(result)
+    folder.mkdir()
+    plot(folder/"wave.svg", result, wave)
+    (folder/"pair.cir").write_text(circuit)
+    (folder/"report.json").write_text(output+"\n")
+    with (folder/"excursions.csv").open("w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=["port", "start_ps", "end_ps", "duration_ps",
+                                              "peak_mv", "peak_ps", "clipped_start", "clipped_end"])
+        writer.writeheader()
+        for port in ("next", "fext"):
+            for event in result[port]["excursions"]:
+                writer.writerow(dict(port=port, **event))
+    with (folder/"wave.csv").open("w", newline="") as f:
+        writer = csv.writer(f)
+        writer.writerow(["time_ps","aggressor_near_v","aggressor_far_v","next_mv","fext_mv"])
+        writer.writerows(wave)
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("board", type=Path)
     p.add_argument("config", type=Path)
+    p.add_argument("--sweep", type=Path, help="Source resistance and rise-time grid with signal constraint")
     p.add_argument("--out", type=Path, help="New directory for the netlist, report and waveform")
     args = p.parse_args()
     try:
@@ -150,24 +174,26 @@ if __name__ == "__main__":
         board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
         if str(board[0]) != "kicad_pcb" or not isinstance(cfg["model_source"], str) or not cfg["model_source"].strip():
             raise ValueError("Expected a KiCad board and documented model source")
-        result, circuit, wave = simulate(cfg, select(board, cfg))
-        output = json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False)
-        if args.out:
-            args.out.mkdir()
-            plot(args.out/"wave.svg", result, wave)
-            (args.out/"pair.cir").write_text(circuit)
-            (args.out/"report.json").write_text(output+"\n")
-            with (args.out/"excursions.csv").open("w", newline="") as f:
-                writer = csv.DictWriter(f, fieldnames=["port", "start_ps", "end_ps", "duration_ps",
-                                                      "peak_mv", "peak_ps", "clipped_start", "clipped_end"])
-                writer.writeheader()
-                for port in ("next", "fext"):
-                    for event in result[port]["excursions"]:
-                        writer.writerow(dict(port=port, **event))
-            with (args.out/"wave.csv").open("w", newline="") as f:
-                writer = csv.writer(f)
-                writer.writerow(["time_ps","aggressor_near_v","aggressor_far_v","next_mv","fext_mv"])
-                writer.writerows(wave)
+        run = select(board, cfg)
+        if args.sweep:
+            from coupled_sweep import sweep
+            spec = json.loads(args.sweep.read_text())
+            if args.out and args.out.exists():
+                raise ValueError("Use a new output directory")
+            with tempfile.TemporaryDirectory(dir=args.out.parent if args.out else None) as tmp:
+                folder = Path(tmp) if args.out else None
+                result = sweep(cfg, run, spec, folder, simulate, save)
+                output = encode(result)
+                if folder:
+                    (folder/"report.json").write_text(output+"\n")
+                    if args.out.exists():
+                        raise ValueError("Use a new output directory")
+                    folder.rename(args.out)
+        else:
+            result, circuit, wave = simulate(cfg, run)
+            output = encode(result)
+            if args.out:
+                save(args.out, result, circuit, wave)
         print(output)
     except (ValueError, OSError, KeyError, IndexError, ArithmeticError, TypeError, subprocess.TimeoutExpired,
             sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:

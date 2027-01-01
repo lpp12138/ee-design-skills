@@ -1,0 +1,6 @@
+{
+  "source_ohm": [35, 50, 65, 80, 100],
+  "rise_ps": [60, 80, 100, 120],
+  "aggressor_sample_ps": 220,
+  "aggressor_min_v": 0.40
+}
