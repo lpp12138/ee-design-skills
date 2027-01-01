@@ -105,3 +105,60 @@ class RailTests(unittest.TestCase):
                                    cwd=tmp,text=True,capture_output=True)
                 self.assertEqual(p.returncode,code,p.stderr or p.stdout)
                 self.assertIn(expected,Path(tmp,"test.md").read_text())
+
+    def test_duration_thresholds(self):
+        result = self.rail("--start-s -1e-6 --below-v 3.28 --above-v 3.32 --max-below-s 1.5e-6 --max-above-s 1e-6",1)
+        events = result["excursions"]
+        low = events["below"]["longest"]
+        self.assertEqual((low["start_s"],low["end_s"]),(-.75e-6,1e-6))
+        self.assertEqual((low["peak_at_s"],low["excess_mv"]),(0,60))
+        self.assertEqual(result["checks"]["below_s"]["margin"],-.25e-6)
+        self.assertEqual(result["checks"]["above_s"]["margin"],0)
+        self.assertFalse(result["incomplete"])
+
+    def test_clipped_lower_bound(self):
+        for limit,code in (("1e-6",3),("5e-7",1)):
+            result = self.rail("--below-v 3.28 --max-below-s "+limit,code)
+            self.assertTrue(result["incomplete"])
+            self.assertIsNone(result["checks"]["below_s"]["margin"])
+            self.assertTrue(result["excursions"]["below"]["longest"]["clipped_start"])
+            self.assertEqual(result["checks"]["below_s"]["observed_over"],code==1)
+        result = self.rail("--end-s 2e-6 --above-v 3.32",3)
+        self.assertTrue(result["excursions"]["above"]["longest"]["clipped_end"])
+
+    def test_gap_splits_event(self):
+        result = self.irregular("--below-v 3.32 --max-below-s 2e-6 --max-gap-s 1e-6",3)
+        low = result["excursions"]["below"]
+        self.assertEqual([r["duration_s"] for r in low["events"]],[1e-6,0])
+        self.assertEqual(low["clipped"],2)
+        self.assertEqual(low["total_s"],1e-6)
+        self.assertFalse(result["checks"]["below_s"]["observed_over"])
+
+    def test_repeated_dips_and_zero_tolerance(self):
+        result = self.rail("--start-s 3e-6 --below-v 3.3 --max-below-s 1e-6")
+        low = result["excursions"]["below"]
+        self.assertEqual(low["count"],2)
+        self.assertAlmostEqual(low["total_s"]*1e6,1+1/3+1/2)
+        self.assertEqual(low["longest_s"],1e-6)
+        self.assertEqual(low["longest"]["peak_at_s"],6e-6)
+        self.rail("--start-s 3e-6 --below-v 3.3 --max-below-s 0",1)
+        result = self.rail("--below-v 3.22 --max-below-s 0")
+        self.assertEqual(result["excursions"]["below"]["count"],0)
+        self.assertIsNone(result["excursions"]["below"]["longest"])
+
+    def test_event_options(self):
+        for args in ("--max-below-s 1", "--max-above-s 1", "--below-v 3.3 --above-v 3.3",
+                     "--below-v 3.29 --max-below-s -1", "--above-v inf"):
+            self.rail(args,2)
+
+    def test_duration_report(self):
+        import tempfile
+        verify = ROOT.parent/"ee-sim-verify"
+        with tempfile.TemporaryDirectory() as tmp:
+            p = subprocess.run([sys.executable,verify/"scripts/project.py",verify/"assets/rail-events.json",
+                                "--out","report"],cwd=tmp,text=True,capture_output=True)
+            self.assertEqual(p.returncode,1,p.stderr or p.stdout)
+            text = Path(tmp,"report.md").read_text()
+            self.assertIn("欠压门限 3.28 V",text)
+            self.assertIn("单次上限 1.5e-06 s（超限）",text)
+            self.assertIn("单次上限 1e-06 s（满足）",text)

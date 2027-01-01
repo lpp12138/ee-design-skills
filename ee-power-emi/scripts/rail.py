@@ -5,6 +5,7 @@ import json
 import math
 import statistics
 from decimal import Decimal, InvalidOperation
+from fractions import Fraction
 from pathlib import Path
 
 
@@ -56,6 +57,44 @@ def time_statistics(data):
     return ref+offset, (energy/(3*span)).sqrt()*1000
 
 
+def excursions(data, threshold, direction, gap):
+    """Measure strict threshold excursions. A clipped event gives a lower bound."""
+    # Exact rational crossing times avoid rounding equal durations to opposite
+    # sides of a limit when the two edges straddle a decade boundary.
+    def crossing(a, b, x, y):
+        return Fraction(a)+Fraction(b-a)*Fraction(x)/Fraction(x-y)
+
+    events = []
+    active = None
+    last = None
+    for t,v in data:
+        depth = direction*(v-threshold)
+        if last is not None:
+            a,prev = last
+            if gap is not None and t-a > gap:
+                last = active = None
+        if depth > 0:
+            if active is None:
+                start = Fraction(t) if last is None else crossing(a,t,prev,depth)
+                active = dict(start_s=start, clipped_start=last is None, peak_at_s=t,
+                              peak_v=v, excess_mv=depth*1000, clipped_end=True)
+                events.append(active)
+            if depth*1000 > active["excess_mv"]:
+                active.update(peak_at_s=t, peak_v=v, excess_mv=depth*1000)
+            active["end_s"] = t
+        elif active is not None:
+            active.update(end_s=crossing(a,t,prev,depth), clipped_end=False)
+            active = None
+        last = (t,depth)
+    for event in events:
+        event["duration_s"] = Fraction(event["end_s"])-event["start_s"]
+    longest = max(events,key=lambda r:r["duration_s"],default=None)
+    return dict(threshold_v=threshold, events=events, count=len(events), longest=longest,
+                longest_s=longest["duration_s"] if longest else Fraction(0),
+                total_s=math.fsum(r["duration_s"] for r in events),
+                clipped=sum(r["clipped_start"] or r["clipped_end"] for r in events))
+
+
 def analyze(a):
     data = window(a)
     times, volts = zip(*data)
@@ -79,6 +118,19 @@ def analyze(a):
     out.update(time_mean_v=time_mean, time_ac_rms_mv=time_rms, span_s=times[-1]-times[0],
                gap_limit_s=a.max_gap_s, gaps=gaps, incomplete=bool(gaps))
     checks = {}
+    out["excursions"] = {}
+    for key,threshold,direction,limit in (("below",a.below_v,-1,a.max_below_s),
+                                         ("above",a.above_v,1,a.max_above_s)):
+        if threshold is None:
+            continue
+        result = excursions(data,threshold,direction,a.max_gap_s)
+        out["excursions"][key] = result
+        partial = bool(gaps or result["clipped"])
+        out["incomplete"] |= partial
+        if limit is not None:
+            margin = Fraction(limit)-result["longest_s"]
+            checks[key+"_s"] = dict(limit=limit,margin=None if partial else margin,
+                                    observed_over=margin<0)
     if a.max_time_ac_rms_mv is not None:
         checks["time_ac_rms_mv"] = dict(limit=a.max_time_ac_rms_mv,
             margin=None if gaps else a.max_time_ac_rms_mv-time_rms)
@@ -102,9 +154,9 @@ def analyze(a):
             checks["settling_s"] = dict(limit=a.max_settle_s, margin=margin,
                                         outside_at_or_after_deadline=late)
     status = "within" if checks else "unrated"
-    if gaps or any(c["margin"] is None for c in checks.values()):
+    if out["incomplete"] or any(c["margin"] is None for c in checks.values()):
         status = "unconfirmed"
-    if any(c.get("outside_at_or_after_deadline") or
+    if any(c.get("outside_at_or_after_deadline") or c.get("observed_over") or
            (c["margin"] is not None and c["margin"] < 0) for c in checks.values()):
         status = "over"
     out.update(checks=checks, sampled_status=status)
@@ -118,16 +170,21 @@ def main():
     p.add_argument("--voltage-col", default="voltage_v")
     p.add_argument("--target-v", type=finite, required=True)
     for key in ("start-s", "end-s", "band-mv", "hold-s", "max-settle-s", "max-pkpk-mv",
-                "max-gap-s", "max-time-ac-rms-mv"):
+                "max-gap-s", "max-time-ac-rms-mv", "below-v", "above-v", "max-below-s", "max-above-s"):
         p.add_argument("--"+key, type=finite)
     a = p.parse_args()
     if (a.band_mv is None) != (a.hold_s is None) or (a.max_settle_s is not None and a.band_mv is None):
         p.error("Settling analysis requires both --band-mv and --hold-s")
+    if (a.max_below_s is not None and a.below_v is None) or (a.max_above_s is not None and a.above_v is None):
+        p.error("Each duration limit requires its corresponding voltage threshold")
+    if a.below_v is not None and a.above_v is not None and a.below_v >= a.above_v:
+        p.error("--below-v must be less than --above-v")
     if a.max_gap_s is not None and a.max_gap_s <= 0:
         p.error("Maximum sampling gap must be positive")
     if a.hold_s is not None and a.hold_s <= 0:
         p.error("Hold time must be positive")
-    if any(x is not None and x < 0 for x in (a.band_mv, a.max_settle_s, a.max_pkpk_mv, a.max_time_ac_rms_mv)):
+    if any(x is not None and x < 0 for x in (a.band_mv, a.max_settle_s, a.max_pkpk_mv, a.max_time_ac_rms_mv,
+                                         a.max_below_s, a.max_above_s)):
         p.error("Band and limits must be nonnegative")
     try:
         report = analyze(a)

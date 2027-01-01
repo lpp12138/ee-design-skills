@@ -1,0 +1,16 @@
+{
+  "title":"电源越界持续时间（合成波形）",
+  "checks":[{
+    "id":"PWR-EVENT",
+    "name":"3.3 V 电源欠压与过压",
+    "tool":"rail",
+    "args":["../../ee-power-emi/assets/rail.csv","--target-v","3.3","--max-gap-s","1e-6",
+            "--below-v","3.28","--max-below-s","1.5e-6","--above-v","3.32","--max-above-s","1e-6"],
+    "source":"演示要求，每次低于 3.28 V 最多 1.5 µs，高于 3.32 V 最多 1 µs",
+    "evidence":"合成负载阶跃，含触发前 1 µs",
+    "metrics":[
+      {"path":"excursions.below.longest_s","label":"最长观测欠压","unit":"s","max":1.5e-6},
+      {"path":"excursions.above.longest_s","label":"最长观测过压","unit":"s","max":1e-6}
+    ]
+  }]
+}

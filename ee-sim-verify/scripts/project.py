@@ -621,6 +621,19 @@ def markdown(report):
             else:
                 details += (f'<br>分段线性交流 RMS {rail["time_ac_rms_mv"]:.7g} mV，'
                             f'积分时长 {rail["span_s"]:.7g} s')
+            for key,label in (("below","欠压"),("above","过压")):
+                event = rail.get("excursions",{}).get(key)
+                if event:
+                    details += (f'<br>{label}门限 {event["threshold_v"]:.7g} V，观测 {event["count"]} 段，'
+                                f'截断 {event["clipped"]} 段')
+                    hit = event["longest"]
+                    if hit:
+                        details += (f'，最长观测段 {hit["start_s"]:.7g} 至 {hit["end_s"]:.7g} s，'
+                                    f'持续 {hit["duration_s"]:.7g} s，越过门限 {hit["excess_mv"]:.7g} mV')
+                    check = rail["checks"].get(key+"_s")
+                    if check:
+                        verdict = "超限" if check["observed_over"] else "证据不足" if check["margin"] is None else "满足"
+                        details += f'，单次上限 {check["limit"]:.7g} s（{verdict}）'
         if spec.get("tool") == "spi" and row.get("data",{}).get("criteria"):
             spi = row["data"]
             details += (f'<br>SPI 模式 {spi["criteria"]["mode"]}，检查 {spi["checked"]} 个数据位，'
