@@ -20,9 +20,21 @@ def run(directory, *args, expected=0):
 
 def check_board(directory, name):
     # DRC can create project state even without --save-board.
-    original = PCB/"assets"/(name+".kicad_pcb")
-    board = directory/original.name
-    shutil.copyfile(original, board)
+    fixture = "split" if name == "split-segmented" else name
+    original = PCB/"assets"/(fixture+".kicad_pcb")
+    board = directory/(name+".kicad_pcb")
+    if name == "split-segmented":
+        # Only the temporary board is changed. Reverse one fragment at the slot.
+        source = original.read_text()
+        span = "(start 10 10) (end 20 10)"
+        if source.count(span) != 1:
+            raise ValueError("Expected one DP span in the split fixture")
+        board.write_text(source.replace(span,
+            '(start 10 10) (end 15 10) (width 0.2) (layer "F.Cu") (net 1) '
+            '(tstamp 37f48a87-90dd-4874-930f-b35c39aa1e73))\n'
+            '  (segment (start 20 10) (end 15 10)'))
+    else:
+        shutil.copyfile(original, board)
     report = directory/(name+".json")
     flags = []
     if name != "pair":
@@ -46,15 +58,25 @@ def check_board(directory, name):
         if abs(case["center_ps"]-12.699111843)>1e-6 or case["via_ps"] != {"positive": 5, "negative": 5}:
             raise ValueError("Unexpected via or routing contribution to pair delay")
         return dict(drc="passed", center_ps=case["center_ps"])
-    if name == "split":
+    if fixture == "split":
         nets = solve("return_path", "--drc", report, "--layer", "F.Cu", "--reference-layer", "B.Cu",
-                     "--reference-net", "GND", "--net", "DP", "--net", "DM")["nets"]
+                     "--reference-net", "GND", "--net", "DP", "--net", "DM", "--detour")["nets"]
+        gaps = nets["DP"]["gaps"]
+        if len(gaps) != 1 or gaps[0]["detour"]["status"] != "routed":
+            raise ValueError(f"Expected one routed DP gap after refill: {gaps}")
+        route = gaps[0]["detour"]
+        fragments = len(gaps[0].get("fragments", [gaps[0]]))
+        if (fragments != (2 if name == "split-segmented" else 1)
+                or abs(route["length_mm"]-8) > .01 or abs(route["extra_mm"]-6) > .01
+                or nets["DP"]["blocked_joins"] or nets["DM"]["gaps"]):
+            raise ValueError(f"Unexpected refilled detour: {nets}")
         result = solve("sheet", PCB/"assets/sheet.json", "--drc", report, "--svg", directory/"sheet.svg")
         drop = result["loads"]["right"]["drop_mv"]
         gap = nets["DP"]["uncovered_mm"]
         ok = (abs(gap-2) < .01 and nets["DM"]["status"] == "within" and abs(drop-1.939) < .02
               and abs(result["source_a"]-2) < 1e-6 and not result["incomplete"])
-        metrics = dict(uncovered_mm=gap, drop_mv=drop, current_a=result["source_a"], dm=nets["DM"]["status"])
+        metrics = dict(uncovered_mm=gap, drop_mv=drop, current_a=result["source_a"], dm=nets["DM"]["status"],
+                       detour_mm=route["length_mm"], extra_mm=route["extra_mm"], fragments=fragments)
     elif name == "vias":
         result = solve("stitch", "--drc", report, "--net", "DP", "--net", "DM", "--transition",
                        "F.Cu", "In1.Cu", "B.Cu", "In2.Cu", "--reference-net", "GND", "--max-mm", "1.5")
@@ -125,7 +147,7 @@ def main():
         directory = Path(tmp)
         for asset in ("fp-lib-table", "Fixture.pretty"):
             (directory/asset).symlink_to(PCB/"assets"/asset)
-        for name in ("pair", "split", "vias", "crosstalk", "stubs", "supply", "bridge", "placement", "weave"):
+        for name in ("pair", "split", "split-segmented", "vias", "crosstalk", "stubs", "supply", "bridge", "placement", "weave"):
             try:
                 results[name] = check_board(directory, name)
             except (OSError, ValueError, KeyError, TypeError) as exc:
