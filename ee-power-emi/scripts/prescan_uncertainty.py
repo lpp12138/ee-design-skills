@@ -166,3 +166,31 @@ def assess(points, spec, signs, factor, number):
                 within=sum(r["status"] == "within" for r in rows),
                 pending=len(missing)+len(pending),
                 worst=min(rows, key=lambda r: r["remaining_range_db"][0], default=None))
+
+
+def export_budget(path, report, points):
+    """Retain every input frequency, even when its nominal reading cannot be rated."""
+    import csv
+    import json
+
+    budget = report["uncertainty"]
+    nominal = {p["hz"]: p for p in points}
+    unrated = {p["hz"]: p for p in report["unrated"]}
+    measured = {r["hz"]: r for r in budget["rows"]}
+    missing = {r["hz"]: r for r in budget["missing"]}
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["Hz", "status", "level_"+report["unit"], "limit_"+report["unit"],
+                         "reserve_db", "remaining_db", "combined_db", "k", "expanded_db",
+                         "remaining_low_db", "remaining_high_db", "correlation_low_hz",
+                         "correlation_high_hz", "weight", "issues_json"])
+        for hz in sorted(nominal.keys() | unrated.keys()):
+            p = nominal.get(hz, {})
+            row = measured.get(hz, {})
+            issue = unrated.get(hz, missing.get(hz, {}))
+            status = row.get("status", "unrated" if hz in unrated else "missing_budget")
+            table = (row or issue).get("correlation_table", {})
+            writer.writerow([hz, status, p.get("level"), p.get("limit"), report["reserve_db"],
+                             p.get("remaining_db"), row.get("combined_db"), budget["k"], row.get("expanded_db"),
+                             *row.get("remaining_range_db", [None, None]), *table.get("bounds_hz", [None, None]),
+                             table.get("weight"), json.dumps(issue, ensure_ascii=False, allow_nan=False) if issue else ""])

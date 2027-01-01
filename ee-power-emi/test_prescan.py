@@ -498,3 +498,78 @@ class PreScanTests(unittest.TestCase):
         data = self.sweep(expected=2)["uncertainty"]
         self.assertAlmostEqual(data["rows"][3]["combined_db"]**2, (.4+.2-.9)**2+.1**2+.3**2)
         self.assertAlmostEqual(data["rows"][1]["combined_db"]**2, .6**2+.7**2+2*.6*.7/3+.1**2+.3**2)
+
+    def test_budget_svg_and_csv(self):
+        table = self.correlation_table()
+        with tempfile.TemporaryDirectory() as tmp:
+            profile, out, svg = [Path(tmp, v) for v in ("profile.json", "out.csv", "plot.svg")]
+            cmd = [sys.executable, ROOT/"scripts/prescan.py", ROOT/"assets/prescan.csv",
+                   profile, "--reserve-db", "3", "--budget-csv", out, "--svg", svg]
+            def run():
+                profile.write_text(json.dumps(self.cfg))
+                proc = subprocess.run(cmd, text=True, capture_output=True)
+                self.assertEqual(proc.returncode, 2, proc.stderr)
+                self.assertTrue(proc.stdout, proc.stderr)
+                tree = ElementTree.parse(svg)
+                self.assertEqual(tree.getroot().get("height"), "970")
+                with out.open() as f:
+                    rows = list(csv.DictReader(f))
+                self.assertEqual(len(rows), 7)
+                return rows, [el.get("class") for el in tree.findall(".//{*}g")]
+
+            rows, marks = run()
+            self.assertEqual(svg.read_text(), (ROOT/"assets/prescan-budget.svg").read_text())
+            self.assertEqual(marks.count("budget-over"), 1)
+            self.assertEqual(marks.count("budget-uncertain"), 1)
+            self.assertEqual(rows[2]["status"], "over")
+            self.assertAlmostEqual(float(rows[2]["weight"]), 2/3)
+            self.assertAlmostEqual(float(rows[-1]["remaining_high_db"]), 2.8142494559)
+            self.assertEqual(rows[-1]["status"], "uncertain")
+            table["max_gap_hz"] = 0
+            self.cfg["limits"] = [[45e6, 120e6, 44, 44, "linear"]]
+            rows, marks = run()
+            self.assertEqual(marks.count("missing_budget"), 4)
+            self.assertEqual(marks.count("unrated"), 1)
+            self.assertEqual(rows[0]["status"], "unrated")
+            self.assertEqual(rows[1]["status"], "missing_budget")
+            self.assertEqual(json.loads(rows[1]["issues_json"])["correlation_table"]["reason"], "gap")
+            self.assertEqual(rows[1]["remaining_low_db"], "")
+            self.assertTrue(rows[1]["remaining_db"])
+            self.cfg["limits"] = []
+            rows, marks = run()
+            self.assertEqual(marks.count("unrated"), 7)
+            self.assertTrue(all(not r["remaining_db"] for r in rows))
+
+    def test_budget_export_path_conflicts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg, out = Path(tmp,"settings.json"), Path(tmp,"out.csv")
+            out.write_text("keep")
+            cmd = [sys.executable, ROOT/"scripts/prescan.py", ROOT/"assets/prescan.csv",
+                   cfg, "--budget-csv", out]
+            for extra in ([], ["--csv", out], ["--budget-csv", cfg]):
+                if extra:
+                    self.correlation_table()
+                cfg.write_text(json.dumps(self.cfg))
+                proc = subprocess.run(cmd+extra, text=True, capture_output=True)
+                self.assertEqual(proc.returncode, 2)
+                self.assertFalse(proc.stdout)
+                self.assertEqual(out.read_text(), "keep")
+                self.assertEqual(json.loads(cfg.read_text()), self.cfg)
+
+    def test_budget_panel_after_attenuation(self):
+        assets = ROOT/"assets"
+        cfg = json.loads((assets/"attenuation.json").read_text())
+        cfg["uncertainty"] = dict(k=2, components=[dict(id="rx",source="reading",standard_db=1)])
+        with tempfile.TemporaryDirectory() as tmp:
+            settings, plot = Path(tmp,"profile.json"), Path(tmp,"combined.svg")
+            settings.write_text(json.dumps(cfg))
+            proc = subprocess.run([sys.executable, ROOT/"scripts/prescan.py", assets/"attenuation-base.csv",
+                                   settings, "--attenuation-repeat", assets/"attenuation-repeat.csv",
+                                   "--reserve-db","3","--svg",plot],capture_output=True,text=True)
+            self.assertEqual(proc.returncode, 2, proc.stderr)
+            tree = ElementTree.parse(plot)
+            self.assertEqual(tree.getroot().get("height"), "1310")
+            self.assertEqual(len(tree.findall('.//{*}circle[@class="attenuation"]')), 2)
+            marks = tree.findall('.//{*}g[@class="budget-uncertain"]/{*}circle')
+            self.assertEqual(len(marks), 1)
+            self.assertGreater(float(marks[0].get("cy")), 980)

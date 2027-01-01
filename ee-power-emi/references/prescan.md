@@ -232,3 +232,19 @@ max_gap_hz 是允许在两个校准节点之间插值的最大频差，填 0 表
 在允许插值的区间内，工具对两张完整矩阵使用相同的线性权重 t = (f − f₀) / (f₁ − f₀)。因为任一向量 x 对应的二次型也是两个非负二次型的加权平均，插值后的矩阵仍为半正定。报告中的 correlation_table.bounds_hz 和 weight 分别记录两个节点及高频节点的权重。先在当前频率求各项标准不确定度，再按该点的相关矩阵合成。不要直接插值最终扩展不确定度。
 
 示例中 60 MHz 位于 30 和 75 MHz 之间，高频权重为 2/3。线缆与前放相关系数为 0.4，接收机与天线为 −0.2，交叉项合计 −0.176 dB²。合成标准不确定度约 0.8741 dB。90 MHz 两对系数均为 0，120 MHz 交叉项合计 +0.24 dB²。所有系数描述同一频点不同输入之间的关系，不能据此推断相邻频点误差是否独立。
+
+## 查看裕量区间与导出复核表
+
+在仓库根目录执行以下命令。示例有待复核点，命令退出 2 并写入图表和明细。
+
+```sh
+python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/prescan.csv \
+  ee-power-emi/assets/prescan-correlation-table.json --reserve-db 3 \
+  --svg review.svg --budget-csv review.csv
+```
+
+![含测量不确定度的 EMI 裕量图](../assets/prescan-budget.svg)
+
+上图保留名义读数和限值，右上角数字是扣除预留后的最差名义裕量。下图圆点表示扣除预留后的名义裕量，竖线表示按 k 扩展的区间。绿色表示区间下界非负，红色表示上界低于零，橙色表示跨界。问号表示有校正读数但缺少预算，叉号表示读数本身不能评价。图中不连接相邻误差棒，避免将离散校准信息当成连续覆盖。使用内部衰减复扫时，裕量图位于衰减差值图下方。
+
+--budget-csv 每个原扫频率保留一行，单位见表头。remaining_low_db、remaining_high_db 是考虑测量不确定度后的裕量上下界。correlation_low_hz、correlation_high_hz 和 weight 用于追溯相关矩阵插值。missing_budget 行保留名义值，unrated 行不填校正值，具体原因见 issues_json。空字段不能当作零。原有 --csv 仍只输出可评价点的名义值，可同时使用两个不同文件名。

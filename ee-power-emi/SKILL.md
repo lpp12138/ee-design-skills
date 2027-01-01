@@ -5,7 +5,7 @@ description: 设计或审查 DC/DC 电源布局、并联电容分流、直流热
 
 # 开关电源、供电网络与干扰定位
 
-校准与接收机不确定度已知时，按[预扫不确定度预算](references/prescan.md#按频率合成预扫不确定度)复核来源、相关性和跨界频点，保留名义裕量。部分相关时按[校准分量相关矩阵](references/prescan.md#部分相关的校准分量)核实系数来源及方向。系数随频率变化时使用[分频率校准表](references/prescan.md#按频率插值相关矩阵)，核对最大允许跨度和覆盖缺口。有逐点状态列时先按 [过载检查](references/prescan.md#接收机过载与状态列) 排除异常读数。怀疑接收机失真时，按 [内部衰减复扫](references/prescan.md#改变接收机内部衰减后复扫) 使用 scripts/prescan.py --attenuation-repeat，有独立噪底记录时加 --noise-floors 原扫噪底文件 复扫噪底文件，按衰减档位核对噪底余量，分别保留原扫余量、读数差和复测频点。
+校准与接收机不确定度已知时，按[预扫不确定度预算](references/prescan.md#按频率合成预扫不确定度)复核来源、相关性和跨界频点，保留名义裕量。用 --svg 和 --budget-csv 导出[裕量区间与复核表](references/prescan.md#查看裕量区间与导出复核表)。部分相关时按[校准分量相关矩阵](references/prescan.md#部分相关的校准分量)核实系数来源及方向。系数随频率变化时使用[分频率校准表](references/prescan.md#按频率插值相关矩阵)，核对最大允许跨度和覆盖缺口。有逐点状态列时先按 [过载检查](references/prescan.md#接收机过载与状态列) 排除异常读数。怀疑接收机失真时，按 [内部衰减复扫](references/prescan.md#改变接收机内部衰减后复扫) 使用 scripts/prescan.py --attenuation-repeat，有独立噪底记录时加 --noise-floors 原扫噪底文件 复扫噪底文件，按衰减档位核对噪底余量，分别保留原扫余量、读数差和复测频点。
 
 按问题选择分支。若已有工程，先从原理图、BOM、铜层、叠层、芯片手册和测试记录提取证据。只有网表时可推导电流路径，无法确认物理环路面积。审查默认保留原板，用户要求修改时再按指定范围编辑并比较修改前后。
 

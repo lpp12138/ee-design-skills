@@ -32,7 +32,8 @@ def svg(report, points, background):
 
     navy, blue, green, orange, red, muted = "#16324a", "#185ac6", "#007861", "#b45a06", "#bb283f", "#49657b"
     repeat = report.get("attenuation")
-    height = 980 if repeat else 640
+    budget = report.get("uncertainty")
+    height = (980 if repeat else 640) + (330 if budget else 0)
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="{height}" viewBox="0 0 1120 {height}" '
            'font-family="Arial, sans-serif" role="img">',
            '<title>EMI pre-scan at recorded frequencies</title>',
@@ -50,8 +51,10 @@ def svg(report, points, background):
     label(42, 75, f'{len(points)} of {len(hz)} powered samples evaluated   /   '
           f'{report["above_limit"]} above limit   /   {report["below_reserve"]} below reserve', size=17)
     state = "Below reserve" if report["below_reserve"] else "Within reserve"
-    if report["unrated"] or issues or (repeat and repeat["issues"]):
+    if (budget and budget["pending"]) or report["unrated"] or issues or (repeat and repeat["issues"]):
         state = "Incomplete"
+    if budget and budget["over"] and state == "Incomplete":
+        state = "Over + incomplete"
     color = red if report["below_reserve"] else orange if state == "Incomplete" else green
     worst = report["worst"]
     margin = f'{worst["remaining_db"]:+.2f} dB' if worst else "Unavailable"
@@ -124,6 +127,10 @@ def svg(report, points, background):
     out.append('<rect x="32" y="513" width="1056" height="104" rx="10" fill="#f0f5fa"/>')
     label(54, 542, "Review at recorded frequencies", navy, 17, weight=700)
     groups = [("Powered unrated", [f for f in hz if f not in on])]
+    if budget and not ambient:
+        groups.extend([("Interval over", [r["hz"] for r in budget["rows"] if r["status"] == "over"]),
+                       ("Uncertain", budget["uncertain_hz"]),
+                       ("Missing budget", [r["hz"] for r in budget["missing"]])])
     if ambient:
         for title, reason in (("Background high", "ambient_high"), ("Background missing", "ambient_missing"),
                               ("Settings mismatch", "ambient_settings")):
@@ -135,7 +142,7 @@ def svg(report, points, background):
         if len(frequencies) > 2:
             text += ", …"
         label(a, 596, f"{text} {unit}" if text else "—", orange if text else muted, 16, weight=700)
-    if not ambient:
+    if not ambient and not budget:
         label(340, 584, "No background acquisition supplied", muted, 16)
     if repeat:
         cfg = report["profile"]["attenuation_check"]
@@ -185,4 +192,52 @@ def svg(report, points, background):
         label(42,952,f'Outside band · {reasons.count("attenuation_shift")}',red,16,weight=700)
         label(371,952,f'M   Missing repeat · {reasons.count("attenuation_missing")}',orange,16,weight=700)
         label(728,952,f'S   Settings mismatch · {reasons.count("attenuation_settings")}',orange,16,weight=700)
+    if budget:
+        origin = height-330
+        rows = {r["hz"]: r for r in budget["rows"]}
+        label(42, origin+22, "Margin after reserve", navy, 22, weight=700)
+        label(right, origin+22, f'Expanded uncertainty   /   k = {budget["k"]:g}', navy, 17, "end")
+        label(left, origin+53, "Remaining margin (dB)", weight=700)
+        label(right, origin+53, f"Frequency ({unit})", anchor="end")
+        margins = [v for row in rows.values() for v in row["remaining_range_db"]]
+        lower, upper = min(margins+[-1]), max(margins+[1])
+        pitch = 10**math.floor(math.log10((upper-lower)/5))
+        pitch *= next(m for m in (1, 2, 2.5, 5, 10) if 5*m*pitch >= upper-lower)
+        first, last_tick = math.floor(lower/pitch), math.ceil(upper/pitch)
+
+        def margin_y(v):
+            return origin+244-172*(v/pitch-first)/(last_tick-first)
+
+        for i in range(first, last_tick+1):
+            b = margin_y(i*pitch)
+            line(left,b,right,b,navy if not i else "#d8e3ed",2 if not i else 1)
+            label(left-12, round(b+5), f"{i*pitch:g}", anchor="end")
+        last = -1000
+        for f in hz:
+            a = x(f)
+            if a-last >= 112 and (f == hz[-1] or right-a >= 112):
+                label(a, origin+270, f"{f/divisor:.8g}", anchor="middle")
+                last = a
+            if f not in rows:
+                kind = "unrated" if f not in on else "missing_budget"
+                out.append(f'<g class="{kind}"><title>{f:.12g} Hz · {kind}</title>')
+                label(a, origin+95, "×" if f not in on else "?", muted, 20, "middle", 700)
+                out.append("</g>")
+                continue
+            row = rows[f]
+            low, high = row["remaining_range_db"]
+            ink = {"within": green, "over": red, "uncertain": orange}[row["status"]]
+            out.append(f'<g class="budget-{row["status"]}"><title>{f:.12g} Hz · {row["status"]} · '
+                       f'{low:+.4g} to {high:+.4g} dB</title>')
+            line(a,margin_y(low),a,margin_y(high),ink,2)
+            for v in (low,high):
+                line(a-5,margin_y(v),a+5,margin_y(v),ink,2)
+            out.append(f'<circle cx="{a:.2f}" cy="{margin_y(on[f]["remaining_db"]):.2f}" '
+                       f'r="4" fill="{ink}"/></g>')
+        keys = [("Within", budget["within"], green), ("Over", budget["over"], red),
+                ("Uncertain", len(budget["uncertain_hz"]), orange),
+                ("?  Missing budget", len(budget["missing"]), muted),
+                ("×  Unrated", len(report["unrated"]), muted)]
+        for i, (title, count, ink) in enumerate(keys):
+            label(54+211*i, origin+309, f"{title} · {count}", ink, 15, weight=700)
     return "\n".join(out + ["</svg>", ""])

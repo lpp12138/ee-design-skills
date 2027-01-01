@@ -360,6 +360,7 @@ def main():
     parser.add_argument("--attenuation-csv", type=Path, help="Write paired receiver readings and exceptions")
     parser.add_argument("--ambient", type=Path, help="DUT-off CSV acquired with the same settings")
     parser.add_argument("--ambient-headroom-db", type=number, help="Required background clearance below reserved limit")
+    parser.add_argument("--budget-csv", type=Path, help="Write every frequency and uncertainty interval")
     parser.add_argument("--svg", type=Path, help="Plot sampled levels, background and internal attenuation checks")
     parser.add_argument("--csv", type=Path, help="Write rated rows for check.py emi")
     a = parser.parse_args()
@@ -405,10 +406,20 @@ def main():
             if not a.attenuation_repeat or a.attenuation_csv.suffix.lower() != ".csv":
                 parser.error("Use --attenuation-csv with a repeat sweep and .csv output")
             inputs.append(a.attenuation_csv)
+        if a.budget_csv:
+            if "uncertainty" not in report or a.budget_csv.suffix.lower() != ".csv":
+                parser.error("Use --budget-csv with an uncertainty budget and .csv output")
+            inputs.append(a.budget_csv)
         if a.csv:
             inputs.append(a.csv)
         if len(set(p.resolve() for p in inputs)) != len(inputs):
             parser.error("Use separate input and output paths")
+        if a.budget_csv:
+            from prescan_uncertainty import export_budget
+            with tempfile.TemporaryDirectory(dir=a.budget_csv.parent) as temp:
+                output = Path(temp)/"budget.csv"
+                export_budget(output, report, points)
+                output.replace(a.budget_csv)
         if a.attenuation_csv:
             with tempfile.TemporaryDirectory(dir=a.attenuation_csv.parent) as temp:
                 output = Path(temp)/"paired.csv"
