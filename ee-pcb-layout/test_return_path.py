@@ -106,7 +106,38 @@ class CoverageTests(unittest.TestCase):
         route = self.check(text,detour=True)["nets"]["DP"]["gaps"][0]["detour"]
         self.assertEqual(route["path_mm"],[[13,10],[13,9],[17,9],[17,10]])
 
-    def test_vertex_limit_explicit(self):
-        points = " ".join(f"(xy {8+i/50} 18)" for i in range(259,0,-1))
+    def test_large_fill_keeps_certified_local_path(self):
+        points = " ".join(f"(xy {8+i/50} {18-.01*(i%2)})" for i in range(259,0,-1))
         dp = self.check(BOARD.replace("(xy 8 18)",points+" (xy 8 18)"),detour=True)["nets"]["DP"]
-        self.assertEqual(dp["gaps"][0]["detour"]["status"],"vertex_limit")
+        route = dp["gaps"][0]["detour"]
+        self.assertEqual(route["status"],"routed")
+        self.assertEqual(route["length_mm"],8)
+        self.assertGreater(route["omitted_lower_mm"],route["length_mm"])
+        self.assertEqual(route["vertices"],267)
+        self.assertEqual(route["searched_vertices"],256)
+
+    def test_vertex_limit_near_gap_cannot_certify(self):
+        points = " ".join(f"(xy {14-.001*(i%2)} {9+i/200})" for i in range(1,300))
+        text = BOARD.replace("(xy 14 13)", points+" (xy 14 13)")
+        dp = self.check(text,detour=True)["nets"]["DP"]
+        route = dp["gaps"][0]["detour"]
+        self.assertEqual(route["status"],"vertex_limit")
+        self.assertLess(route["omitted_lower_mm"],8)
+        self.assertNotIn("length_mm",route)
+        self.assertIsNone(dp["max_extra_mm"])
+        self.assertNotIn("<polyline",self.svg)
+
+    def test_distant_detail_preserves_hole_and_reversed_path(self):
+        points = " ".join(f"(xy {8+i/100} {18-.01*(i%2)})" for i in range(1200,0,-1))
+        fill = """(filled_polygon (layer "B.Cu") (pts
+          (xy 8 8) (xy 13 9) (xy 13 13) (xy 17 13) (xy 17 9) (xy 13 9)
+          (xy 8 8) (xy 22 8) (xy 22 18) (xy 8 18)))))"""
+        board = BOARD.split("(filled_polygon")[0]+fill
+        small = self.check(board,detour=True)["nets"]["DP"]["gaps"][0]["detour"]
+        full = board.replace("(xy 8 18)",points+" (xy 8 18)").replace(
+            "(start 10 10) (end 20 10)","(start 20 10) (end 10 10)")
+        large = self.check(full,detour=True)["nets"]["DP"]["gaps"][0]["detour"]
+        self.assertGreater(large["vertices"],1200)
+        self.assertEqual(large["path_mm"],small["path_mm"][::-1])
+        self.assertEqual(large["length_mm"],6)
+        self.assertEqual(large["extra_mm"],2)

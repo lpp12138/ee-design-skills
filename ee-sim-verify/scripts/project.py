@@ -520,6 +520,9 @@ def markdown(report):
                         details += f'，已求解路径最大几何增量 {net["max_extra_mm"]:.5g} mm'
                     if net["unrouted_gaps"]:
                         details += f'，未求得同层路径 {net["unrouted_gaps"]} 处'
+                    limited = sum(g["detour"]["status"] == "vertex_limit" for g in net["gaps"])
+                    if limited:
+                        details += f'，其中 {limited} 处局部搜索无法确认最短路径'
         if spec.get("tool") == "tia" and row.get("data", {}).get("criteria", {}).get("diode_cases"):
             installed = row["data"]["installed"]
             noise = installed["cases"][installed["worst"]["noise_uv"]["case_index"]]

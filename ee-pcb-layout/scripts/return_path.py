@@ -104,35 +104,52 @@ def detour(copper, gap):
     poly = next((p for p in parts(copper, "Polygon") if p.covers(a) and p.covers(b)), None)
     if poly is None:
         return dict(status="separate_fills")
-    # The shortest polygonal path bends only at vertices. Bound the cost
-    # before constructing any visibility edges on a detailed board.
-    count = sh.get_num_coordinates(poly)-1-len(poly.interiors)
+    # Every route bending at v has length >= |start-v| + |v-end|.
+    # Keep the nearest vertices in this ordering, but always test visibility
+    # against the original fill. The first omitted bound certifies optimality.
+    count = int(sh.get_num_coordinates(poly)-1-len(poly.interiors))
+    vertices = (xy for ring in [poly.exterior, *poly.interiors]
+                for i,xy in enumerate(ring.coords) if i)
+    info = {}
     if count > 256:
-        return dict(status="vertex_limit", vertices=int(count))
-    nodes = {xy for ring in [poly.exterior, *poly.interiors] for xy in list(ring.coords)[:-1]}
+        ranked = heapq.nsmallest(257, ((math.dist(start,xy)+math.dist(xy,end),xy)
+                                      for xy in vertices))
+        nodes = {xy for _,xy in ranked[:256]}
+        info = dict(vertices=count, searched_vertices=len(nodes),
+                    omitted_lower_mm=ranked[256][0])
+    else:
+        nodes = set(vertices)
     nodes.update([start,end])
     sh.prepare(poly)
-    queue = [(0.,start)]
+    queue = [(math.dist(start,end),0.,start)]
     distance, previous = {start:0.}, {}
     while queue:
-        length, point = heapq.heappop(queue)
+        estimate, length, point = heapq.heappop(queue)
         if point not in nodes:
             continue
+        if info and estimate >= info["omitted_lower_mm"]:
+            break
         nodes.remove(point)
         if point == end:
             path = [end]
             while path[-1] != start:
                 path.append(previous[path[-1]])
             return dict(status="routed", path_mm=path[::-1], length_mm=length,
-                        chord_mm=math.dist(start,end), extra_mm=max(0.,length-math.dist(start,end)))
+                        chord_mm=math.dist(start,end), extra_mm=max(0.,length-math.dist(start,end)),
+                        **info)
         for target in nodes:
             candidate = length+math.dist(point,target)
+            estimate = candidate+math.dist(target,end)
+            if estimate >= distance.get(end,math.inf):
+                continue
+            if info and estimate >= info["omitted_lower_mm"]:
+                continue
             if (candidate < distance.get(target,math.inf)
                     and poly.covers(sh.LineString([point,target]))):
                 distance[target] = candidate
                 previous[target] = point
-                heapq.heappush(queue,(candidate,target))
-    return dict(status="unresolved")
+                heapq.heappush(queue,(estimate,candidate,target))
+    return dict(status="vertex_limit" if info else "unresolved", **info)
 
 
 def overlay(destination, copper, traces, report):

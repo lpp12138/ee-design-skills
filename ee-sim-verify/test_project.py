@@ -536,6 +536,20 @@ class ProjectTests(unittest.TestCase):
         self.assertIn("覆盖不全", summary)
         self.assertIn("已求解路径最大几何增量 6 mm", summary)
 
+    def test_detour_search_limit_retains_gap(self):
+        board = ROOT.parent / "ee-pcb-layout/assets/split.kicad_pcb"
+        points = " ".join(f"(xy {14-.001*(i%2)} {9+i/200})" for i in range(1,300))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp,"dense.kicad_pcb")
+            path.write_text(board.read_text().replace("(xy 14 13)",points+" (xy 14 13)"))
+            row = dict(id="dense",tool="return_path",
+                       args=[str(path),"--net","DP","--detour","--layer","F.Cu",
+                             "--reference-layer","B.Cu","--reference-net","GND"])
+            data,summary = self.execute([row],code=1)
+            self.assertEqual(data["results"][0]["status"],"outside")
+            self.assertIn("1 处局部搜索无法确认最短路径",summary)
+            self.assertNotIn("最大几何增量",summary)
+
     def test_unrated(self):
         data, _ = self.execute([dict(id="response", tool="loop", args=[str(POWER/"loop.csv")])], code=3)
         self.assertEqual(data["counts"], {"unrated": 1})
