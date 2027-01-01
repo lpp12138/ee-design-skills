@@ -198,3 +198,20 @@ python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/prescan.csv \
 令 R 为限值减校正读数再减项目预留，U 为扩展不确定度。按 [R − U, R + U] 比较。下界非负为 within，上界严格为负为 over，其余为 uncertain。60 MHz 的 R 为 −6 dB，区间约 [−7.94, −4.06] dB。120 MHz 名义上刚好满足 3 dB 预留，但区间约 [−2.64, 2.64] dB，须复核。项目预留和测量不确定度分开记录，避免对同一误差重复扣减。
 
 原有 above_limit、below_reserve、校正 CSV、SVG 和峰值簇仍按名义值计算。uncertainty 仅覆盖原扫中已完成校正的有效点，原扫缺失见 unrated。未覆盖的预算项见 uncertainty.missing，跨界频点见 uncertain_hz。出现任一情况，独立命令按 partial 退出 2。项目报告仍保留已观察到的名义超限，复测规划器在 uncertainty_issues 中列出待复核数据。未给出 uncertainty 时沿用名义判定。背景、内部衰减复扫和噪底对照需另行评估。
+
+## 部分相关的校准分量
+
+若校准资料给出了分量间的相关系数，可使用 [NIST TN 1297 附录 A](https://www.nist.gov/pml/nist-technical-note-1297/nist-tn-1297-appendix-law-propagation-uncertainty) 的协方差传播公式。以下合成数据用于验证符号和矩阵检查，所有系数均为示例假设。
+
+```sh
+python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/prescan.csv \
+  ee-power-emi/assets/prescan-correlated.json --reserve-db 3
+```
+
+在 uncertainty.correlations 中填入 [分量 id, 另一分量 id, 相关系数]，例如 ["cable", "amplifier", 0.5]。每对只写一次。对角线默认为 1，未列出的非对角项按 0 处理。相关系数必须是 −1 至 1 的数值，整张矩阵必须为半正定。工具接受奇异半正定矩阵。若证书给出的舍入值组成了不合法的矩阵，先取得更精确的数据，不自动改动系数。不能同时指定 group。需要保留完全相关的分量时，在矩阵中明确写出相应关系。
+
+以 xᵢ 表示校正公式中的符号乘以标准不确定度。合成方差为 Σ xᵢ² + 2 Σᵢ<ⱼ ρᵢⱼ xᵢ xⱼ。相关系数描述原始输入之间的关系，前放增益的减号由脚本计入。不要把减号再算入相关系数。cross_variance_db2 记录全部交叉项之和，可以为负。
+
+示例 60 MHz 处，线缆与前放项为 2 × 0.5 × 0.2 × (−0.3) = −0.06 dB²，接收机与天线项为 2 × (−0.25) × 0.4 × 0.8 = −0.16 dB²。合成方差从 0.94 降到 0.72 dB²，k = 2 时扩展不确定度约 1.697 dB。120 MHz 仍跨界，命令预期退出 2。
+
+这些系数适用于同一频点的不同输入，在本配置覆盖的频带内保持不变。各分量的标准不确定度仍可随频率变化。跨频点相关性、频率相关的系数、跨工况协方差均未建模。缺少相关性证据时不能据此假定误差会抵消。

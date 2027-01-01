@@ -250,7 +250,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 - [环路扫频与 ngspice 网表](ee-power-emi/references/loop.md) 提取所有增益与相位交越，区分多次交越、扫频不足和已观察到的裕量不足。
 - [示波器 CSV](ee-power-emi/references/rail.md) 分开报告瞬态跌落、过冲、最后一次入带后的保持时长和稳态纹波。[越界事件示例](ee-sim-verify/assets/rail-events.json) 分别核对每次欠压和过压持续时间。[监控迟滞示例](ee-sim-verify/assets/rail-hysteresis.json) 对照电压越界与监控状态持续时间。[复位定时示例](ee-sim-verify/assets/rail-reset.json) 检查短故障过滤与连续复位时长。[双通道 RESET 示例](ee-sim-verify/assets/rail-pin.json) 核对引脚脉冲数量与边沿偏差。[引脚脉宽示例](ee-sim-verify/assets/rail-width.json) 逐个检查有效脉宽上下限。[非均匀采样示例](ee-sim-verify/assets/rail-ripple.json) 并列样点等权与时间积分交流 RMS，检查采样断档。
 - [传导干扰分离](ee-power-emi/references/modes.md) 用两路同步 LISN 波形区分共模和差模，支持逐频点增益与相位校正。
-- [EMI 预扫不确定度](ee-power-emi/references/prescan.md#按频率合成预扫不确定度) 支持逐频点标准不确定度和相关分量，区分名义超限、区间跨界与预算缺失。
+- [EMI 预扫不确定度](ee-power-emi/references/prescan.md#按频率合成预扫不确定度) 支持逐频点标准不确定度和[校准分量相关矩阵](ee-power-emi/assets/prescan-correlated.json)，区分名义超限、区间跨界与预算缺失。
 - [EMI 接收机 CSV](ee-power-emi/references/prescan.md) 可核对[接收机过载状态](ee-sim-verify/assets/receiver-status.json)、检波器、RBW、驻留时间、开关机背景和[内部衰减复扫](ee-sim-verify/assets/attenuation-project.json)，可导出[双扫差值图](ee-power-emi/assets/attenuation.svg)，按校准表和分段限值计算逐点裕量，生成[开关机对照图](ee-power-emi/assets/ambient.svg)和复测清单，可导出给 ee-sim-verify 复核。
 
 在仓库根目录运行以下合成示例。第一条命令测得 3 µs 建立时间。第二条在 60 MHz 处超出示例限值 3 dB，预期退出码为 1。

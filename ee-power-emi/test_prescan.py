@@ -387,3 +387,49 @@ class PreScanTests(unittest.TestCase):
         self.cfg["corrections"] = {"antenna_factor": 1}
         self.cfg["uncertainty"]["k"] = 2
         self.assertIsNone(self.sweep(expected=2))
+
+    def test_partial_correlation_budget_and_order(self):
+        self.cfg = json.loads((ROOT/"assets/prescan-correlated.json").read_text())
+        for _ in range(2):
+            budget = self.sweep(expected=2)["uncertainty"]
+            self.assertEqual(budget["correlation_pairs"], 2)
+            self.assertAlmostEqual(budget["worst"]["cross_variance_db2"], -.22)
+            self.assertAlmostEqual(budget["worst"]["combined_db"], math.sqrt(.72))
+            self.assertAlmostEqual(budget["rows"][0]["cross_variance_db2"], -.18)
+            self.cfg["uncertainty"]["components"].reverse()
+
+    def test_singular_correlation_and_small_residual(self):
+        self.cfg.update(corrections={}, limits=[[30e6,120e6,50,50,"linear"]])
+        terms = [dict(id=name, source="reading", standard_db=1) for name in "abc"]
+        self.cfg["uncertainty"] = dict(k=2, components=terms,
+            correlations=[["a","b",-.5],["b","c",-.5],["c","a",-.5]])
+        budget = self.sweep(reserve=0, expected=0)["uncertainty"]
+        self.assertEqual(budget["worst"]["combined_db"], 0)
+        terms[0]["standard_db"] = 1.000000001
+        budget = self.sweep(reserve=0, expected=2)["uncertainty"]
+        self.assertAlmostEqual(budget["worst"]["combined_db"], 1e-9, delta=1e-18)
+
+    def test_perfect_correlation_matches_group(self):
+        self.cfg.update(corrections={"preamp_gain":0})
+        entries = [dict(id="a", source="reading", standard_db=.8, group="shared"),
+                   dict(id="b", source="preamp_gain", standard_db=.3, group="shared")]
+        self.cfg["uncertainty"] = dict(k=2, components=entries)
+        shared = self.sweep(reserve=0)["uncertainty"]["rows"]
+        for entry in entries:
+            del entry["group"]
+        self.cfg["uncertainty"]["correlations"] = [["a","b",1]]
+        explicit = self.sweep(reserve=0)["uncertainty"]["rows"]
+        for a, b in zip(shared, explicit):
+            self.assertAlmostEqual(a["expanded_db"], b["expanded_db"])
+
+    def test_invalid_correlation_matrix(self):
+        self.cfg.update(corrections={})
+        entries = [dict(id=name, source="reading", standard_db=1) for name in "abc"]
+        for pairs in [[], {}, [["a","x",0]], [["a","a",1]], [["a","b",True]],
+                      [["a","b",1.01]], [["a","b",.3],["b","a",.3]],
+                      [["a","b",1],["a","c",.1]], [["a","b",.9],["b","c",.9],["c","a",-.9]]]:
+            self.cfg["uncertainty"] = dict(k=2, components=entries, correlations=pairs)
+            self.assertIsNone(self.sweep(expected=2))
+        entries[0]["group"] = "common"
+        self.cfg["uncertainty"]["correlations"] = [["a","b",.2]]
+        self.assertIsNone(self.sweep(expected=2))

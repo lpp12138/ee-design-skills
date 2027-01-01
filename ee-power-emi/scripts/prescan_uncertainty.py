@@ -1,9 +1,52 @@
 """Screen dB-domain margins with an explicit standard uncertainty budget."""
 import math
+from fractions import Fraction
+
+
+def correlations(entries, rows, number):
+    """Build a symmetric sparse matrix and validate positive semidefiniteness."""
+    if not isinstance(rows, list) or not rows or any(group for _, _, group, _ in entries):
+        raise ValueError("Use a nonempty correlations list without group labels")
+    known = {name for name, *_ in entries}
+    pairs, matrix = {}, {}
+    for row in rows:
+        if not isinstance(row, list) or len(row) != 3:
+            raise ValueError("Expected [component_id, component_id, rho]")
+        a, b, rho = row
+        if a not in known or b not in known or a == b or type(rho) not in (int, float) or abs(number(rho)) > 1:
+            raise ValueError(f"Invalid correlation {row}")
+        key = tuple(sorted((a, b)))
+        if key in pairs:
+            raise ValueError(f"Duplicate correlation {key}")
+        pairs[key] = Fraction(str(rho))
+        matrix.setdefault(a, {a: Fraction(1)})[b] = pairs[key]
+        matrix.setdefault(b, {b: Fraction(1)})[a] = pairs[key]
+    # Exact Schur complements accept singular PSD matrices, including perfect correlation.
+    for name in sorted(matrix):
+        pivot = matrix.pop(name)[name]
+        column = {n: r.pop(name) for n, r in matrix.items() if r.get(name)}
+        if pivot < 0 or (not pivot and column):
+            raise ValueError(f"Correlation matrix is not positive semidefinite at {name}")
+        for i, x in column.items():
+            for j, y in column.items():
+                matrix[i][j] = matrix[i].get(j, 0) - x*y/pivot
+    return pairs
+
+
+def combine(terms, pairs):
+    diagonal = math.fsum(x*x for x in terms.values())
+    cross = math.fsum(2*float(rho)*terms[a]*terms[b] for (a, b), rho in pairs.items())
+    variance = math.fsum((diagonal, cross))
+    if variance <= 1e-8*diagonal:
+        # Recompute close cancellations without losing a small positive residual.
+        x = {k: Fraction(str(v)) for k, v in terms.items()}
+        variance = sum(v*v for v in x.values()) + sum(
+            2*rho*x[a]*x[b] for (a, b), rho in pairs.items())
+    return math.sqrt(variance), cross
 
 
 def prepare(spec, signs, factor, number):
-    if set(spec) != {"k", "components"} or number(spec["k"]) <= 0:
+    if set(spec) - {"correlations"} != {"k", "components"} or number(spec["k"]) <= 0:
         raise ValueError("Expected positive coverage factor k and components")
     components = spec["components"]
     if not isinstance(components, list) or not components:
@@ -34,6 +77,7 @@ def prepare(spec, signs, factor, number):
 
 def assess(points, spec, signs, factor, number):
     k, entries = prepare(spec, signs, factor, number)
+    pairs = correlations(entries, spec["correlations"], number) if "correlations" in spec else {}
     rows, missing, pending = [], [], []
     for point in points:
         hz = point["hz"]
@@ -50,7 +94,10 @@ def assess(points, spec, signs, factor, number):
         if absent:
             missing.append(dict(hz=hz, components=absent))
             continue
-        combined = math.hypot(*(math.fsum(values) for values in groups.values()))
+        if pairs:
+            combined, cross = combine(terms, pairs)
+        else:
+            combined = math.hypot(*(math.fsum(values) for values in groups.values()))
         expanded = number(k*combined)
         remaining = point["remaining_db"]
         low, high = number(remaining-expanded), number(remaining+expanded)
@@ -59,7 +106,9 @@ def assess(points, spec, signs, factor, number):
             pending.append(hz)
         rows.append(dict(hz=hz, signed_standard_db=terms, combined_db=combined, expanded_db=expanded,
                          remaining_range_db=[low, high], status=status))
-    return dict(k=k, evaluated=len(rows), rows=rows, missing=missing, uncertain_hz=pending,
+        if pairs:
+            rows[-1]["cross_variance_db2"] = cross
+    return dict(k=k, correlation_pairs=len(pairs), evaluated=len(rows), rows=rows, missing=missing, uncertain_hz=pending,
                 over=sum(r["status"] == "over" for r in rows),
                 within=sum(r["status"] == "within" for r in rows),
                 pending=len(missing)+len(pending),
