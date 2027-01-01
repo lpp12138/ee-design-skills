@@ -47,7 +47,8 @@ def definition(row):
     bus = row.get("data", {}) if spec.get("tool") == "i2c" else {}
     hotplug = row.get("data", {}) if spec.get("tool") == "hotplug" else {}
     tia = row.get("data", {}) if spec.get("tool") == "tia" else {}
-    return dict(tia_criteria=tia.get("criteria"), hotplug=hotplug.get("criteria"), i2c_expectation=bus.get("expectation", {}).get("criteria"), i2c_mode=bus.get("mode"),
+    dwell = row.get("data",{}).get("receiver_dwell_ms") if profile is not None else None
+    return dict(receiver_dwell_ms=dwell, tia_criteria=tia.get("criteria"), hotplug=hotplug.get("criteria"), i2c_expectation=bus.get("expectation", {}).get("criteria"), i2c_mode=bus.get("mode"),
                 period_tolerance_s=timing.get("period_tolerance_s"),
                 acquisition_plan=audit.get("criteria"), setpoint_tolerance_v=audit.get("setpoint_tolerance_v"),
                 staircase_plan=plan.get("criteria"), staircase_statistics=staircase.get("statistics"),
@@ -55,7 +56,7 @@ def definition(row):
                 iq_format=[fmt.get(k) for k in ("datatype", "channels", "capture", "channel", "segment_start")],
                 spectrum_criteria=spectrum.get("criteria"), spectrum_mode=spectrum.get("input_mode"),
                 spectrum_bins=spectrum.get("bins_hz"), prescan_profile=profile, coupon_criteria=criteria, standard_models=data.get("models", {}), calibration_criteria=data.get("criteria"),
-                calibration_references=data.get("references"), reference_ohm=data.get("z0_ohm"),
+                calibration_references=data.get("references"), reference_ohm=row.get("data",{}).get("z0_ohm"),
                 tool=spec.get("tool"), source=spec.get("source"), args=args,
                 routes=spec.get("routes"), sweep=spec.get("sweep"), input_from=spec.get("input_from"))
 

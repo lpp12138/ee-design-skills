@@ -199,6 +199,8 @@ def analyze(path, cfg, reserve):
                   below_reserve=sum(p["remaining_db"] < 0 for p in points),
                   retest=clusters,
                   sampled_status="partial" if missing else "over" if clusters else "within")
+    if "receiver" in cfg:
+        report["receiver_dwell_ms"] = [p["observed"]["dwell_ms"] for p in points]
     if "status" in cfg.get("receiver",{}):
         report["invalid_status_hz"] = [p["hz"] for p in missing if "status" in p.get("receiver_issues",[])]
     return report, points

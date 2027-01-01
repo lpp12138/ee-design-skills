@@ -189,3 +189,36 @@ class CompareTests(unittest.TestCase):
         self.assertEqual(second["coverage"]["missing_hz"], [1e8])
         self.assertEqual(second["data"]["sampled_status"], "within")
         self.assertEqual(self.run_diff(*reports, 3)["counts"], {"changed": 1})
+
+    def acquisition(self, tool, args, metric):
+        check = dict(id="capture",tool=tool,args=args,metrics=[dict(path=metric)])
+        (self.base/"acquisition.json").write_text(json.dumps(dict(title="bench",checks=[check])))
+        proc = subprocess.run([sys.executable,ROOT/"scripts/project.py","acquisition.json","--out","capture"],
+                              cwd=self.base,text=True,capture_output=True)
+        self.assertEqual(proc.returncode,0,proc.stderr or proc.stdout)
+        return json.loads((self.base/"capture.json").read_text())
+
+    def test_stability_changed_reference_blocks_delta(self):
+        source = (ROOT.parent/"ee-rf/assets/amplifier.s2p").read_text()
+        def measure(z):
+            (self.base/"dut.s2p").write_text(source.replace("R 50",f"R {z}"))
+            return self.acquisition("stability",["dut.s2p","--lo","9e8","--source-max",".8",
+                                                "--load-max",".9"],"minimum_mu")
+        a,b = measure(50),measure(75)
+        row = self.run_diff(a,b,3)["results"][0]
+        self.assertEqual(row["changes"],["reference_ohm"])
+        self.assertNotIn("value_delta",row["metrics"][0])
+        self.assertEqual(self.run_diff(a,measure(50),0)["counts"],{"stable":1})
+
+    def test_actual_dwell_change_outside_worst_point(self):
+        assets = ROOT.parent/"ee-power-emi/assets"
+        def measure(ms,level):
+            (self.base/"dut.csv").write_text("Hz,dBuV,Detector,RBW_Hz,Dwell_ms\n"
+                f"150000,41,PK,9000,{ms}\n154000,{level},PK,9000,12\n")
+            return self.acquisition("prescan",["dut.csv",str(assets/"receiver.json")],"worst.margin_db")
+        a,b = measure(12,49),measure(14,48)
+        row = self.run_diff(a,b,3)["results"][0]
+        self.assertEqual(row["changes"],["receiver_dwell_ms"])
+        self.assertNotIn("value_delta",row["metrics"][0])
+        same = self.run_diff(a,measure(12,48),0)["results"][0]
+        self.assertEqual(same["metrics"][0]["value_delta"],1)
