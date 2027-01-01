@@ -63,7 +63,7 @@ PY
 
 推荐使用带 `pcb drc --refill-zones --save-board` 的 KiCad 10。kicad-cli 不在 PATH 时，用 KICAD_CLI 指定其绝对路径。脚本只将待处理的测试板放入临时目录，并链接仓库的 Fixture.pretty 与 fp-lib-table。即使 DRC 生成项目状态文件，也不会写回源板目录。
 
-检查 pair 的 DRC，比较 placement 在 KiCad 重存前后的两段走线延时与 ngspice 结果（需要 ngspice），复核 split 与 split-segmented 的缺口、绕行和压降、vias 的换层回流和过孔邻近长度、crosstalk 的连续并行长度与净距、crosstalk-multi 的受扰线并集长度及多网并行区间、crosstalk-angle 的近似平行区间、邻网重叠长度和包含圆头的全角度邻近长度、stubs 的孔壁残桩和陷波角点、supply 的多负载压降及 bridge 的过孔分流。示例中的设计超限属于预期结果，脚本同时核对工具退出码和数值范围。
+检查 pair 的 DRC，比较 placement 在 KiCad 重存前后的两段走线延时、焊盘邻近区间与 ngspice 结果（需要 ngspice），复核 split 与 split-segmented 的缺口、绕行和压降、vias 的换层回流和过孔邻近长度、crosstalk 的连续并行长度与净距、crosstalk-multi 的受扰线并集长度及多网并行区间、crosstalk-angle 的近似平行区间、邻网重叠长度和包含圆头的全角度邻近长度、stubs 的孔壁残桩和陷波角点、supply 的多负载压降及 bridge 的过孔分流。示例中的设计超限属于预期结果，脚本同时核对工具退出码和数值范围。
 
 split-segmented 从 split 临时生成，将 DP 在缺口内的 (15, 10) mm 处拆成两段并反转第二段。两块板分别经过重铺、保存和 DRC，再用各自的 DRC JSON 检查参考面。期望两者都得到一个 2 mm 缺口、8 mm 同层几何路径、6 mm 绕行增量，DM 全程覆盖。结果中的 fragments 应分别为 1 和 2，可据此识别分段信息丢失。
 

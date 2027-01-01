@@ -295,3 +295,72 @@ class ViaProximityTests(unittest.TestCase):
             self.solve(board(self.stack, self.trace, self.via.replace("(size 0.8)", invalid)), 2,
                        options=self.flags)
         self.solve(board(self.stack, self.trace, self.via.replace("In1", "In9")), 2, options=self.flags)
+
+
+class PadProximityTests(unittest.TestCase):
+    solve = CrosstalkTests.solve
+    stack = ViaProximityTests.stack
+    trace = ViaProximityTests.trace
+    flags = ["--max-near-mm", "10", "--include-pads"]
+
+    @staticmethod
+    def footprint(shape="rect", size="2 1", angle=0, y=0, layers="F.Cu", extra=""):
+        return (f'(footprint "Test" (layer "B.Cu") (at 5 {y+1} 90) (property "Reference" "X&1") '
+                f'(pad "A" smd {shape} (at 1 0 {angle}) (size {size}) (layers "{layers}") '
+                f'{extra} (net "CLK")))')
+
+    def test_rotated_pad_and_back_layer(self):
+        pcb = board(self.stack, self.trace, segment("SENSE", "0 0", "10 0", layer="B.Cu"),
+                    self.footprint(angle=90, layers="B.Cu"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"pads.svg"
+            result = self.solve(pcb, options=self.flags+["--svg", path])
+            self.assertIn('rotate(-90 ', path.read_text())
+            self.assertIn('Pad / X&amp;1.A / CLK', path.read_text())
+        near = result["proximity"]
+        self.assertEqual(near["pads"][0]["center_mm"], [5, 0])
+        hit, = near["sections"]
+        self.assertEqual(hit["layer"], "B.Cu")
+        self.assertEqual(hit["victim_mm"], [[3.9, 0], [6.1, 0]])
+        self.assertEqual(result["missing_straight_nets"], ["CLK"])
+        self.assertFalse(result["incomplete"])
+
+    def test_corner_disks_tangent_and_diagonal(self):
+        cases = [
+            (self.footprint(y=1.1), 0),
+            (self.footprint(y=.8), 2+2*math.sqrt(.6**2-.3**2)),
+            (self.footprint("roundrect", y=.8, extra="(roundrect_rratio .25)"),
+             1.5+2*math.sqrt(.85**2-.55**2)),
+            (self.footprint("circle", "1 1", y=.6), 2*math.sqrt(1.1**2-.6**2)),
+            (self.footprint("oval", y=.6), 1+2*math.sqrt(1.1**2-.6**2)),
+            (self.footprint(angle=45, size="4 1"), 2.2*math.sqrt(2)),
+        ]
+        for fp, expected in cases:
+            with self.subTest(fp=fp):
+                actual = self.solve(board(self.stack, self.trace, fp), options=self.flags)
+                self.assertAlmostEqual(actual["proximity"]["length_mm"], expected)
+
+    def test_pad_via_track_union_and_layer_mask(self):
+        for mask, count in (("*.Cu", 3), ("F&B.Cu", 2)):
+            pcb = board(self.stack, self.trace, self.footprint(layers=mask),
+                        segment("SENSE", "0 0", "10 0", layer="In2.Cu"),
+                        segment("SENSE", "0 0", "10 0", layer="B.Cu"),
+                        ViaProximityTests.via, segment("CLK", "5 -1", "5 1"))
+            near = self.solve(pcb, options=self.flags+["--include-vias"])["proximity"]
+            self.assertAlmostEqual(near["length_mm"], 3.2*count)
+
+    def test_oblique_victim(self):
+        trace = segment("SENSE", "2 -4", "8 4")
+        pcb = board(self.stack, trace, self.footprint("oval", "4 1", angle=-53.130102354156))
+        hit, = self.solve(pcb, options=self.flags)["proximity"]["sections"]
+        self.assertAlmostEqual(hit["length_mm"], 5.2)
+        for actual, expected in zip(hit["victim_mm"], [(3.44, -2.08), (6.56, 2.08)]):
+            for coordinate, value in zip(actual, expected):
+                self.assertAlmostEqual(coordinate, value)
+
+    def test_invalid_pads(self):
+        self.solve(board(self.stack, self.trace, self.footprint()), 2, options=["--include-pads"])
+        for pad in [self.footprint("custom"), self.footprint("roundrect"),
+                    self.footprint(extra="(padstack (mode custom))"), self.footprint(size="-1 2"),
+                    self.footprint(layers="In9.Cu")]:
+            self.solve(board(self.stack, self.trace, pad), 2, options=self.flags)

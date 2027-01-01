@@ -56,18 +56,69 @@ def capsule(direction, victim, source, radius_nm):
             return start, stop, 0
 
 
-def proximity(groups, victim, gap, vias=()):
+def pad_interval(direction, span, pad, gap):
+    """Clip in local pad coordinates, using mm along the victim from its first endpoint."""
+    (x, y), _ = endpoints(direction, span)
+    cx, cy = pad["center_mm"]
+    x, y = (x-round(cx*1e6))/1e6, (y-round(cy*1e6))/1e6
+    theta = math.radians(pad["angle_deg"])
+    c, s = math.cos(theta), math.sin(theta)
+    x, y = c*x-s*y, s*x+c*y
+    u, v = direction
+    norm = math.hypot(u, v)
+    dx, dy = (c*u-s*v)/norm, (s*u+c*v)/norm
+    _, start, end, width = span
+    scale = norm*1e6
+    length = (end-start)/scale
+    corner = pad["corner_mm"]
+    a, b = [max(0, size/2-corner) for size in pad["size_mm"]]
+    r = corner+gap+width/2
+    hits = []
+    # Rounded rectangle = two orthogonal strips and four corner disks.
+    # The union is convex. Ignore roundoff at tangencies (1e-12 mm).
+    for w, h in ((a+r, b), (a, b+r)):
+        low, high = 0, length
+        for p, d, extent in ((x, dx, w), (y, dy, h)):
+            if abs(d) < 1e-15:
+                if abs(p) >= extent-1e-12:
+                    break
+            else:
+                left, right = sorted(((-extent-p)/d, (extent-p)/d))
+                low, high = max(low, left), min(high, right)
+        else:
+            if low < high:
+                hits.append((low, high))
+    for i in (-a, a):
+        for j in (-b, b):
+            distance = abs((x-i)*dy-(y-j)*dx)
+            if distance < r-1e-12:
+                center = (i-x)*dx+(j-y)*dy
+                half = math.sqrt((r-distance)*(r+distance))
+                hits.append((center-half, center+half))
+    if hits:
+        low = max(0, min(l for l, _ in hits))
+        high = min(length, max(h for _, h in hits))
+        if high-low > 1e-12:
+            return (start if not low else start+Fraction(low*scale),
+                    end if high == length else start+Fraction(high*scale), 0)
+
+
+def proximity(groups, victim, gap, vias=(), pads=()):
     sources = defaultdict(list)
     for (layer, direction), nets in groups.items():
         for net, spans in nets.items():
             if net != victim:
                 for span in spans:
-                    sources[layer].append((net, endpoints(direction, span), span[3]))
+                    sources[layer].append((net, endpoints(direction, span), span[3], None))
     for via in vias:
         center = tuple(round(x*1e6) for x in via["center_mm"])
         for layer in via["layers"]:
-            sources[layer].append((via["net"], (center, center), via["diameter_mm"]))
-    trees = {layer: STRtree([bounds(ends, width*5e5) for _, ends, width in items])
+            sources[layer].append((via["net"], (center, center), via["diameter_mm"], None))
+    for pad in pads:
+        center = tuple(round(x*1e6) for x in pad["center_mm"])
+        for layer in pad["layers"]:
+            sources[layer].append((pad["net"], (center, center), pad["radius_mm"]*2, pad))
+    trees = {layer: STRtree([bounds(ends, width*5e5) for _, ends, width, _ in items])
              for layer, items in sources.items()}
     for (layer, direction), nets in groups.items():
         if victim not in nets or layer not in trees:
@@ -76,9 +127,12 @@ def proximity(groups, victim, gap, vias=()):
         for span in nets[victim]:
             window = bounds(endpoints(direction, span), (gap+span[3]/2)*1e6+1)
             for index in trees[layer].query(window):
-                net, ends, width = sources[layer][index]
-                radius = (2*Fraction(str(gap))+Fraction(str(span[3]))+Fraction(str(width)))*500000
-                interval = capsule(direction, span, ends, radius)
+                net, ends, width, pad = sources[layer][index]
+                if pad:
+                    interval = pad_interval(direction, span, pad, gap)
+                else:
+                    radius = (2*Fraction(str(gap))+Fraction(str(span[3]))+Fraction(str(width)))*500000
+                    interval = capsule(direction, span, ends, radius)
                 if interval:
                     overlaps[net, span[0], None].append(interval)
         yield layer, direction, overlaps

@@ -144,7 +144,14 @@ def check_board(directory, name):
         margin = result["installed"]["margin_v"]
         ok = (result == original_result and delays["lead"]["total_ps"] == 90
               and delays["post"]["total_ps"] == 230 and abs(margin+.25991)<.003)
-        metrics = dict(lead_ps=delays["lead"]["total_ps"], post_ps=delays["post"]["total_ps"],
+        options = ("--victim", "TX", "--aggressor", "RX", "--gap-below-mm", "2",
+                   "--max-parallel-mm", "1", "--max-near-mm", ".5", "--include-pads")
+        near = solve("crosstalk", *options)["proximity"]
+        before = json.loads(run(directory, "uv", "run", PCB/"scripts/crosstalk.py",
+                                original, *options, expected=1))["proximity"]
+        ok = (ok and near["sections"] == before["sections"] and abs(near["length_mm"]-.6) < 1e-9
+              and {p["reference"] for p in near["pads"]} == {"R1", "U2"})
+        metrics = dict(pad_near_mm=near["length_mm"], lead_ps=delays["lead"]["total_ps"], post_ps=delays["post"]["total_ps"],
                        margin_v=margin, same_after_save=result==original_result)
     elif name == "bridge":
         result = solve("bridge", PCB/"assets/bridge.json", "--drc", report, expected=0)

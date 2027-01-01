@@ -111,14 +111,20 @@ def plot(path, board, report):
     for via in (report["proximity"] or {}).get("vias", []):
         for layer in via["layers"]:
             via_layers[layer].append(via)
+    pad_layers = defaultdict(list)
+    for pad in (report["proximity"] or {}).get("pads", []):
+        for layer in pad["layers"]:
+            pad_layers[layer].append(pad)
     for layer, tracks in sorted(layers.items()):
         label(32, top+22, short(layer, 28), 18, bold=True)
         label(1086, top+22, "Board coordinates in mm   /   +Y down", 14, muted, anchor="end")
         box(32, top+36, 1054, 252, "#f2f6f9")
         centers = [via["center_mm"] for via in via_layers[layer]]
+        centers.extend(p["center_mm"] for p in pad_layers[layer])
         xs, ys = zip(*([p for _, a, b, _ in tracks for p in (a, b)] + centers))
         trace_width = max(t[3] for t in tracks)
-        width = max([trace_width] + [v["diameter_mm"] for v in via_layers[layer]])
+        width = max([trace_width] + [v["diameter_mm"] for v in via_layers[layer]]
+                    + [2*p["radius_mm"] for p in pad_layers[layer]])
         scale = min(970/(max(xs)-min(xs)+width), 204/(max(ys)-min(ys)+width))
         def xy(p):
             return 559+(p[0]-(minx+maxx)/2)*scale, top+162+(p[1]-(miny+maxy)/2)*scale
@@ -133,6 +139,14 @@ def plot(path, board, report):
                 line(*row["victim_mm"], max(18, trace_width*scale+8) if centers else 18, "#c2a4f5", f"N{i} / "+", ".join(row["aggressors"]))
         for net, a, b, w in tracks:
             line(a, b, max(2, w*scale), blue if net == victim else "#7894a7", net)
+        for pad in pad_layers[layer]:
+            x, y = xy(pad["center_mm"])
+            w, h = (size*scale for size in pad["size_mm"])
+            angle, r = -pad["angle_deg"], pad["corner_mm"]*scale
+            title = f'Pad / {pad["reference"]}.{pad["number"]} / {pad["net"]}'
+            out.append(f'<rect x="{x-w/2:.4f}" y="{y-h/2:.4f}" width="{w:.4f}" height="{h:.4f}" '
+                       f'rx="{r:.4f}" fill="#527787" transform="rotate({angle:g} {x:.4f} {y:.4f})">'
+                       f'<title>{escape(title)}</title></rect>')
         for via in via_layers[layer]:
             x, y = xy(via["center_mm"])
             radius = max(2, via["diameter_mm"]*scale/2)
@@ -172,6 +186,8 @@ def plot(path, board, report):
             top += 32
         top += 12
     geometry = "Straight segments + neighbor via disks" if any(via_layers.values()) else "Straight segments only"
+    if any(pad_layers.values()):
+        geometry = "Straight segments + pads" + (" + via disks" if any(via_layers.values()) else "")
     label(32, top+10, f'{geometry}   •   {len(report["skipped_arcs"])} skipped arcs'
           f'   •   {len(report["missing_straight_nets"])} missing straight nets   •   Highlight widths are schematic.', 14, muted)
     height = top+38
