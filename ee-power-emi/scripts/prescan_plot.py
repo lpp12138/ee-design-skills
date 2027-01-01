@@ -174,11 +174,14 @@ def svg(report, points, background):
             if reason == "attenuation_shift":
                 continue
             a = x(f)
-            marker = "M" if reason == "attenuation_missing" else "S"
+            marker = {"attenuation_missing":"M","attenuation_settings":"S","attenuation_floor":"F"}[reason]
             out.append(f'<g class="{reason}"><title>{f:.12g} Hz · {reason}</title>')
             label(a,736,marker,orange,17,"middle",700)
             out.append("</g>")
         reasons = list(failures.values())
+        if "floor_column" in cfg:
+            label(42,972,f'F   Floor missing or insufficient clearance · {reasons.count("attenuation_floor")}'
+                  f'   /   required {float(cfg["min_clearance_db"]):g} dB',orange,14)
         label(42,952,f'Outside band · {reasons.count("attenuation_shift")}',red,16,weight=700)
         label(371,952,f'M   Missing repeat · {reasons.count("attenuation_missing")}',orange,16,weight=700)
         label(728,952,f'S   Settings mismatch · {reasons.count("attenuation_settings")}',orange,16,weight=700)

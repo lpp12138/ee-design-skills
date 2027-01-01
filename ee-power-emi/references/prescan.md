@@ -134,3 +134,17 @@ python3 ee-sim-verify/scripts/retest.py att.json --out att.csv
 下图频率与上图对齐。绿色区间表示允许的有符号读数差，正值表示提高内部衰减后显示读数升高。红点表示变化超预算。M 表示缺少复扫点，S 表示复扫设置不符。两个字母的高度没有数值含义。
 
 `--attenuation-csv` 按已评价的原扫频点输出。检查 `observed_repeat_att_db`、`status` 和 `fields`，缺测或设置不符时 `delta_db`、`margin_db` 留空。未获评价的原扫行另见 JSON 的 `unrated`。JSON 的 `attenuation.pairs` 保留有效配对，`attenuation.issues` 包含变化超预算和未能配对的点。密集频点可能在图上重叠，逐点查表时以 CSV 为准。
+
+### 按衰减档位核对噪底
+
+[Keysight《Spectrum Analysis Basics》第 71 页](https://www.keysight.com/content/dam/keysight/en/doc/gate/application-notes/5952-0292.pdf#page=71) 讨论了输入衰减对低电平信号测量的影响。提高衰减后需要重新检查本档位的噪底。使用 [配置示例](../assets/floor.json) 时，在 `attenuation_check` 中成对指定 `floor_column` 和 `min_clearance_db`。
+
+为每档准备同频、相同接收机设置和相同参考面的噪底读数，按频点填入对应 CSV。记录噪底采集时的端接、前置放大器、检波器、RBW 和驻留时间。此列单位为输入折算 dBµV，不能直接填入 dBm/Hz、标称灵敏度或设备关机背景。工具假设这些采集条件已由操作者核实。空单元格表示缺测。
+
+```sh
+python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/floor-base.csv ee-power-emi/assets/floor.json --attenuation-repeat ee-power-emi/assets/floor-repeat.csv --attenuation-csv floor.csv --svg floor.svg
+```
+
+在两次接收机设置均有效后，分别计算原扫和复扫的输入读数减本档噪底。两者都达到示例设置的 6 dB 才比较变化量。6 dB 仅用于演示，不是通用合规标准。此计算不扣除噪声功率。
+
+示例返回 2，四个原扫点保留，只有 150 kHz 可以比较。154 kHz 复扫和 158 kHz 原扫均只高出噪底 4 dB，162 kHz 复扫噪底缺测。SVG 标记 F，CSV 的 fields 列标明 base 或 repeat。复测计划为这些点同时安排原扫和复扫，便于调整接收机设置后重建可比的一对数据。若原扫或复扫本身缺测、设置不符，先处理采集问题再核对噪底。

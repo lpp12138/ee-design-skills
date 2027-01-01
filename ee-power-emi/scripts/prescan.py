@@ -94,9 +94,15 @@ def receiver_row(row, columns, expected):
     return actual, issues
 
 
-def read_sweep(path, cfg, repeat=False):
+def read_sweep(path, cfg, repeat=False, ambient=False):
     columns, expected = receiver_check(cfg, repeat)
     required = [cfg["frequency"], cfg["reading"], *columns.values()]
+    check = cfg.get("attenuation_check",{})
+    floor = not ambient and ("floor_column" in check or "min_clearance_db" in check)
+    if floor:
+        required.append(check["floor_column"])
+        if number(check["min_clearance_db"]) < 0:
+            raise ValueError("Expected nonnegative floor clearance")
     if len(set(required)) != len(required) or any(not isinstance(x, str) or not x.strip() for x in required):
         raise ValueError("Expected distinct, nonempty CSV column names")
     scale = number(cfg["scale_hz"])
@@ -117,7 +123,11 @@ def read_sweep(path, cfg, repeat=False):
             if f <= last:
                 raise ValueError(f"Expected increasing positive frequency at {f} Hz")
             last = f
-            yield f, number(row[cfg["reading"]]), *receiver_row(row, columns, expected)
+            actual, issues = receiver_row(row, columns, expected)
+            if floor:
+                raw = (row[check["floor_column"]] or "").strip()
+                actual["floor_dbuv"] = number(raw) if raw else None
+            yield f, number(row[cfg["reading"]]), actual, issues
 
 
 def analyze(path, cfg, reserve):
@@ -181,7 +191,7 @@ def analyze(path, cfg, reserve):
 def check_ambient(report, points, path, headroom):
     """Keep the powered trace intact and test background against the reserved limit."""
     cfg = report["profile"]
-    rows = {f: (raw, actual, issues) for f, raw, actual, issues in read_sweep(path, cfg)}
+    rows = {f: (raw, actual, issues) for f, raw, actual, issues in read_sweep(path, cfg, ambient=True)}
     if not rows:
         raise ValueError("No ambient samples")
     valid = [f for f, (_, _, issues) in rows.items() if not issues]
@@ -237,10 +247,25 @@ def check_attenuation(report, points, path):
             problems.append(dict(hz=f,reason="attenuation_settings",observed=actual,repeat_raw=raw,
                                  fields=sorted(set(issues))))
             continue
+        evidence = {}
+        if "floor_dbuv" in actual:
+            minimum = number(cfg["attenuation_check"]["min_clearance_db"])
+            fields = []
+            for stage, reading, settings in (("base",point["raw"],point["observed"]),("repeat",raw,actual)):
+                floor = settings["floor_dbuv"]
+                clearance = number(reading-floor) if floor is not None else None
+                evidence[stage+"_floor_dbuv"] = floor
+                evidence[stage+"_clearance_db"] = clearance
+                if clearance is None or clearance < minimum:
+                    fields.append(stage)
+            if fields:
+                problems.append(dict(hz=f,reason="attenuation_floor",fields=fields,observed=actual,
+                                     repeat_raw=raw,base_raw=point["raw"],**evidence))
+                continue
         valid.append(f)
         delta = number(raw-point["raw"])
         pair = dict(hz=f,base_raw=point["raw"],repeat_raw=raw,delta_db=delta,
-                    margin_db=tolerance-abs(delta))
+                    margin_db=tolerance-abs(delta),**evidence)
         pairs.append(pair)
         if worst is None or pair["margin_db"] < worst["margin_db"]:
             worst = pair
@@ -260,8 +285,9 @@ def export_attenuation(path, report, points):
     cfg = report["profile"]["attenuation_check"]
     with path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream)
+        floor_keys = ["base_floor_dbuv","base_clearance_db","repeat_floor_dbuv","repeat_clearance_db"] if "floor_column" in cfg else []
         writer.writerow(["Hz","base_att_db","observed_repeat_att_db","base_raw_dBuV",
-                         "repeat_raw_dBuV","delta_db","max_delta_db","margin_db","status","fields"])
+                         "repeat_raw_dBuV","delta_db","max_delta_db","margin_db","status","fields",*floor_keys])
         for point in points:
             f = point["hz"]
             pair, issue = pairs.get(f,{}), issues.get(f,{})
@@ -269,7 +295,7 @@ def export_attenuation(path, report, points):
             writer.writerow([f,number(cfg["base_db"]),number(actual) if actual is not None else None,
                              point["raw"],pair.get("repeat_raw",issue.get("repeat_raw")),pair.get("delta_db"),
                              number(cfg["max_delta_db"]),pair.get("margin_db"),issue.get("reason","within"),
-                             ",".join(issue.get("fields",[]))])
+                             ",".join(issue.get("fields",[])),*((pair or issue).get(k) for k in floor_keys)])
 
 
 def main():

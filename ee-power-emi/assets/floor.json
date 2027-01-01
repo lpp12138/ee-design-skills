@@ -1,0 +1,35 @@
+{
+  "setup": "Synthetic stepped scan, input A, test mode 1",
+  "frequency": "Hz",
+  "scale_hz": 1,
+  "reading": "dBuV",
+  "unit": "dBuV",
+  "receiver": {
+    "columns": {
+      "detector": "Detector",
+      "rbw_hz": "RBW_Hz",
+      "dwell_ms": "Dwell_ms"
+    },
+    "detector": "PK",
+    "rbw_hz": 9000,
+    "min_dwell_ms": 10
+  },
+  "corrections": {},
+  "limits": [
+    [
+      150000,
+      178000,
+      50,
+      50,
+      "linear"
+    ]
+  ],
+  "attenuation_check": {
+    "column": "Att_dB",
+    "base_db": 10,
+    "repeat_db": 20,
+    "max_delta_db": 1,
+    "floor_column": "Floor_dBuV",
+    "min_clearance_db": 6
+  }
+}

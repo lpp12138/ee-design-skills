@@ -266,3 +266,37 @@ class PreScanTests(unittest.TestCase):
             self.assertEqual(conflict.returncode,2)
             self.assertFalse(conflict.stdout)
             self.assertEqual(detail.read_bytes(),before)
+
+    def test_floor_clearance_per_acquisition(self):
+        assets = ROOT/"assets"
+        with tempfile.TemporaryDirectory() as tmp:
+            plot, detail = Path(tmp,"chart.svg"),Path(tmp,"detail.csv")
+            cmd = [sys.executable, ROOT/"scripts/prescan.py",assets/"floor-base.csv",
+                   assets/"floor.json","--attenuation-repeat",assets/"floor-repeat.csv",
+                   "--attenuation-csv",detail,"--svg",plot]
+            p = subprocess.run(cmd,capture_output=True,text=True)
+            self.assertEqual(p.returncode,2,p.stderr)
+            result = json.loads(p.stdout)
+            self.assertEqual(result["sampled_status"],"partial")
+            self.assertEqual(result["evaluated"],4)
+            self.assertEqual(result["attenuation"]["valid_hz"],[150000])
+            self.assertEqual(result["attenuation"]["worst"]["repeat_clearance_db"],6)
+            rows = list(csv.DictReader(detail.read_text().splitlines()))
+            self.assertEqual([r["fields"] for r in rows],["","repeat","base","repeat"])
+            self.assertEqual([r["delta_db"] for r in rows],["1.0","","",""])
+            self.assertEqual(rows[1]["repeat_clearance_db"],"4.0")
+            self.assertEqual(rows[2]["base_clearance_db"],"4.0")
+            self.assertEqual(rows[3]["repeat_clearance_db"],"")
+            tree = ElementTree.parse(plot)
+            self.assertEqual(len(tree.findall('.//{*}g[@class="attenuation_floor"]')),3)
+            self.assertEqual(len(tree.findall('.//{*}circle[@class="attenuation"]')),1)
+            off = Path(tmp,"off.csv")
+            off.write_text((assets/"floor-base.csv").read_text().replace(",44,",",20,"))
+            p = subprocess.run(cmd+["--ambient",off,"--ambient-headroom-db","6"],capture_output=True,text=True)
+            self.assertEqual(json.loads(p.stdout)["ambient"]["issues"],[])
+
+    def test_floor_configuration_required_together(self):
+        for update in ({"floor_column":"Floor"},{"min_clearance_db":3},
+                       {"floor_column":"dBuV","min_clearance_db":3},
+                       {"floor_column":"Floor","min_clearance_db":-1}):
+            self.assertIsNone(self.attenuation(2,update=update))

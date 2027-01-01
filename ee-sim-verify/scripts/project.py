@@ -664,6 +664,8 @@ def markdown(report):
             issues = Counter(p["reason"] for p in row["data"]["attenuation"]["issues"])
             details += (f'<br>衰减复扫变化过大 {issues["attenuation_shift"]} 点，'
                         f'缺测 {issues["attenuation_missing"]} 点，设置不符 {issues["attenuation_settings"]} 点')
+            if issues["attenuation_floor"]:
+                details += f'，噪底缺测或余量不足 {issues["attenuation_floor"]} 点'
         if spec.get("tool") == "prescan" and row.get("data", {}).get("ambient"):
             ambient = row["data"]["ambient"]
             issues = Counter(p["reason"] for p in ambient["issues"])

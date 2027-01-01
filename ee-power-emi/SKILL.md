@@ -5,7 +5,7 @@ description: 设计或审查 DC/DC 电源布局、并联电容分流、直流热
 
 # 开关电源、供电网络与干扰定位
 
-怀疑接收机失真时，按 [内部衰减复扫](references/prescan.md#改变接收机内部衰减后复扫) 使用 scripts/prescan.py --attenuation-repeat，分别保留原扫余量、读数差和复测频点。
+怀疑接收机失真时，按 [内部衰减复扫](references/prescan.md#改变接收机内部衰减后复扫) 使用 scripts/prescan.py --attenuation-repeat，按衰减档位核对噪底余量，分别保留原扫余量、读数差和复测频点。
 
 按问题选择分支。若已有工程，先从原理图、BOM、铜层、叠层、芯片手册和测试记录提取证据。只有网表时可推导电流路径，无法确认物理环路面积。审查默认保留原板，用户要求修改时再按指定范围编辑并比较修改前后。
 

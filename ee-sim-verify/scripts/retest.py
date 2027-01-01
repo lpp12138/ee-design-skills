@@ -173,8 +173,8 @@ def write_plan(paths, stream):
                         if f in valid and f not in shifts:
                             continue
                         why = shifts.get(f, "attenuation_missing")
-                    elif shifts.get(f) == "attenuation_shift":
-                        why = "attenuation_shift"
+                    elif shifts.get(f) in ("attenuation_shift","attenuation_floor"):
+                        why = shifts[f]
                     elif issues.get(f) == "ambient_high":
                         why = "ambient_high"
                     elif f in present and f not in interpolated:

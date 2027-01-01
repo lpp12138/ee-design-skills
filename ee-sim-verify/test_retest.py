@@ -286,3 +286,19 @@ class RetestTests(unittest.TestCase):
         self.assertEqual([(r["stage"],float(r["hz"]),r["reason"]) for r in rows],[
             ("input",154000,"attenuation_shift"),("attenuation",154000,"attenuation_shift"),
             ("attenuation",158000,"attenuation_missing"),("attenuation",162000,"attenuation_settings")])
+
+    def test_insufficient_floor_retests_both_settings(self):
+        assets = ROOT.parent/"ee-power-emi/assets"
+        plan = json.loads((ROOT/"assets/attenuation-project.json").read_text())
+        args = plan["checks"][0]["args"]
+        for index in (0,1,3):
+            args[index] = str(assets/Path(args[index]).name.replace("attenuation","floor"))
+        (self.tmp/"floor-plan.json").write_text(json.dumps(plan))
+        p = subprocess.run([sys.executable,ROOT/"scripts/project.py","floor-plan.json","--out","floor"],
+                           cwd=self.tmp,capture_output=True,text=True)
+        self.assertEqual(p.returncode,3,p.stderr)
+        self.assertIn("噪底缺测或余量不足 3 点",(self.tmp/"floor.md").read_text())
+        _,rows = self.generate("floor.json")
+        self.assertEqual([(float(r["hz"]),r["stage"]) for r in rows],
+                         [(f,s) for f in (154000,158000,162000) for s in ("input","attenuation")])
+        self.assertEqual({r["reason"] for r in rows},{"attenuation_floor"})
