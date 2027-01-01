@@ -55,3 +55,25 @@ uv run ee-rf/scripts/stability.py P1-MSL_Thru_100-P2.s2p --lo 4e6 --hi 4e6
 ```
 
 这条微带线的测量文件在该点得到 K ≈ 1.00000135，但 |Δ| ≈ 1.003506，μ ≈ 0.99342。只检查 K 会漏掉这个点。被动直通件出现这种读数时，先复核校准、动态范围和数据被动性。这个例子用于核对计算，不能据此认定微带线有源或发生振荡。
+
+## 已知源和负载反射上限时
+
+参照 [Analog Devices / Maxim 应用笔记 1851](https://www.analog.com/en/resources/technical-articles/lownoise-amplifier-stability-concept-to-practical-considerations-part-2.html) 对稳定圆及端接区域的讨论。若系统已给出源和负载反射系数幅度的上限，可在同一端口参考面分别指定 `--source-max` 与 `--load-max`。两者均在 0 至 1 之间，包含端点，允许任意相位。回波损耗下限 RL（dB）对应半径 10^(−RL/20)。输入的半径应包含电缆、匹配公差和负载工况的变化。
+
+在仓库根目录运行。两个命令都保留无条件判据的失败，预期返回 1。
+
+```sh
+uv run ee-rf/scripts/stability.py ee-rf/assets/amplifier.s2p --source-max 0.8 --load-max 0.9
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/bounded-stability.json --out rf-bounds
+```
+
+令 a = S11、b = S22、p = S12 S21、源反射为 s、负载反射为 l。检查的端接分母可分解为
+
+```text
+D = (1 − a s)(1 − b l) − p s l
+  = (1 − b l) [1 − s (a + p l / (1 − b l))]
+```
+
+若负载圆盘包含 1/b，取 s = 0 即得奇异组合。源端同理。否则将 l 写成负载半径乘单位圆盘内的复数，求输入反射系数的最大模。该值乘源半径得到 `source_loop_max`。若达到或超过 1，取最差负载相位并令源反射为输入反射系数的倒数，即得使 D 为零的端接。对调端口再核对 `load_loop_max`。失败时 `bounded.singular_pair` 给出源、负载反射的实部和虚部及代回 D 的残差。与单位边界极近的情况应考虑浮点舍入和实测不确定度。
+
+示例 100 MHz 下，输入反射最大模约 1.1164，乘源半径后约 0.8932。对偶方向约 0.8700。给定两端反射范围内未检出奇异组合，任意被动端接的无条件判据仍未通过。受限结果只覆盖列出的频点和假设的端接范围，不能证明闭环极点位置或实际电路没有振荡。无条件判据及 `--min-mu` 继续决定工具退出码，附加结果见 `bounded.failed_hz`。

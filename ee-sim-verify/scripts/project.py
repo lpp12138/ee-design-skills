@@ -512,6 +512,12 @@ def markdown(report):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
+        if spec.get("tool") == "stability" and row.get("data",{}).get("bounded"):
+            bound = row["data"]["bounded"]
+            details += (f'<br>源反射幅度 ≤ {bound["source_max"]:g}，负载反射幅度 ≤ {bound["load_max"]:g}'
+                        f'，受限范围未通过 {bound["violations"]} 点，不替代无条件判据')
+            if bound["failed_hz"]:
+                details += f'，首处 {frequency_label(bound["failed_hz"][0])} Hz'
         if spec.get("tool") == "return_path" and row.get("data", {}).get("detour_requested"):
             for name, net in row["data"]["nets"].items():
                 if net.get("gaps"):

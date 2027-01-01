@@ -1,0 +1,14 @@
+{
+  "title":"放大器端接范围筛查（合成数据）",
+  "checks":[{
+    "id":"RF-TERM","name":"无条件稳定性与受限端接","tool":"stability",
+    "args":["../../ee-rf/assets/amplifier.s2p","--source-max","0.8","--load-max","0.9"],
+    "source":"示例反射范围，全部相位",
+    "evidence":"50 Ω 参考面，合成小信号 S2P",
+    "sweep":{"required_hz":[100000000,900000000,1800000000,2400000000]},
+    "metrics":[
+      {"path":"conditional_count","label":"未通过无条件判据的频点","max":0},
+      {"path":"bounded.violations","label":"受限端接内存在奇异组合的频点","max":0}
+    ]
+  }]
+}
