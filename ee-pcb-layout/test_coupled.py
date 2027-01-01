@@ -7,7 +7,7 @@ import tempfile
 import unittest
 from xml.etree import ElementTree
 
-from scripts.coupled_scope import capture, capture_plan, coverage, repeat_scan
+from scripts.coupled_scope import capture, capture_plan, coverage, grid_offsets, repeat_scan
 from scripts.coupled_sweep import intersect, valid_centers, window_minimum
 from scripts.coupled_wave import envelope, excursions
 
@@ -619,6 +619,60 @@ class CoupledTests(unittest.TestCase):
         self.assertEqual({float(r["offset_error_ps"]) for r in options}, {25})
         self.assertEqual(max(float(r["unprotected_ps"]) for r in options if r["count"] == "2"),
                          plan["options"][1]["worst_unprotected_ps"])
+
+    def test_grid_offsets(self):
+        self.assertEqual(grid_offsets(200, 3, 20), [0, 60, 140])
+        self.assertEqual(grid_offsets(200, 3, 50), [0, 50, 150])
+        self.assertEqual(grid_offsets(200, 4, 60), [0, 60, 120, 180])
+        self.assertEqual(grid_offsets(200, 5, 60), [])
+        self.assertEqual(grid_offsets(127, 3, 58), [0, 58, 116])
+        self.assertEqual(grid_offsets(.1+.2, 4, .1), [])
+        self.assertEqual(grid_offsets(10, 2, 2), [0, 6])
+        self.assertEqual(grid_offsets(10, 2, 12), [])
+
+    def test_grid_shifted_short_record(self):
+        windows = [(1, 3)]
+        trials = repeat_scan(coverage(windows, 10, 4), 8, .5, windows, 3)
+        self.assertEqual(len(trials), 4)
+        for trial in trials:
+            offsets = trial["offsets_ps"]
+            self.assertEqual(len(set(offsets)), trial["count"])
+            detected = guarded = available = 0
+            for i in range(1000):
+                phases = [((i+.5)/100+x)%10 for x in offsets]
+                detected += any(1 < p < 3 for p in phases)
+                available += any(p <= 4 for p in phases)
+                guarded += any(1.5 < p < 2.5 for p in phases)
+            self.assertAlmostEqual(trial["detected_ps"], detected/100)
+            self.assertAlmostEqual(trial["below_or_equal_ps"], (available-detected)/100)
+            self.assertAlmostEqual(trial["no_sample_ps"], 10-available/100)
+            self.assertAlmostEqual(trial["unprotected_ps"], 10-guarded/100)
+
+    def test_grid_invalid_step(self):
+        spec = dict(bandwidth_ghz=4, sample_gsps=10, phases_ps=[0])
+        for value in (None, True, 0, -1, math.nan, math.inf, "20"):
+            with self.assertRaises(ValueError):
+                capture([(0, 2), (100, 2)], 1, dict(spec, max_acquisitions=3, offset_step_ps=value), 1)
+        with self.assertRaises(ValueError):
+            capture([(0, 2), (100, 2)], 1, dict(spec, offset_step_ps=20), 1)
+
+    def test_grid_recommendation(self):
+        board = (ROOT/"assets/coupled-route.kicad_pcb").read_text()
+        self.cfg = json.loads((ROOT/"assets/coupled-load.json").read_text())
+        spec = json.loads((ROOT/"assets/coupled-route.json").read_text())
+        probe = json.loads((ROOT/"assets/coupled-grid.json").read_text())
+        report = self.run_case(board=board, sweep=spec, probe=probe, out=True)
+        plan = report["probe_comparison"]["capture_plan"]["victim_far"]
+        self.assertEqual(plan["recommended"]["offsets_ps"], [0, 50, 100, 150])
+        self.assertIsNone(plan["options"][2]["spacing_ps"])
+        self.assertAlmostEqual(plan["options"][2]["worst_unprotected_ps"], 11.29, delta=1)
+        with (self.path/"sim/capture-plan.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        selected = [r for r in rows if r["recommended"] == "True"]
+        self.assertEqual(len(selected), 4)
+        for row in selected:
+            self.assertEqual(list(map(float, row["offsets_ps"].split())), [0, 50, 100, 150])
+            self.assertEqual(float(row["unprotected_ps"]), 0)
 
     def test_invalid_scope(self):
         for patch in (dict(bandwidth_ghz=True), dict(sample_gsps=0), dict(phases_ps=[]),
