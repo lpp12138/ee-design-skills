@@ -404,6 +404,20 @@ python3 ee-sim-verify/scripts/retest.py reports/iq.json --iq --out reports/iq-re
 - 同一频率有多项质量问题时用 + 连接。rail_samples+residual 表示触及量程端点且拟合残差过大，应先查增益、削顶和实际频偏。uncertainty 需要检查误差界限与测量链，仅重复采集未必能缩小不确定度。
 - 项目额外必测点与最大频率间隔生成 required 和 gap 请求。计算间隔时计入将要补测的频点，避免重复安排。若自动加密恰好落在中心频率，改为两侧各取一点。显式要求零频偏、奈奎斯特边界或带外时需先修订计划。复测时将新频偏和文件写回 targets，再运行项目验证覆盖情况。
 
+### 导出放大器稳定性补扫清单
+
+从仓库根目录执行。第一条命令预期返回 3，第二条预期返回 0 并生成三行请求。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/stability-resweep.json --out reports/resweep
+python3 ee-sim-verify/scripts/retest.py reports/resweep.json --out reports/resweep.csv
+```
+
+- `retest.py` 同时读取稳定性工具的 `--max-gap-hz` 和工程 `sweep`。缺失的频带端点标记为 `band_edge`。先合并端点、必测频点与已有频点，再按最严格间隔补齐内部缺口。示例中新增 1.2、1.5 和 2.1 GHz。
+- 用 `--align-with` 对齐两份工程报告时，若另一版在该点的主判据或受限端接判据失败，本版未采集该点，标记为 `peer_failure`。两版已有的直接采样点不会重复请求。补扫清单仅解决覆盖问题，不能代替失败原因分析。
+- 若共同频点超出显式设置的分析频带，返回 3 并提示 `incompatible_stability_band`。先统一频带再生成清单。旧报告缺少必要的分析范围时，`missing_stability_coverage` 提示需要重跑工程。若单项预计需新增超过 100000 个内部间隔点，返回 3 并提示 `use_segmented_sweep`，请结合报告的分段计划和工程必测点设置仪器。该限制仅针对逐点 CSV 导出。
+- 复测后用实际的 S2P 重新运行工程与清单生成命令。确认新增请求为零且没有未解决项，再独立检查主判据和受限端接判据。CSV 中的文件路径相对原工程配置解析。
+
 ### 逐频对比放大器稳定性
 
 从仓库根目录运行下列命令，均预期返回 1。示例沿用相同的频点、参考阻抗、端接条件和判据，交换合成数据中两个频点的 S 参数，演示失败总数不变时怎样定位变化。

@@ -222,7 +222,7 @@ def analyze(args):
         raise ValueError("No samples in band")
     worst = min((r for r in rows if r["min_mu"] is not None), key=lambda r: r["min_mu"], default=None)
     failed = [r["hz"] for r in rows if not r["passed"]]
-    report = dict(z0_ohm=z0, required_mu=args.min_mu, samples=len(rows),
+    report = dict(file=str(args.file),z0_ohm=z0, required_mu=args.min_mu, samples=len(rows),
                 minimum_mu=worst["min_mu"] if worst else None, at_hz=worst["hz"] if worst else None,
                 conditional_count=sum(not r["unconditional"] for r in rows), violations=len(failed),
                 failed_hz=failed, sampled_status="over" if failed else "within", points=rows)

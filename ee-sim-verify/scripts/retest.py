@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 
 from retest_iq import write_iq
-from sweep import hz_decimal, missing_targets
+from sweep import hz_decimal, missing_targets, valid
 
 
 def separate(row):
@@ -78,7 +78,42 @@ def additions(rows):
                for p in row["data"].get("ambient", {}).get("issues", [])}
     repeated = {p["hz"] for row in rows if row["spec"].get("tool") == "prescan"
                 for p in row["data"].get("attenuation", {}).get("issues", [])}
-    required, limits = set(), []
+    # Recompute the shared plan from measured points and constraints. A point
+    # already present on the other revision can split a wide gap for both.
+    edges, prior_failures, limits = set(), set(), []
+    lower, upper = 0, math.inf
+    stability = rows[0]["spec"].get("tool") == "stability"
+    if stability:
+        for row in rows:
+            data = row["data"]
+            prior_failures.update(data.get("failed_hz",[]))
+            prior_failures.update(data.get("bounded",{}).get("failed_hz",[]))
+            audit = data.get("coverage",{})
+            args = row["spec"].get("args",[])
+            options = {arg.split("=",1)[0] for arg in args}
+            if "--max-gap-hz" in options and audit.get("limit_hz") is None:
+                yield None,"missing_stability_coverage"
+                return
+            if not audit:
+                if {"--lo","--hi"} & options and len(rows)>1:
+                    yield None,"missing_stability_coverage"
+                    return
+                continue
+            lo,hi = audit["lo_hz"],audit["hi_hz"]
+            if not valid(lo) or not valid(hi) or lo>hi:
+                raise ValueError("Invalid stability band")
+            if "--lo" in options:
+                lower = max(lower,lo)
+            if "--hi" in options:
+                upper = min(upper,hi)
+            limit = audit.get("limit_hz")
+            if limit is not None:
+                if not valid(limit) or not limit:
+                    raise ValueError("Invalid stability frequency interval")
+                edges.update((lo,hi))
+                limits.append(limit)
+        anchors.update(edges)
+    required = set()
     for row in rows:
         rule = row["spec"].get("sweep", {})
         required.update(missing_targets(sorted(anchors), rule.get("required_hz", []),
@@ -87,11 +122,25 @@ def additions(rows):
             limits.append(rule["max_gap_hz"])
     anchors.update(required)
     limit = min(limits, default=None)
+    if stability and any(not lower<=f<=upper for f in anchors):
+        yield None,"incompatible_stability_band"
+        return
+    if stability and limit and anchors:
+        ordered = sorted(anchors)
+        extra = sum(math.ceil((hz_decimal(b)-hz_decimal(a))/hz_decimal(limit))-1
+                    for a,b in zip(ordered,ordered[1:]))
+        if extra > 100000:
+            yield None,"use_segmented_sweep"
+            return
     previous = None
     for f in sorted(anchors):
         if previous is not None and limit is not None:
             yield from fill_gap(previous, f, limit)
-        if f in rejected:
+        if f in prior_failures and len(rows)>1:
+            yield f, "peer_failure"
+        elif f in edges:
+            yield f, "band_edge"
+        elif f in rejected:
             yield f, "receiver_settings"
         elif f in ambient:
             yield f, "ambient"
@@ -102,7 +151,8 @@ def additions(rows):
         elif len(rows) > 1:
             yield f, "align"
         previous = f
-    if limit is not None and len(anchors) < 2:
+    if limit is not None and len(anchors) < 2 and (
+            not edges or any("max_gap_hz" in r["spec"].get("sweep",{}) for r in rows)):
         yield None, "need_band_edges"
 
 
