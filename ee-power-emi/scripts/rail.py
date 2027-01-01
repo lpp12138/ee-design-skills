@@ -109,6 +109,63 @@ def excursions(data, threshold, direction, gap, release=None):
                 clipped=sum(r["clipped_start"] or r["clipped_end"] for r in events))
 
 
+def reset_timing(out, sense, hold, limit):
+    """Ideal OR of comparator faults, followed by qualification and recovery timers."""
+    sources = out["excursions"]
+    model = out["reset"] = dict(sense_delay_s=sense, reset_hold_s=hold,
+                                pulses=[], filtered=[], longest_s=None, count=None,
+                                status="unconfirmed")
+    if limit is not None:
+        out["checks"]["reset_s"] = dict(limit=limit, margin=None, observed_over=False)
+    if out["gaps"] or any(r["unknown_starts_s"] or any(e["clipped_start"] for e in r["events"])
+                          for r in sources.values()):
+        model["reason"] = "gap_or_unknown_start"
+        return
+    sense, hold, end = map(Fraction,(sense,hold,out["last_s"]))
+    faults = []
+    for key,source in sources.items():
+        for i,e in enumerate(source["events"]):
+            faults.append((e["start_s"],Fraction(e["end_s"]),key,i,e["clipped_end"]))
+    groups = []
+    for start,stop,key,i,clipped in sorted(faults):
+        if not groups or start > groups[-1]["end_s"]:
+            groups.append(dict(start_s=start,end_s=stop,sources=[],clipped=False))
+        group = groups[-1]
+        group["sources"].append(dict(direction=key,index=i))
+        group["end_s"] = max(group["end_s"],stop)
+        group["clipped"] |= clipped
+    pulses = model["pulses"]
+    for group in groups:
+        start,stop = group["start_s"],group["end_s"]
+        if pulses and start <= pulses[-1]["end_s"]:
+            pulse = pulses[-1]
+        elif stop-start < sense:
+            if group["clipped"]:
+                model["reason"] = "qualification_pending"
+            else:
+                model["filtered"].append(group)
+            continue
+        else:
+            pulse = dict(start_s=start+sense,faults=[])
+            pulses.append(pulse)
+        pulse["faults"].append(group)
+        pulse["clipped_end"] = group["clipped"] or stop+hold>end
+        pulse["end_s"] = end if pulse["clipped_end"] else stop+hold
+        pulse["duration_s"] = pulse["end_s"]-pulse["start_s"]
+        if pulse["clipped_end"]:
+            model["reason"] = "release_pending"
+    longest = max((p["duration_s"] for p in pulses), default=Fraction(0))
+    model.update(longest_s=longest,count=len(pulses))
+    if "reason" in model:
+        out["incomplete"] = True
+    else:
+        model["status"] = "modeled"
+    if limit is not None:
+        margin = Fraction(limit)-longest
+        out["checks"]["reset_s"].update(margin=None if "reason" in model else margin,
+                                        observed_over=margin<0)
+
+
 def analyze(a):
     data = window(a)
     times, volts = zip(*data)
@@ -131,7 +188,7 @@ def analyze(a):
     time_mean, time_rms = (None,None) if gaps else time_statistics(data)
     out.update(time_mean_v=time_mean, time_ac_rms_mv=time_rms, span_s=times[-1]-times[0],
                gap_limit_s=a.max_gap_s, gaps=gaps, incomplete=bool(gaps))
-    checks = {}
+    checks = out["checks"] = {}
     out["excursions"] = {}
     for key,threshold,direction,limit,release in (
             ("below",a.below_v,-1,a.max_below_s,a.below_release_v),
@@ -149,6 +206,8 @@ def analyze(a):
             margin = Fraction(limit)-result["longest_s"]
             checks[key+"_s"] = dict(limit=limit,margin=None if partial else margin,
                                     observed_over=margin<0)
+    if a.sense_delay_s is not None:
+        reset_timing(out,a.sense_delay_s,a.reset_hold_s,a.max_reset_s)
     if a.max_time_ac_rms_mv is not None:
         checks["time_ac_rms_mv"] = dict(limit=a.max_time_ac_rms_mv,
             margin=None if gaps else a.max_time_ac_rms_mv-time_rms)
@@ -189,7 +248,7 @@ def main():
     p.add_argument("--target-v", type=finite, required=True)
     for key in ("start-s", "end-s", "band-mv", "hold-s", "max-settle-s", "max-pkpk-mv",
                 "max-gap-s", "max-time-ac-rms-mv", "below-v", "above-v", "max-below-s", "max-above-s",
-                "below-release-v", "above-release-v"):
+                "below-release-v", "above-release-v", "sense-delay-s", "reset-hold-s", "max-reset-s"):
         p.add_argument("--"+key, type=finite)
     a = p.parse_args()
     if (a.band_mv is None) != (a.hold_s is None) or (a.max_settle_s is not None and a.band_mv is None):
@@ -202,6 +261,11 @@ def main():
         p.error("--below-release-v requires --below-v and must be at least as high")
     if a.above_release_v is not None and (a.above_v is None or a.above_release_v > a.above_v):
         p.error("--above-release-v requires --above-v and must be at most as high")
+    if any(v is not None for v in (a.sense_delay_s,a.reset_hold_s,a.max_reset_s)):
+        if a.sense_delay_s is None or a.reset_hold_s is None or (a.below_v is None and a.above_v is None):
+            p.error("Reset timing requires --sense-delay-s, --reset-hold-s and a voltage threshold")
+        if any(v is not None and v<0 for v in (a.sense_delay_s,a.reset_hold_s,a.max_reset_s)):
+            p.error("Reset delays and limits must be nonnegative")
     if a.max_gap_s is not None and a.max_gap_s <= 0:
         p.error("Maximum sampling gap must be positive")
     if a.hold_s is not None and a.hold_s <= 0:

@@ -63,3 +63,19 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/rail-hysteresis.js
 两个方向分别计算。省略恢复门限或令其等于触发门限时使用单门限规则。启用迟滞后，单次时长上限约束从触发到恢复的连续状态。JSON 中 `excursions.below.strict` 和 `excursions.above.strict` 另列无迟滞的观测段数、最长时长、累计时长及截断段数。示例两次低压之间只回到 3.29 V，故无迟滞时最长为 1.35 µs，启用迟滞后连续维持 3.5 µs。
 
 每个连续采样片段独立确定初态。首样点位于迟滞带内（含触发门限，不含恢复门限）时无法从该点推断此前状态，`unknown_starts_s` 列出这些时刻。此时即使未观测到新触发也标记证据不足。若随后明确越界，则从此次交越起算已知时长下界，直至恢复。要确认完整时长，需向前补采到已知恢复状态。
+
+## 去毛刺与复位释放定时
+
+可参考 [TI TPS3899 数据手册第 13 页](https://www.ti.com/lit/ds/symlink/tps3899.pdf#page=13) 区分检测延时与复位释放延时。下列参数为演示值。先确认器件已完成上电、复位初始已释放、没有其他复位源，再按手册核对实际时序和容差。工具只对已采集的电压做理想逻辑推算，不能代替 RESET 引脚测量。
+
+从仓库根目录运行。示例两条命令均返回 1。
+
+```sh
+python3 ee-power-emi/scripts/rail.py ee-power-emi/assets/rail-hysteresis.csv --target-v 3.3 --below-v 3.28 --max-gap-s 1e-6 --sense-delay-s 1e-6 --reset-hold-s 1.5e-6 --max-reset-s 3e-6
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/rail-reset.json --out rail-reset
+```
+
+1. 同时给出 `--sense-delay-s` 和 `--reset-hold-s` 启用推算，时间单位为秒，可设为零。至少给出一个方向的电压门限，可叠加前述迟滞。两方向共用一个计时器，任一故障有效即计时，重叠或首尾相接的故障合并。
+2. 连续故障短于检测延时才被过滤，恰好达到时计为触发。复位有效后，必须连续正常达到保持时间才释放。保持期间再次出现故障，即使很短也重新计时。恰逢释放时刻的故障按连续复位处理。这是模型约定，器件若有独立计时器或其他重触发规则须另行验证。
+3. 示例第一次欠压始于 0.5 µs，复位于 1.5 µs 生效。第二次欠压在释放前到来，至 3.6 µs 恢复。随后保持 1.5 µs，于 5.1 µs 释放，连续复位 3.6 µs，超过 `--max-reset-s` 指定的单次上限 0.6 µs。
+4. `reset.pulses` 记录各脉冲的起止、持续时间和关联故障，`sources` 中的序号从 0 开始，`reset.filtered` 列出被滤掉的故障。输入有断档或故障初态不明时暂停推算。记录结束时检测尚未完成或复位尚未释放，标记覆盖不全。已观测时长下界超限仍返回 1。若仅需检测所有复位触发，直接检查 `reset.count`，零宽度的边界触发也会计数。

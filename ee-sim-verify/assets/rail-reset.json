@@ -1,0 +1,13 @@
+{
+  "title":"连续故障下的理想复位定时（合成波形）",
+  "checks":[{
+    "id":"PWR-RESET",
+    "name":"3.3 V 欠压复位",
+    "tool":"rail",
+    "args":["../../ee-power-emi/assets/rail-hysteresis.csv","--target-v","3.3","--max-gap-s","1e-6",
+            "--below-v","3.28","--sense-delay-s","1e-6","--reset-hold-s","1.5e-6","--max-reset-s","3e-6"],
+    "source":"演示要求，去毛刺 1 µs，恢复保持 1.5 µs，连续复位不超过 3 µs",
+    "evidence":"合成输入波形，假设初始复位已释放，保持期间再次欠压重启释放计时",
+    "metrics":[{"path":"reset.longest_s","label":"最长观测复位","unit":"s","max":3e-6}]
+  }]
+}

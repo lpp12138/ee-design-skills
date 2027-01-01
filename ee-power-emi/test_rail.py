@@ -222,3 +222,70 @@ class RailTests(unittest.TestCase):
             self.assertEqual(p.returncode,1,p.stderr or p.stdout)
             text = Path(tmp,"report.md").read_text()
             self.assertEqual(text.count("恢复门限 3.3 V，无迟滞时 2 段"),2)
+
+    def test_reset_retrigger_and_filter(self):
+        args = "--below-v 3.28 --reset-hold-s 1.5e-6 "
+        r = self.hyst(args+"--sense-delay-s 1e-6 --max-reset-s 3e-6",1)
+        self.assertEqual(r["checks"]["reset_s"]["margin"],-6e-7)
+        pulse, = r["reset"]["pulses"]
+        self.assertEqual(len(pulse["faults"]),2)
+        self.assertEqual((pulse["start_s"],pulse["end_s"]),(1.5e-6,5.1e-6))
+        r = self.hyst(args+"--sense-delay-s 1.35e-6 --max-reset-s 1.5e-6")
+        self.assertEqual(len(r["reset"]["filtered"]),1)
+        self.assertEqual(r["reset"]["longest_s"],1.5e-6)
+        self.assertEqual(r["checks"]["reset_s"]["margin"],0)
+        r = self.hyst(args+"--sense-delay-s 2e-6 --max-reset-s 0")
+        self.assertEqual(r["reset"]["count"],0)
+        self.assertEqual(len(r["reset"]["filtered"]),2)
+
+    def test_reset_polarities_and_shared_timer(self):
+        args = "--below-v 3.28 --above-v 3.32 --sense-delay-s 0 "
+        r = self.hyst(args+"--reset-hold-s 0")
+        self.assertEqual(r["reset"]["count"],4)
+        r = self.hyst(args+"--reset-hold-s 1e-6",3)
+        self.assertEqual(r["reset"]["count"],1)
+        pulse = r["reset"]["pulses"][0]
+        self.assertEqual([f["sources"][0]["direction"] for f in pulse["faults"]],
+                         ["below","below","above","above"])
+        self.assertTrue(pulse["clipped_end"])
+
+    def test_reset_lower_bound(self):
+        args = "--below-v 3.28 --sense-delay-s 1e-6 --reset-hold-s 1.5e-6 --end-s 4e-6 "
+        for limit,code in (("3e-6",3),("2e-6",1)):
+            r = self.hyst(args+"--max-reset-s "+limit,code)
+            self.assertEqual(r["reset"]["reason"],"release_pending")
+            self.assertEqual(r["reset"]["longest_s"],2.5e-6)
+            self.assertIsNone(r["checks"]["reset_s"]["margin"])
+        r = self.hyst("--below-v 3.28 --sense-delay-s 1e-6 --reset-hold-s 0 --end-s 1e-6",3)
+        self.assertEqual(r["reset"]["reason"],"qualification_pending")
+        self.assertEqual(r["reset"]["filtered"],[])
+
+    def test_reset_rejects_unknown_start_or_gap(self):
+        args = "--below-v 3.28 --below-release-v 3.30 --sense-delay-s 0 --reset-hold-s 0 "
+        for option in ("--start-s 1e-6","--start-s 2e-6","--max-gap-s 0.5e-6"):
+            r = self.hyst(args+option,3)
+            self.assertEqual(r["reset"]["reason"],"gap_or_unknown_start")
+            self.assertIsNone(r["reset"]["count"])
+        for option in ("--sense-delay-s 1e-6","--sense-delay-s 0 --reset-hold-s 0",
+                       "--max-reset-s 1","--below-v 3 --sense-delay-s -1 --reset-hold-s 0"):
+            self.hyst(option,2)
+
+    def test_reset_report(self):
+        import tempfile
+        verify = ROOT.parent/"ee-sim-verify"
+        with tempfile.TemporaryDirectory() as tmp:
+            p = subprocess.run([sys.executable,verify/"scripts/project.py",verify/"assets/rail-reset.json",
+                                "--out","report"],cwd=tmp,text=True,capture_output=True)
+            self.assertEqual(p.returncode,1,p.stderr or p.stdout)
+            text = Path(tmp,"report.md").read_text()
+            self.assertIn("复位 1 次，最长观测 3.6e-06 s",text)
+            self.assertIn("复位上限 3e-06 s（超限）",text)
+
+    def test_short_fault_during_hold_restarts_timer(self):
+        r = self.hyst("--below-v 3.28 --above-v 3.32 --sense-delay-s 1.3e-6 --reset-hold-s 1e-6 --end-s 6e-6",3)
+        self.assertEqual(len(r["reset"]["filtered"]),1)
+        pulse, = r["reset"]["pulses"]
+        self.assertEqual(len(pulse["faults"]),2)
+        self.assertEqual(pulse["start_s"],3.55e-6)
+        self.assertEqual(pulse["end_s"],6e-6)
+        self.assertTrue(pulse["clipped_end"])

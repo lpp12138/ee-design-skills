@@ -638,6 +638,21 @@ def markdown(report):
                     if check:
                         verdict = "超限" if check["observed_over"] else "证据不足" if check["margin"] is None else "满足"
                         details += f'，单次上限 {check["limit"]:.7g} s（{verdict}）'
+            reset = rail.get("reset")
+            if reset:
+                details += (f'<br>理想复位模型，去毛刺 {reset["sense_delay_s"]:.7g} s，'
+                            f'恢复保持 {reset["reset_hold_s"]:.7g} s')
+                if reset["count"] is not None:
+                    details += (f'，过滤 {len(reset["filtered"])} 段，复位 {reset["count"]} 次，'
+                                f'最长观测 {reset["longest_s"]:.7g} s')
+                if reset.get("reason"):
+                    details += "，" + {"qualification_pending":"触发尚未确认",
+                                     "release_pending":"记录结束时尚未释放",
+                                     "gap_or_unknown_start":"断档或初态未知，暂停推算"}[reset["reason"]]
+                if "reset_s" in rail["checks"]:
+                    check = rail["checks"]["reset_s"]
+                    verdict = "超限" if check["observed_over"] else "证据不足" if check["margin"] is None else "满足"
+                    details += f'，复位上限 {check["limit"]:.7g} s（{verdict}）'
         if spec.get("tool") == "spi" and row.get("data",{}).get("criteria"):
             spi = row["data"]
             details += (f'<br>SPI 模式 {spi["criteria"]["mode"]}，检查 {spi["checked"]} 个数据位，'
