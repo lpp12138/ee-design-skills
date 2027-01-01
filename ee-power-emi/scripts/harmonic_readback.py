@@ -36,6 +36,35 @@ def read_sweeps(path, states, original=None):
     return sweeps
 
 
+def peak_bounds(sweep, span, step, threshold, bound):
+    """Bound every possible strict local maximum, including subthreshold rivals."""
+    freq, levels = sweep
+    lo, hi = span
+    candidates = {}
+    for i in range(bisect_left(freq, lo), bisect_right(freq, hi)):
+        y = levels[i]
+        if y+bound < threshold:
+            continue
+        issues = []
+        if y-bound < threshold:
+            issues.append("peak_threshold_uncertain")
+        adjacent = [levels[j] for j in (i-1, i+1)
+                    if 0 <= j < len(freq) and abs(freq[j]-freq[i]) <= step]
+        if adjacent and y+bound <= max(adjacent)-bound:
+            continue
+        if len(adjacent) < 2:
+            issues.append("unbracketed")
+        gap = y-max(adjacent) if adjacent else None
+        if gap is not None and gap <= 2*bound:
+            issues.append("peak_position_uncertain")
+        candidates[freq[i]] = dict(hz=float(freq[i]), level_dbuv=float(y),
+                                   range_dbuv=outward(y-bound, y+bound),
+                                   nominal_peak=y >= threshold and len(adjacent) == 2 and gap > 0,
+                                   minimum_gap_db=float(gap-2*bound) if gap is not None else None,
+                                   issues=issues)
+    return candidates
+
+
 def inspect_window(window, sweep, step, threshold):
     freq, levels = sweep
     lo, hi = map(Fraction, window["span_hz"])
@@ -151,7 +180,7 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
         if background is None or after is None or drift_limit is None or drift_limit < 0:
             raise ValueError("Paired checks require two off-state sweeps and a nonnegative maximum drift")
     if bounds is not None:
-        if background is None or len(bounds) != (2 if after is None else 3) or any(x < 0 for x in bounds):
+        if len(bounds) != 1+int(background is not None)+int(after is not None) or any(x < 0 for x in bounds):
             raise ValueError("Supply one nonnegative dB bound per acquisition in on, before, after order")
     plan = report["retest"]
     windows, tracks, owners = [], {}, {}
@@ -159,7 +188,12 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
         tracks[gap["state"], gap["track"]] = ({"no_candidate"}, {})
     for window in plan["windows"]:
         state = window["state"]
-        result = inspect_window(window, sweeps.get(state, ([], [])), step, threshold)
+        sweep = sweeps.get(state, ([], []))
+        result = inspect_window(window, sweep, step, threshold)
+        possible = {}
+        if bounds is not None and not {"missing_span", "coarse_step"}.intersection(result["issues"]):
+            possible = peak_bounds(sweep, window["span_hz"], step, threshold, bounds[0])
+            result["possible_peaks"] = list(possible.values())
         peaks = result.pop("peaks")
         checks = {}
         result["peaks"] = []
@@ -182,6 +216,9 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
             issues, matches = tracks.setdefault(key, (set(), {}))
             issues.update(result["issues"])
             lo, hi = target["predicted_hz"]
+            for f, candidate in possible.items():
+                if f+error >= lo and f-error <= hi:
+                    issues.update(candidate["issues"])
             for f, y in peaks:
                 if f+error >= lo and f-error <= hi:
                     issues.update(checks.get(f, ()))
@@ -208,7 +245,7 @@ def review(report, sweeps, step, threshold, error, background=None, radius=None,
         if after is not None:
             settings["max_drift_db"] = float(drift_limit)
     return dict(max_step_hz=float(step), threshold_dbuv=float(threshold), error_hz=float(error),
-                background=settings,
+                on_level_bound_db=float(bounds[0]) if bounds is not None else None, background=settings,
                 windows=windows, proposals=proposals)
 
 
@@ -226,7 +263,7 @@ def main():
     parser.add_argument("--background-radius-hz")
     parser.add_argument("--min-contrast-db")
     parser.add_argument("--level-bounds-db", nargs="+", metavar="DB",
-                        help="Absolute level error bounds for background checks, in on, before, after order")
+                        help="Absolute level error bounds for peak and background checks in on, before, after order")
     parser.add_argument("--draft", type=Path)
     args = parser.parse_args()
     try:

@@ -227,4 +227,23 @@ python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonic
 
 报告中的 margin_db 是标称裕量，minimum_margin_db 是最差裕量。区间同时包含通过值和不通过值时标记 background_contrast_uncertain 或 background_drift_uncertain，暂停回填该轨迹。整个区间都不通过时保留 background_overlap 或 background_drift。最差裕量恰好为零时通过对应检查。
 
-该选项只检查背景对比度和漂移。局部找峰、峰值排序及幅值门限仍取标称读数。若相邻样点的幅值误差足以改变峰位，应加密复扫并核对测频误差。
+开机记录的幅值误差上界也用于检查局部峰位和门限。若误差足以改变判断，应加密复扫并核对测频误差。
+
+## 检查弱峰和峰位
+
+只提供开机记录时，--level-bounds-db 接受一个幅值绝对误差上界。提供一次或两次关机记录时，按上节追加相应上界。以下合成案例将开机记录各频点的读数误差限定为 ±1 dB，预期退出码为 1。
+
+```sh
+python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonics-marginal.csv \
+  --max-order 10 --mix-order 3 --retest-padding-hz 1000 \
+  --max-step-hz 250 --threshold-dbuv 35 --error-hz 500 \
+  --level-bounds-db 1 --draft marginal-draft.csv
+```
+
+- IM3 的一个候选在 30 kHz。另一个候选窗口内，20 kHz 读数为 34 dBµV，上界恰好达到 35 dBµV 的找峰门限。工具保留这个竞争解释，标为 peak_threshold_uncertain。
+- Beat 在 490 kHz 读到 48 dBµV，右侧样点为 46 dBµV。考虑误差后两者可能同为 47 dBµV，无法保证峰位，标为 peak_position_uncertain。
+- Sum 在 1.53 MHz 的峰即使取下界也达到门限，并严格高于相邻点的上界。草稿只追加这一条。
+
+windows 中的 peaks 保留标称峰。possible_peaks 还包括在误差范围内可能达到门限、可能严格高于左右邻点的样点。minimum_gap_db 为中心样点下界减去较高邻点上界，等于零时仍需复核。候选样点只有在测频误差范围与目标预测区间相交时才影响该轨迹。缺失相邻点时标记 unbracketed。
+
+计算允许相邻点的误差向相反方向变化，对共同增益误差可能偏保守。检查范围限于实际采样点，无法排除样点之间的窄峰。未提供关机记录时仍需另查环境干扰。

@@ -236,3 +236,47 @@ class ReadbackTests(unittest.TestCase):
             review(self.report, self.sweep, 250, 35, 500, bounds=[1, 1])
         result = review(self.report, self.sweep, 250, 35, 500, off, 500, 6, bounds=[1, 2])
         self.assertEqual(result["proposals"][1]["issues"], ["background_contrast_uncertain"])
+
+    def test_marginal_peaks_draft(self):
+        cmd = [sys.executable, ROOT/"scripts/harmonic_readback.py", OBS, ROOT/"assets/harmonics-marginal.csv",
+               "--max-order", "10", "--mix-order", "3", "--retest-padding-hz", "1000",
+               "--max-step-hz", "250", "--threshold-dbuv", "35", "--error-hz", "500"]
+        nominal = subprocess.run(cmd, text=True, capture_output=True)
+        self.assertEqual(nominal.returncode, 0, nominal.stderr)
+        proc = subprocess.run(cmd+["--level-bounds-db", "1", "--draft", self.path],
+                              text=True, capture_output=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        result = json.loads(proc.stdout)
+        self.assertEqual(result["on_level_bound_db"], 1)
+        self.assertEqual(result["windows"][0]["possible_peaks"][0]["range_dbuv"], [33, 35])
+        self.assertFalse(result["windows"][0]["possible_peaks"][0]["nominal_peak"])
+        self.assertEqual(result["windows"][2]["possible_peaks"][0]["minimum_gap_db"], 0)
+        self.assertEqual({p["track"]: p["issues"] for p in result["proposals"]},
+                         {"Beat": ["peak_position_uncertain"], "IM3": ["peak_threshold_uncertain"], "Sum": []})
+        self.assertEqual([t["id"] for t in screen(self.path, 10)["tracks"] if not t["missing_states"]], ["Sum"])
+
+    def test_possible_peaks_against_all_error_corners(self):
+        from itertools import product
+        from scripts.harmonic_readback import peak_bounds
+        for levels in product(range(31, 39), repeat=3):
+            for bound in (0, 1, 2):
+                hits = []
+                for a, b, c in product((-bound, bound), repeat=3):
+                    hits.append(levels[1]+b >= 35 and levels[1]+b > max(levels[0]+a, levels[2]+c))
+                possible = peak_bounds(([1, 2, 3], levels), (2, 2), 1, 35, bound)
+                self.assertEqual(2 in possible, any(hits))
+                if possible:
+                    self.assertEqual(not possible[2]["issues"], all(hits))
+
+    def test_unrelated_weak_peak_in_padding(self):
+        freq, y = self.sweep["C"]
+        y[freq.index(31250)] = 34
+        result = review(self.report, self.sweep, 250, 35, 500, bounds=[1])
+        self.assertEqual(result["proposals"][1]["status"], "proposed")
+        self.assertEqual(len(result["windows"][1]["possible_peaks"]), 2)
+
+    def test_weak_boundary_without_neighbor(self):
+        from scripts.harmonic_readback import peak_bounds
+        sweep = ([0, 1, 4], [20, 34, 50])
+        result = peak_bounds(sweep, (1, 1), 1, 35, 1)
+        self.assertIn("unbracketed", result[1]["issues"])
