@@ -1,0 +1,17 @@
+{
+  "title": "合成 ADC 双向阶梯复测",
+  "checks": [
+    {
+      "id": "ADC-UPDOWN", "tool": "staircase", "name": "转换电压方向差",
+      "args": ["../../ee-analog-precision/assets/staircase.csv", "--bits", "2", "--min-samples", "3",
+               "--max-step-v", "0.001", "--max-hysteresis-v", "0.002", "--input-error-v", "0.0001"],
+      "input_indices": [0],
+      "source": "示例要求绝对方向差不超过 2 mV，输入误差界限 ±0.1 mV",
+      "evidence": "合成双向扫描，各阶 3 次转换",
+      "metrics": [
+        {"path": "max_abs_v", "label": "方向差绝对值上界", "unit": "V"},
+        {"path": "transitions.2.min_abs_v", "label": "转换码 2 的绝对值下界", "unit": "V"}
+      ]
+    }
+  ]
+}

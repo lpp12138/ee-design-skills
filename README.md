@@ -211,6 +211,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 - [同步触发与模拟采集窗口](ee-analog-precision/references/pwm_sense.md#用同步触发标记复核实际采集窗口) 从同步波形识别漏触发、重复触发及采集越界，逐次计算时间余量。
 - [双向电流检测误差](ee-analog-precision/references/current_sense.md) 比较分流器阻值和 Kelvin 取样，检查冷热工况、共模和输出摆幅，用 ngspice 复核自热。
 - [运放噪声预算](ee-analog-precision/references/noise.md) 按频率积分电阻热噪声和运放电压、电流噪声，用 ngspice 复核白噪声。示例比较两种源阻抗对应的 ADC 输入 RMS 码数。
+- [ADC 双向阶梯扫描](ee-analog-precision/references/histogram.md#双向阶梯扫描) 从重复读数估计上扫和下扫转换区间，按输入误差界限区分超限和待复测。
 - [ADC 码密度](ee-analog-precision/references/histogram.md) 从斜坡或正弦采样估算 DNL、端点 INL 与缺码候选，支持原始码流和汇总计数。
 - [ADC 单音 FFT](ee-analog-precision/references/fft.md) 规划相干采样频率，从码流计算 SNR、SINAD、THD、SFDR 和 ENOB，并列出折叠后的谐波位置。
 - [从示波器 CSV 反推回路参数](ee-power-emi/references/ringing.md) 同时提取振铃频率和衰减率，检查多组波形是否支持同一组 RLC 参数，直接给出 RC 候选。

@@ -49,3 +49,39 @@ python3 scripts/histogram.py assets/ramp.csv --bits 4 --stimulus ramp \
 - --stimulus sine 用于相位均匀的正弦输入。工具根据首尾命中比例拟合理想内码覆盖的电压区间，将区间等分，在正弦概率分布下计算最靠近波形中点的理想码期望命中数。斜坡则使用内部命中总数除以内部码数。--min-expected-hits 约束上述期望值，避免真实窄码或零命中码直接被当作整体样本量不足。请按允许误差和采样条件设置，此参数不保证统计置信度。
 - --csv 按转换点输出。code 指进入该码的转换点，lower_edge_lsb 以首个转换点为零。最后一行 INL 为零，DNL 留空。证据不足时不写新 CSV，避免复用旧结果。zero_hit_ranges 中每对整数均包含两端。--require-all-codes 只检查码值是否出现。
 - 缺少端点、内码、完整计数表或期望样本量不足时返回 3，此时 dnl 和 inl 为 null。输入或执行错误返回 2。已配置判据有超限时返回 1。满足要求或未指定判据时返回 0，未指定判据会标记 unrated。
+
+## 双向阶梯扫描
+
+直方图可用来选复测范围。若内部码 7 零命中，尝试覆盖进入 7 和离开 7 的转换点，用 `--transitions 7 8` 只检查这两个边界。若看到了 6 直接跳到 8，先减小步长并复核噪声和采集链。方向差满足要求也可能存在未命中的码。
+
+### 采集记录
+
+1. 在规定的参考电压、温度、通道、采样时序和源阻抗下，缓慢单调升高输入，再单调降低。每阶等待信号源和 ADC 建立，记录独立测得的输入与多次原始转换。两方向保持相同等待时间，复测时再增加等待时间，以区分动态建立误差和可重复的方向差。
+2. 按[样例 CSV](../assets/staircase.csv)填写 direction、input_v 和 code。每次转换一行，同一阶须共用同一个输入电压数值。up 按电压递增，down 按电压递减，每方向一次扫描。不要按输出码排序。将实测电压在一阶内的变化、仪表误差等纳入输入误差界限。多轮扫描应分别处理。
+3. 码 k 对应 k−1 到 k 的转换。默认无符号码，`--signed` 使用已经解码的有符号整数。按 [ADI 的转换点定义](https://www.analog.com/en/resources/technical-articles/inldnl-measurements-for-types-of-highspeed-adcs.html) 理解相邻码出现概率相等的边界。这里使用有限重复读数的严格多数作筛查，不拟合概率曲线。
+
+### 判读规则
+
+对每个方向，把少于 min-samples 的阶记入 sparse_steps 并排除。取严格过半数读数小于 k 的最高电压 A，再取严格过半数读数达到或超过 k 的最低电压 B。平票不支持任意一侧。缺边标记 not_bracketed，A ≥ B 标记 reversal，B − A 超过 max-step-v 标记 coarse。这些情况需补测。反向变化也可能由噪声、未充分建立或激励漂移造成。
+
+若两方向都有可用区间，记上扫区间为 [Au, Bu]、下扫为 [Ad, Bd]。每个电压的绝对误差上界为 e。上扫减下扫的保守区间为 [Au − Bd − 2e, Bu − Ad + 2e]。区间跨零时绝对值下界取零。绝对值上界不超过规定值为 within，下界仍大于规定值为 over，其余为 unconfirmed。区间只计入步长和给定的输入误差，未包含有限次采样引起的统计置信度。方向差也不能单独证明器件固有迟滞。
+
+unseen_internal_codes 列出各方向有效阶观测范围内未看到的相关内部码，独立于方向差判定。输出 max_abs_v 仅汇总双向区间可用的转换点。默认检查所有内部边界，单次最多 65536 个，较高分辨率用 --transitions 指定局部区间，不能将局部结果外推至全量程。
+
+### 复跑示例
+
+从仓库根目录运行。两条命令都预期返回 1。所有电压参数均使用 V。
+
+```sh
+python3 ee-analog-precision/scripts/staircase.py ee-analog-precision/assets/staircase.csv \
+  --bits 2 --min-samples 3 --max-step-v 0.001 --input-error-v 0.0001 --max-hysteresis-v 0.002
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/staircase-project.json --out reports/adc-stairs
+```
+
+| 转换码 | 上扫区间 mV | 下扫区间 mV | 上扫减下扫 mV | 2 mV 判据 |
+| --- | --- | --- | --- | --- |
+| 1 | 5 至 6 | 5 至 6 | −1.2 至 1.2 | 满足 |
+| 2 | 16 至 17 | 12 至 13 | 2.8 至 5.2 | 超限 |
+| 3 | 26 至 27 | 24 至 25 | 0.8 至 3.2 | 待复测 |
+
+合成样例的每阶 3 次读数只用于演示。返回 0 表示所选方向差全部满足，1 表示存在超限，2 表示输入错误，3 表示没有明确超限但仍有未确认项。超限和未确认项并存时，项目报告会保留两者。

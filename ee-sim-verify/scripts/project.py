@@ -67,6 +67,7 @@ TOOLS = {
     "psrr": "ee-analog-precision",
     "aliasing": "ee-analog-precision",
     "noise": "ee-analog-precision",
+    "staircase": "ee-analog-precision",
     "histogram": "ee-analog-precision",
     "norton": "ee-power-emi",
     "choke": "ee-power-emi",
@@ -506,6 +507,9 @@ def markdown(report):
         if spec.get("tool") == "prescan" and row.get("data", {}).get("receiver_rejected"):
             rejected = row["data"]["receiver_rejected"]
             details += f"<br>接收机设置不符 {rejected} 点"
+        if spec.get("tool") == "staircase" and "data" in row:
+            data = row["data"]
+            details += f'<br>超限 {len(data["failed"])} 处，待复测 {len(data["unconfirmed"])} 处'
         if spec.get("tool") == "coupon" and "data" in row:
             coupons = row["data"]["coupons"]
             overlap = [key for key, c in coupons.items() if c.get("reason") == "uncertainty_overlap"]

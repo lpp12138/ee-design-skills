@@ -1,6 +1,6 @@
 ---
 name: ee-analog-precision
-description: 设计或诊断精密模拟前端、光电二极管跨阻放大器、TIA 反馈补偿与散粒噪声、SAR ADC 驱动、多通道切换与残余电荷、运放容性负载、双反馈补偿、分流电阻电流检测、PWM 共模恢复和 ADC 触发窗口、交流 PSRR、PSMR、供电杂散与边带、宽带噪声折叠与混叠、时钟相位噪声、孔径抖动、示波器时钟边沿、TIE、周期抖动、采样噪声、漂移、ADC 码密度、DNL、INL、缺码、相干单音 FFT、SNR、SINAD、THD、SFDR 和 ENOB。适用于分析读数随 PWM、通道切换或源阻抗变化的问题。
+description: 设计或诊断精密模拟前端、ADC 双向阶梯扫描与迟滞、光电二极管跨阻放大器、TIA 反馈补偿与散粒噪声、SAR ADC 驱动、多通道切换与残余电荷、运放容性负载、双反馈补偿、分流电阻电流检测、PWM 共模恢复和 ADC 触发窗口、交流 PSRR、PSMR、供电杂散与边带、宽带噪声折叠与混叠、时钟相位噪声、孔径抖动、示波器时钟边沿、TIE、周期抖动、采样噪声、漂移、ADC 码密度、DNL、INL、缺码、相干单音 FFT、SNR、SINAD、THD、SFDR 和 ENOB。适用于分析读数随 PWM、通道切换或源阻抗变化的问题。
 ---
 
 先画传感器、激励、回路、放大器、滤波、ADC、基准到数字码的链路。标出实际共模、差模极值、供电、温度、采样时间、MUX 顺序和输出带宽。缺失值保留符号，给出能缩小范围的测量。
@@ -28,6 +28,6 @@ description: 设计或诊断精密模拟前端、光电二极管跨阻放大器�
 
 对于单极点 SAR 采样链路，按 [预算脚本用例](references/bench.md#用脚本分配确定性误差预算) 运行 `python3 scripts/adc.py`，报告最短采集时间、确定性裕量和独立 RMS 噪声。
 
-测静态线性度时，按 [码密度与端点拟合](references/histogram.md) 用 scripts/histogram.py 处理斜坡或正弦数据。明确直线定义、覆盖范围和最低样本要求。内部零命中码需要复测确认。
+测静态线性度时，按 [码密度与端点拟合](references/histogram.md) 用 scripts/histogram.py 处理斜坡或正弦数据。明确直线定义、覆盖范围和最低样本要求。内部零命中码需要复测确认。保留原始码序，按 [双向阶梯扫描](references/histogram.md#双向阶梯扫描) 运行 scripts/staircase.py，分别检查反向变化、步长不足与转换电压方向差。
 
 需要测 ADC 动态指标时，按 [单音动态测试](references/fft.md) 用 scripts/fft.py 规划相干频率并分析连续原始码。注明输入幅度、频率、采样率、带宽和排除的谐波阶次。保留未归一化结果。
