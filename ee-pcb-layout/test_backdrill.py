@@ -14,7 +14,7 @@ class DepthTests(unittest.TestCase):
         self.group = self.plan["groups"][0]
         self.target = self.group["targets"][0]
 
-    def check(self, code=0, board=BOARD, radial=None, notch=None, **stack):
+    def check(self, code=0, board=BOARD, radial=None, notch=None, sections=None, samples=(), **stack):
         with tempfile.TemporaryDirectory() as tmp:
             src, plan = Path(tmp, "board.kicad_pcb"), Path(tmp, "plan.json")
             src.write_text(board)
@@ -26,6 +26,12 @@ class DepthTests(unittest.TestCase):
                 extra = ["--radial", spec]
             if notch is not None:
                 extra.extend(["--notch-extra-mm", str(notch)])
+            if sections is not None:
+                csv_path = Path(tmp, "section.csv")
+                csv_path.write_text(sections)
+                extra.extend(["--sections", csv_path])
+            for sample in samples:
+                extra.extend(["--sample", sample])
             config = Path(tmp, "stack.json")
             config.write_text(json.dumps(dict(json.loads((ROOT/"assets/stubs.json").read_text()), **stack)))
             p = subprocess.run(["uv", "run", ROOT/"scripts/backdrill.py", src,
@@ -265,3 +271,57 @@ class DepthTests(unittest.TestCase):
     def test_notch_rejects_invalid_allowances(self):
         for allowance in (-.01, "nan", "foo", "1e-7"):
             self.check(2, notch=allowance)
+
+    def test_section_coverage_and_model(self):
+        src = (ROOT/"assets/backdrill-sections.csv").read_text()
+        spec = json.loads((ROOT/"assets/backdrill-process.json").read_text())
+        data = self.check(radial=spec, sections=src, samples=["A02", "A01"])
+        report = data["sections"]
+        self.assertEqual(report["measured"], 2)
+        self.assertEqual(report["rows"][0]["line"], 3)
+        self.assertEqual(report["rows"][1]["interval_mm"], [.194, .21])
+        data = self.check(3, radial=spec, sections=src, samples=["A01", "A02", "A03"])
+        self.assertEqual(data["sections"]["missing"], 1)
+        self.assertIsNone(data["recommended_tool"])
+        data = self.check(3, radial=spec, sections=src.replace(".240", ".285"), samples=["A01", "A02"])
+        self.assertEqual(data["sections"]["model_deviations"], 1)
+        self.assertEqual(data["sections"]["status"], "within")
+        self.assertEqual(data["design_status"], "within")
+        self.assertIsNone(data["recommended_tool"])
+
+    def test_section_uncertainty_and_limits(self):
+        header = (ROOT/"assets/backdrill-sections.csv").read_text().splitlines()[0]
+        observations = [(".09", "uncertain"), (".089999", "short"), (".11", "within"),
+                        (".31", "uncertain"), (".310001", "long"), (".29", "within")]
+        samples = [str(i) for i in range(len(observations))]
+        src = header+"\n"+"".join(f"{i},DP,15,10,bottom,In1.Cu,{v},.01\n"
+                                 for i, (v, _) in enumerate(observations))
+        data = self.check(1, sections=src, samples=samples)
+        report = data["sections"]
+        self.assertTrue(data["incomplete"])
+        self.assertEqual((report["pending"], report["violations"]), (2, 2))
+        self.assertEqual([row["status"] for row in report["rows"]], [v for _, v in observations])
+        data = self.check(3, sections=header+"\n", samples=["A"])
+        self.assertEqual(data["sections"]["missing"], 1)
+
+    def test_section_notch_limit_and_missing_end(self):
+        src = (ROOT/"assets/backdrill-sections.csv").read_text()
+        self.plan.update(drill_tolerance_mm=.02)
+        data = self.check(1, notch=.05, min_notch_ghz=130, sections=src, samples=["A01", "A02"])
+        self.assertEqual(data["design_status"], "within")
+        self.assertEqual(data["sections"]["rows"][1]["status"], "long")
+        self.assertEqual(data["sections"]["limits_mm"][1], data["notch"]["residual_limit_mm"])
+        self.plan.update(min_residual_mm=.02, drill_tolerance_mm=.005, layer_tolerance_mm=.005)
+        self.plan["groups"].append(dict(side="top", targets=[
+            dict(net="DP", at_mm=[17, 10], must_not_cut="In1.Cu")]))
+        report = self.check(3, sections=src, samples=["A01", "A02"])["sections"]
+        self.assertEqual((report["expected"], report["missing"]), (4, 2))
+
+    def test_section_identity_and_format(self):
+        src = (ROOT/"assets/backdrill-sections.csv").read_text()
+        for bad in [src.replace("bottom", "top"), src.replace("In1", "In2"), src.replace("15,", "15.000001,"),
+                    src.replace("A02", "A01"), src.replace("A02", "A03"), src.replace(".010", "-.010"),
+                    src.replace("net,", "sample,"), src.replace(".008", "nan"), src.replace(".008", ".008,")]:
+            self.check(2, sections=bad, samples=["A01", "A02"])
+        self.check(2, sections=src)
+        self.check(2, sections=src, samples=["A01", "A02", "A02"])

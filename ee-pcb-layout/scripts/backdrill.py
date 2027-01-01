@@ -4,6 +4,7 @@
 # ///
 """Screen shared backdrill depths for selected through vias. No machine output."""
 import argparse
+import csv
 import json
 import math
 from decimal import Decimal
@@ -181,7 +182,11 @@ if __name__ == "__main__":
         parser.add_argument(name, type=Path)
     parser.add_argument("--radial", type=Path, help="Single tool or tool catalog with XY allowances (JSON)")
     parser.add_argument("--notch-extra-mm", help="Enable notch constraint with additional post-drill length in mm")
+    parser.add_argument("--sections", type=Path, help="CSV of measured residuals and absolute uncertainties")
+    parser.add_argument("--sample", action="append", help="Expected board ID, repeat for every sampled board")
     args = parser.parse_args()
+    if bool(args.sections) != bool(args.sample):
+        parser.error("Use --sections together with one or more --sample IDs")
     try:
         board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
         if str(board[0]) != "kicad_pcb":
@@ -197,8 +202,11 @@ if __name__ == "__main__":
             screen(board, result, json.loads(args.radial.read_text(encoding="utf-8-sig"), parse_float=Decimal), nm, plan, depths)
         if args.notch_extra_mm is not None:
             project_notch(result, baseline, stack)
+        if args.sections:
+            from backdrill_sections import review
+            review(result, plan, args.sections, args.sample, nm, location)
         print(json.dumps(result, indent=2, allow_nan=False, ensure_ascii=False))
-    except (ValueError, OSError, KeyError, TypeError, IndexError, ArithmeticError, AssertionError,
+    except (ValueError, csv.Error, OSError, KeyError, TypeError, IndexError, ArithmeticError, AssertionError,
             AttributeError, sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
         parser.error(str(exc))
     raise SystemExit({"within": 0, "over": 1, "unconfirmed": 3}[result["sampled_status"]])

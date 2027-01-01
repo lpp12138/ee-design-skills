@@ -204,3 +204,27 @@ uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/back
 - process_status 记录加入长度约束后的工艺结果。工艺无解或缺证据时，notch.status 为 not_evaluated，不给出加工后频率。
 - notch.ends 按加工后估计频率升序排列，modified 标出已处理的孔端。notch.violating_ends 统计孔端数，baseline_violations 统计原板超限过孔数。
 - 只检查叠层文件 nets 范围内的网络。存在超限时退出 1，仅缺少网络或无法确认走线时退出 3。两者同时发生时保留 incomplete。任一情况均取消刀具推荐。未使用 --radial 时没有检查刀径和避铜。
+
+## 核对背钻切片记录
+
+在 ee-pcb-layout 目录运行下列命令。示例 CSV 为合成记录。每个 --sample 是一块预期取样的板，程序按样板和方案中全部目标孔端的组合生成核对表。若各板取样位置不同，按相同取样方案分开运行。采用与生产记录对应的板版本、叠层、刀具和深度方案。若实际使用的刀号与 evaluated_tool 不一致，请只保留实际刀具再复算。工具不核实制造批次或刀号。
+
+```sh
+uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/backdrill.json \
+  --radial assets/backdrill-process.json --notch-extra-mm 0.05 \
+  --sections assets/backdrill-sections.csv --sample A01 --sample A02
+```
+
+CSV 用 sample、net、x_mm、y_mm、side、must_not_cut 匹配板号、网络、板图坐标、入钻面和保护层。底面也使用板图坐标，不镜像。重复、错位、计划外样板和保护层不符均退出 2。未测的孔端省略整行，不能填零。residual_mm 为切片上保留的残桩长度，uncertainty_mm 为约定的绝对不确定度半宽，使用相同的铜面基准，毫米数最多六位小数。
+
+本工具采用以下区间判定规则，交付前需与板厂确认。上限取方案最大残桩，启用陷波约束时还要取两者中的较小值。下限取方案的最小保留长度。
+
+| 测量区间 | sections.rows 中的 status | 后续处理 |
+|---|---|---|
+| 完全落在闭区间内 | within | 再核对工艺预测 |
+| 整体低于下限或高于上限 | short 或 long | 复查切入风险或残桩过长 |
+| 跨界，或从规格外刚好接触边界 | uncertain | 缩小测量不确定度后复核 |
+| 无记录 | missing | 补取该样板的孔端记录 |
+| 上限小于下限 | empty_window | 先处理设计约束冲突 |
+
+design_status 保留读入切片前的结果。sections.status 单独评价样本规格。model_comparison 用同一规则比较候选工艺预测范围，model_review 统计符合规格但与预测范围完全分离的记录。此类记录需检查层深、刀号、深度设置与测量基准。单独出现时退出 3。发现明确超限时退出 1，同时保留其他待复核项。切片记录不能消除原有设计失败，也不替代整批抽检或通道实测。notch.after_ghz 仍是设计预测。
