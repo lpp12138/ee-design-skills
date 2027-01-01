@@ -47,7 +47,75 @@ def interval(lo, hi):
     return [float(lo), float(hi)] if lo <= hi else None
 
 
-def screen(path, max_order):
+def joint_fit(keys, tracks, peaks, sources, budget=50000):
+    """Assign distinct harmonic lines while sharing one clock per source and state."""
+    by_id = {t["id"]: t for t in tracks}
+    if len(keys) < 2 or len(set(keys)) != len(keys) or not set(keys) <= by_id.keys():
+        raise ValueError("Select at least two distinct known peak IDs for joint fitting")
+    missing = {k: by_id[k]["missing_states"] for k in keys if by_id[k]["missing_states"]}
+    if missing:
+        return dict(status="incomplete", tracks=keys, missing_states=missing)
+    ordered = sorted(keys, key=lambda k: len(by_id[k]["candidates"]))
+    result = dict(tracks=keys, examined=0, fits_found=0, examples=[], conflicts=[],
+                  without_candidates=[k for k in keys if not by_id[k]["candidates"]])
+    supported = {k: set() for k in keys}
+
+    # A stack of iterators keeps the search incremental even for broad bands.
+    def choices(i, assignment, bounds):
+        key = ordered[i]
+        for candidate in by_id[key]["candidates"]:
+            yield key, candidate["source"], candidate["order"], assignment, bounds
+
+    stack = [choices(0, {}, {})]
+    while stack:
+        item = next(stack[-1], None)
+        if item is None:
+            stack.pop()
+            continue
+        if result["examined"] >= budget:
+            result["status"] = "search_limit"
+            return result
+        result["examined"] += 1
+        key, source, n, assigned, bounds = item
+        conflict = None
+        updated = {}
+        if (source, n) in assigned.values():
+            conflict = dict(reason="reused_line")
+        else:
+            for state, (lo, hi) in peaks[key].items():
+                a, b = bounds.get(source, sources[source])[state]
+                left, right = max(a, lo/n), min(b, hi/n)
+                if left > right:
+                    conflict = dict(reason="disjoint", state=state, gap_hz=float(left-right),
+                                    previous_hz=interval(a, b), required_hz=interval(lo/n, hi/n))
+                    break
+                updated[state] = (left, right)
+        if conflict:
+            if len(result["conflicts"]) < 8:
+                prior = {k: order for k, (src, order) in assigned.items() if src == source}
+                result["conflicts"].append(dict(track=key, source=source, order=n, prior=prior, **conflict))
+            continue
+        new_bounds = {**bounds, source: updated}
+        new_assignment = {**assigned, key: (source, n)}
+        if len(new_assignment) < len(keys):
+            stack.append(choices(len(new_assignment), new_assignment, new_bounds))
+            continue
+        result["fits_found"] += 1
+        for k, pair in new_assignment.items():
+            supported[k].add(pair)
+        if len(result["examples"]) < 8:
+            result["examples"].append(dict(
+                lines={k: dict(source=src, order=order) for k, (src, order) in new_assignment.items()},
+                shared_hz={src: {s: interval(*v) for s, v in series.items()}
+                           for src, series in new_bounds.items()}))
+    result["status"] = ("inconsistent" if not result["fits_found"] else
+                        "unique" if result["fits_found"] == 1 else "ambiguous")
+    result["supported"] = {k: [dict(source=src, order=n) for src, n in sorted(pairs)]
+                           for k, pairs in supported.items()}
+    return result
+
+
+def screen(path, max_order, joint=None):
     if not 1 <= max_order <= 10000:
         raise ValueError("max-order must be 1 to 10000")
     states, sources, peaks = read(path)
@@ -87,20 +155,25 @@ def screen(path, max_order):
         tracks.append(dict(id=key, status=status, missing_states=missing, fixed_hz=fixed,
                            measured_hz={s: interval(*bounds) for s, bounds in series.items()},
                            candidates=matches, excluded_order_bounds=rejected))
-    return dict(states=states, max_order=max_order, tracks=tracks)
+    report = dict(states=states, max_order=max_order, tracks=tracks)
+    if joint is not None:
+        report["joint"] = joint_fit(joint, tracks, peaks, sources)
+    return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("observations", type=Path)
     parser.add_argument("--max-order", type=int, required=True)
+    parser.add_argument("--joint", nargs="+", metavar="PEAK", help="Fit distinct harmonic tracks together")
     args = parser.parse_args()
     try:
-        report = screen(args.observations, args.max_order)
+        report = screen(args.observations, args.max_order, args.joint)
         print(json.dumps(report, ensure_ascii=False, allow_nan=False, indent=2))
     except (ValueError, InvalidOperation, OSError, csv.Error) as exc:
         parser.error(str(exc))
-    return int(any(t["missing_states"] for t in report["tracks"]))
+    failed = report.get("joint", {}).get("status") in ("inconsistent", "search_limit")
+    return int(failed or any(t["missing_states"] for t in report["tracks"]))
 
 
 if __name__ == "__main__":

@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-from scripts.harmonics import screen
+from scripts.harmonics import joint_fit, read, screen
 
 ROOT = Path(__file__).resolve().parent
 HEADER = "kind,id,state,hz,error_hz\n"
@@ -74,3 +74,59 @@ class HarmonicsTests(unittest.TestCase):
                      CLOCKS+peak.replace("300,0", "10,-2"), CLOCKS+peak.replace("peak", "typo")):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 self.analyze(rows)
+
+    def test_joint_fit_and_conflict(self):
+        path = ROOT/"assets/harmonics-joint.csv"
+        fit = screen(path, 10, ["P2", "P3"])["joint"]
+        self.assertEqual(fit["status"], "unique")
+        self.assertEqual(fit["examples"][0]["shared_hz"]["buck"],
+                         {"A": [499700, 499800], "B": [520100, 520300]})
+        proc = subprocess.run([sys.executable, ROOT/"scripts/harmonics.py", path, "--max-order", "10",
+                               "--joint", "P2", "P3", "P5"], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1)
+        report = json.loads(proc.stdout)
+        self.assertTrue(all(t["status"] == "harmonic_candidate" for t in report["tracks"]))
+        self.assertEqual(report["joint"]["status"], "inconsistent")
+        conflict = report["joint"]["conflicts"][0]
+        self.assertEqual((conflict["state"], conflict["gap_hz"]), ("A", 400))
+
+    def test_same_line_not_reused(self):
+        self.path.write_text(HEADER+CLOCKS+"peak,x,A,200,0\npeak,x,B,220,0\n"
+                             "peak,y,A,200,1\npeak,y,B,220,1\n")
+        joint = screen(self.path, 10, ["x", "y"])["joint"]
+        self.assertEqual(joint["status"], "inconsistent")
+        self.assertEqual(joint["conflicts"][0]["reason"], "reused_line")
+
+    def test_multiple_clocks_and_search_limit(self):
+        self.path.write_text(HEADER+CLOCKS+CLOCKS.replace(",f,", ",g,")+
+                             "peak,x,A,198,0\npeak,x,B,220,0\npeak,y,A,303,0\npeak,y,B,330,0\n")
+        report = screen(self.path, 10, ["x", "y"])
+        fit = report["joint"]
+        self.assertEqual(fit["status"], "ambiguous")
+        self.assertEqual(fit["fits_found"], 2)
+        for example in fit["examples"]:
+            self.assertNotEqual(example["lines"]["x"]["source"], example["lines"]["y"]["source"])
+        _, sources, peaks = read(self.path)
+        partial = joint_fit(["x", "y"], report["tracks"], peaks, sources, budget=3)
+        self.assertEqual(partial["status"], "search_limit")
+        self.assertEqual(partial["fits_found"], 1)
+        self.assertNotIn("supported", partial)
+
+    def test_joint_exact_touch_and_sub_float_gap(self):
+        self.path.write_text(HEADER+CLOCKS+"peak,x,A,199,1\npeak,x,B,220,0\n"
+                             "peak,y,A,301,1\npeak,y,B,330,0\n")
+        fit = screen(self.path, 10, ["x", "y"])["joint"]
+        self.assertEqual(fit["examples"][0]["shared_hz"]["f"]["A"], [100, 100])
+        self.path.write_text(self.path.read_text().replace("301,", "301.000000000000000001,"))
+        fit = screen(self.path, 10, ["x", "y"])["joint"]
+        self.assertEqual(fit["status"], "inconsistent")
+        self.assertGreater(fit["conflicts"][0]["gap_hz"], 0)
+
+    def test_joint_missing_or_invalid_tracks(self):
+        self.path.write_text(HEADER+CLOCKS+"peak,x,A,200,0\npeak,x,B,220,0\npeak,y,A,300,1\n")
+        fit = screen(self.path, 10, ["x", "y"])["joint"]
+        self.assertEqual(fit["status"], "incomplete")
+        self.assertEqual(fit["missing_states"], {"y": ["B"]})
+        for keys in (["x"], ["x", "x"], ["x", "unknown"]):
+            with self.assertRaises(ValueError):
+                screen(self.path, 10, keys)
