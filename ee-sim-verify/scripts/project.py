@@ -141,6 +141,8 @@ def classify(tool, data, code, metrics):
     outside = code == 1 or (tool == "prescan" and data["below_reserve"] > 0)
     outside |= any(m["margin"] is not None and m["margin"] < 0 for m in rated)
     incomplete = code in (2, 3) or data.get("incomplete", False) or any(m["value"] is None for m in rated)
+    if tool == "skew" and data.get("skew_unconfirmed"):
+        incomplete = True
     if outside:
         return "outside", incomplete
     if incomplete:
@@ -546,6 +548,16 @@ def markdown(report):
         if spec.get("tool") == "skew" and "model_case" in row.get("data", {}):
             data = row["data"]
             details += f'<br>样板 {cell(data["sample"])}，导出组合 {cell(data["model_case"])}'
+        if spec.get("tool") == "skew" and row.get("data", {}).get("max_abs_skew_limit_ps") is not None:
+            data = row["data"]
+            details += (f'<br>绝对偏斜上限 {data["max_abs_skew_limit_ps"]:g} ps，'
+                        f'超限 {data["skew_violations"]} 段，待复核 {data["skew_unconfirmed"]} 段')
+            worst = data["worst_skew_interval"]
+            if worst:
+                details += (f'<br>{frequency_label(worst["start_hz"])} 至 '
+                            f'{frequency_label(worst["stop_hz"])} Hz，'
+                            f'P−N {worst["skew_ps"]:.6g} ± {worst["error_ps"]:.6g} ps，'
+                            f'裕量 {worst["margin_ps"]:.6g} ps')
         if spec.get("tool") == "skew" and "comparison" in row.get("data", {}):
             diff = row["data"]["comparison"]
             details += (f'<br>外部对照 {cell(diff["file"])}，覆盖 {diff["compared"]}/{diff["requested"]} 点'

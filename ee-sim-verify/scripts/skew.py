@@ -16,23 +16,36 @@ def db(x):
     return 20*math.log10(max(float(abs(x)), 1e-15))
 
 
-def interval_skew(freq, pos, neg, bound, floor):
+def interval_skew(freq, pos, neg, bound, floor, phase_error=0., limit=None):
     # Use the relative complex phase, not a difference of independently wrapped delays.
     rows = []
     relative = pos*neg.conj()
     for i, gap in enumerate(np.diff(freq)):
         angle = float(np.angle(relative[i+1]*relative[i].conjugate()))
+        error = 2*phase_error*1e12/(360*float(gap))
         reason = None
         if min(abs(pos[i]), abs(pos[i+1]), abs(neg[i]), abs(neg[i+1])) <= floor:
             reason = "weak_leg"
-        elif gap*bound >= 5e11 or abs(angle) >= np.pi-1e-12:
+        elif gap*bound*3.6e-10 + 2*phase_error >= 180-1e-10 or abs(angle) >= np.pi-1e-12:
             reason = "ambiguous_phase"
         skew = None if reason else -angle*1e12/(2*np.pi*gap)
-        if skew is not None and abs(skew) > bound+1e-9:
+        if skew is not None and abs(skew) > bound+error+1e-9:
             reason = "exceeds_assumption"
             skew = None
-        rows.append(dict(start_hz=float(freq[i]), stop_hz=float(freq[i+1]),
-                         skew_ps=None if skew is None else float(skew), reason=reason))
+        row = dict(start_hz=float(freq[i]), stop_hz=float(freq[i+1]), reason=reason,
+                   skew_ps=None, n_minus_p_ps=None, skew_range_ps=None, error_ps=error,
+                   skew_status="unconfirmed", margin_ps=None)
+        if skew is not None:
+            value = float(skew)
+            row.update(skew_ps=value, n_minus_p_ps=-value,
+                       skew_range_ps=[value-error, value+error], skew_status="measured")
+            if limit is not None:
+                margin = limit-abs(value)-error
+                # Ignore sub-femtosecond roundoff at exact mask boundaries.
+                status = ("over" if abs(value)-error > limit+1e-9 else
+                          "within" if margin >= -1e-9 else "unconfirmed")
+                row.update(margin_ps=margin, skew_status=status)
+        rows.append(row)
     return rows
 
 
@@ -121,8 +134,24 @@ def analyze(a):
         raise ValueError("Expected finite limits and delay candidates")
     if a.bound_ps <= 0 or not -300 <= a.floor_db <= 0 or a.max_scd_db < -300:
         raise ValueError("Check positive skew bound and amplitude thresholds (display floor -300 dB)")
+    limit = a.max_abs_skew_ps
+    if limit is not None and (not 0 <= limit < math.inf or a.relative_phase_error_deg is None):
+        raise ValueError("A nonnegative skew limit requires --relative-phase-error-deg")
+    error = a.relative_phase_error_deg if a.relative_phase_error_deg is not None else 0.
+    if not 0 <= error < math.inf:
+        raise ValueError("Expected finite nonnegative relative phase error")
     lo = freq[0] if a.lo is None else a.lo
     hi = freq[-1] if a.hi is None else a.hi
+    if limit is not None:
+        for edge in (lo, hi):
+            if not math.isfinite(edge) or edge < 0:
+                raise ValueError("Expected finite nonnegative band edges")
+        def measured_edge(edge):
+            hits = freq[abs(freq-edge) <= 4*math.ulp(edge)]
+            if len(hits) != 1:
+                raise ValueError("Skew limit requires sampled band edges")
+            return hits[0]
+        lo, hi = measured_edge(lo), measured_edge(hi)
     mask = (freq >= lo) & (freq <= hi)
     if not freq[0] <= lo < hi <= freq[-1] or mask.sum() < 2:
         raise ValueError("Need two or more samples inside the requested sweep band")
@@ -132,7 +161,13 @@ def analyze(a):
     dd, cd = signals["SDD21"], signals["SCD21"]
     reflection, output_reflection = signals["SDD11"], signals["SDD22"]
     floor = 10**(a.floor_db/20)
-    intervals = interval_skew(f,p,m,a.bound_ps,floor)
+    intervals = interval_skew(f,p,m,a.bound_ps,floor,error,limit)
+    skew_violations = sum(row["skew_status"] == "over" for row in intervals)
+    uncertain = sum(row["skew_status"] == "unconfirmed" for row in intervals)
+    skew_status = ("over" if skew_violations else "unconfirmed" if uncertain else
+                   "within" if limit is not None else "measured")
+    worst_margin = min((row for row in intervals if row["margin_ps"] is not None),
+                       key=lambda row: row["margin_ps"], default=None)
     valid = [row["skew_ps"] for row in intervals if row["reason"] is None]
     worst = int(np.argmax(abs(cd)))
     amplitude = (abs(p)-abs(m))**2/4
@@ -157,9 +192,14 @@ def analyze(a):
                   amplitude_power=float(amplitude[worst]), phase_power=float(phase[worst]),
                   amplitude_bound_db=db(math.sqrt(max(amplitude))),
                   min_skew_ps=min(valid,default=None), max_skew_ps=max(valid,default=None),
+                  skew_convention="P_minus_N", relative_phase_error_deg=error,
+                  max_abs_skew_limit_ps=limit, skew_status=skew_status,
+                  skew_violations=skew_violations, skew_unconfirmed=uncertain,
+                  worst_skew_interval=worst_margin,
                   intervals=intervals, candidates=candidates, best=best,
                   failed_hz=f[failures].tolist(), violations=int(failures.sum()), incomplete=incomplete,
-                  sampled_status="over" if failures.any() else "unconfirmed" if incomplete else "within")
+                  sampled_status="over" if failures.any() or skew_violations else
+                  "unconfirmed" if uncertain else "within")
     if a.compare:
         diff = compare(a, freq, matrix, z, lo, hi)
         result["comparison"] = diff
@@ -183,6 +223,10 @@ if __name__ == "__main__":
     parser.add_argument("file",type=Path)
     parser.add_argument("--ports",nargs=4,type=int,required=True)
     parser.add_argument("--bound-ps",type=float,required=True,help="Prior upper bound on absolute relative delay")
+    parser.add_argument("--relative-phase-error-deg", type=float,
+                        help="Per-point error bound on the phase of H+ / H-")
+    parser.add_argument("--max-abs-skew-ps", type=float,
+                        help="Maximum absolute P minus N delay, requires relative phase error")
     parser.add_argument("--max-scd-db",type=float,required=True)
     parser.add_argument("--floor-db",type=float,default=-80,help="Leg amplitude floor for phase estimates")
     parser.add_argument("--trim-ps",type=float,action="append",default=[],help="Add delay to plus leg, negative to minus")

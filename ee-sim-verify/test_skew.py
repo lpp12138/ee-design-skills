@@ -129,3 +129,59 @@ class SkewTests(unittest.TestCase):
         self.compare(MODEL, tolerance=-.1, code=2)
         self.compare(MODEL, ["--interp-gap-hz", "nan"], code=2)
         self.solve(args=["--compare", MODEL], code=2)
+
+    def test_skew_margin_and_sign_convention(self):
+        for ports, sign in [("1234", 1), ("2143", -1)]:
+            r = self.solve(ports=ports, limit=0, code=0, args=[
+                "--relative-phase-error-deg", ".1", "--max-abs-skew-ps", "26"])
+            self.assertEqual(r["skew_convention"], "P_minus_N")
+            self.assertEqual(r["skew_status"], "within")
+            row = r["worst_skew_interval"]
+            self.assertAlmostEqual(row["margin_ps"], 2-10/9)
+            self.assertAlmostEqual(row["skew_ps"], -24*sign)
+            self.assertAlmostEqual(row["n_minus_p_ps"], 24*sign)
+            self.assertAlmostEqual(row["skew_range_ps"][0], -24*sign-10/9)
+
+    def test_skew_uncertainty_is_not_missing_data(self):
+        r = self.solve(limit=0, code=3, args=["--relative-phase-error-deg", ".1",
+                                             "--max-abs-skew-ps", "25"])
+        self.assertEqual(r["skew_unconfirmed"], 10)
+        self.assertEqual(r["sampled_status"], "unconfirmed")
+        self.assertFalse(r["incomplete"])
+        self.assertEqual(r["skew_violations"], 0)
+
+    def test_skew_failure_survives_trim_and_comparison(self):
+        r = self.solve(limit=0, args=["--trim-ps", "24", "--relative-phase-error-deg", ".1",
+                       "--max-abs-skew-ps", "22", "--compare", MODEL,
+                       "--compare-ports", *"1234", "--max-vector-error", "0"])
+        self.assertEqual(r["skew_violations"], 10)
+        self.assertEqual(r["violations"], 0)
+        self.assertEqual(r["comparison"]["violations"], 0)
+        self.assertEqual(r["sampled_status"], "over")
+
+    def test_phase_error_budget_at_wrap(self):
+        r = self.solve(bound=999, limit=0, code=3, args=["--relative-phase-error-deg", ".09",
+                                                        "--max-abs-skew-ps", "30"])
+        self.assertTrue(r["incomplete"])
+        self.assertIsNone(r["worst_skew_interval"])
+        self.assertEqual(r["intervals"][0]["reason"], "ambiguous_phase")
+
+    def test_phase_error_allows_bound_overlap(self):
+        r = self.solve(bound=23, limit=0, code=0, args=["--relative-phase-error-deg", ".1",
+                                                       "--max-abs-skew-ps", "26"])
+        self.assertFalse(r["incomplete"])
+        self.assertAlmostEqual(r["intervals"][0]["error_ps"], 10/9)
+
+    def test_exact_skew_limit(self):
+        r = self.solve(limit=0, code=0, args=["--relative-phase-error-deg", "0",
+                                             "--max-abs-skew-ps", "24", "--hi", "1e9"])
+        self.assertEqual(r["skew_status"], "within")
+        self.assertEqual(len(r["intervals"]), 2)
+
+    def test_invalid_skew_limits(self):
+        self.solve(args=["--max-abs-skew-ps", "25"], code=2)
+        for opts in [("--relative-phase-error-deg", "-1"), ("--relative-phase-error-deg", "nan"),
+                     ("--max-abs-skew-ps", "inf"), ("--max-abs-skew-ps", "-1"),
+                     ("--lo", "1e8"), ("--hi", "1.1e9")]:
+            self.solve(args=["--relative-phase-error-deg", ".1", "--max-abs-skew-ps", "25", *opts],
+                       code=2)

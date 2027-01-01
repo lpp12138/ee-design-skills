@@ -28,6 +28,19 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_skew_uncertainty_alongside_scd_failure(self):
+        check = dict(id="PAIR", name="pair", tool="skew",
+                     args=[str(ROOT/"assets/skew.s4p"), "--ports", *"1234", "--bound-ps", "100",
+                           "--max-scd-db", "-20", "--max-abs-skew-ps", "25",
+                           "--relative-phase-error-deg", "0.1"],
+                     metrics=[dict(path="max_scd_db", unit="dB")])
+        report, summary = self.execute([check], code=1)
+        row = report["results"][0]
+        self.assertEqual(row["status"], "outside")
+        self.assertTrue(row["incomplete"])
+        self.assertIn("待复核 10 段", summary)
+        self.assertIn("P−N -24 ± 1.11111 ps", summary)
+
     def test_coupon_coverage(self):
         assets = ROOT.parent/"ee-pcb-layout/assets"
         cfg = json.loads((assets/"coupon.json").read_text())

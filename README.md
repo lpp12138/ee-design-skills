@@ -136,7 +136,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 计算射频级联损耗
 
-[差分对偏斜诊断](ee-sim-verify/references/skew.md) 将共模转换分解为幅度和相位两项。合成通道中正腿快 24 ps，虚拟补齐后最差 SCD21 从 −10.00 dB 降到 −26.02 dB。报告保留原始超限。[外部 S4P 对照](ee-sim-verify/references/skew.md#对照外部四端口文件) 可逐频点核对差模传输、模式转换和两端反射的复数误差。
+[差分对偏斜诊断](ee-sim-verify/references/skew.md) 将共模转换分解为幅度和相位两项，按相对相位误差计算偏斜裕量。合成通道中正腿快 24 ps，虚拟补齐后最差 SCD21 从 −10.00 dB 降到 −26.02 dB。报告保留原始超限。[外部 S4P 对照](ee-sim-verify/references/skew.md#对照外部四端口文件) 可逐频点核对差模传输、模式转换和两端反射的复数误差。
 
 [示波器串扰时序](ee-rf/references/xtscope.md) 从两端同步采集的 CSV 计算传播延时，逐边沿检查预算，并按采集相位与四端口预测对照。
 
