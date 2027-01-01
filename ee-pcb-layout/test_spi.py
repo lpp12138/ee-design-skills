@@ -265,3 +265,74 @@ class SpiTests(unittest.TestCase):
         self.assertIn("-2 ns",text)
         for args in (["--frame","0"],["--frame","2"],["--svg","cfg.json"]):
             self.plot(self.capture(),2,args)
+
+    def sequence(self, *captures):
+        lines = [captures[0][0]]
+        for n,rows in enumerate(captures):
+            lines.extend(str(int(row.split(",")[0])+n*102)+","+row.split(",",1)[1]
+                         for row in rows[1:])
+        return lines
+
+    def test_partial_head_and_tail_preserve_middle_violation(self):
+        good = self.capture()
+        bad = self.capture(data=[13,29,49,69])
+        lines = self.sequence(good,bad,good)
+        result = self.check([lines[0]]+lines[15:-15],1,expected_frames=[{"D0":"0000"}])
+        self.assertEqual([i["side"] for i in result["issues"]],["start","end"])
+        self.assertFalse(result["capture_complete"])
+        self.assertTrue(result["incomplete"])
+        self.assertEqual(result["checked"],8)
+        self.assertEqual(result["failed"],2)
+        self.assertEqual(result["worst_setup"]["at_ns"],117)
+        self.assertEqual(result["expectation"]["status"],"unconfirmed")
+        self.assertIsNone(result["expectation"]["observed_frames"])
+        self.assertEqual(result["expectation"]["checked"],0)
+
+    def test_gap_never_bridges_inactive_or_skips_later_evidence(self):
+        good = self.capture()
+        lines = self.sequence(good,good,good,good)
+        del lines[63]
+        result = self.check(lines,3,min_ns={"cs_inactive":12})
+        self.assertEqual([f["segment"] for f in result["frames"]],[0,1,1])
+        self.assertEqual([f["index"] for f in result["frames"]],[0,1,2])
+        self.assertEqual(result["timing"]["cs_inactive"]["checked"],1)
+        self.assertEqual(result["timing"]["cs_inactive"]["worst"]["start_ns"],299)
+        self.assertEqual(result["checked"],24)
+        self.assertFalse(result["capture_complete"])
+        self.assertEqual(result["issues"][0]["reason"],"sample_gap")
+
+    def test_gap_in_idle_cannot_prove_sequence_or_duration(self):
+        lines = self.sequence(self.capture(),self.capture())
+        del lines[51]
+        result = self.check(lines,3,min_ns={"cs_inactive":13},expected_frames=[{"D0":"1111"}])
+        self.assertEqual(result["checked"],16)
+        self.assertEqual(result["timing"]["cs_inactive"]["checked"],0)
+        self.assertEqual(result["timing_failed"],0)
+        self.assertEqual(result["expectation"]["status"],"unconfirmed")
+
+    def test_ambiguous_middle_and_exact_single_crossing(self):
+        good = self.capture()
+        for col in (1,2):
+            broken = good.copy()
+            fields = broken[10].split(",")
+            fields[col] = "1"
+            broken[10] = ",".join(fields)
+            result = self.check(self.sequence(good,broken,good),3)
+            self.assertEqual(result["checked"],16)
+            self.assertEqual(result["issues"][0]["at_ns"],120)
+            self.assertEqual(result["frames"][1]["start_ns"],209)
+        lines = good.copy()
+        lines.insert(9,"15,0,1,2,0")
+        lines.insert(4,"5,1,0,0,2")
+        result = self.check(lines)
+        self.assertTrue(result["capture_complete"])
+        self.assertEqual(result["frames"][0]["checks"][0]["at_ns"],15)
+
+    def test_svg_keeps_failing_frame_after_break(self):
+        lines = self.sequence(self.capture(),self.capture(data=[13,29,49,69]))
+        del lines[12]
+        svg,result = self.plot(lines,1)
+        self.assertIn("sample_gap","".join(svg.itertext()))
+        self.assertIn("117 ns","".join(svg.itertext()))
+        self.assertTrue(result["incomplete"])
+        self.assertEqual(len(svg.findall("{*}circle")),8)

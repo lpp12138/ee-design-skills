@@ -615,6 +615,14 @@ def markdown(report):
             spi = row["data"]
             details += (f'<br>SPI 模式 {spi["criteria"]["mode"]}，检查 {spi["checked"]} 个数据位，'
                         f'超限 {spi["failed"]} 位，记录问题 {len(spi["issues"])} 处')
+            if spi.get("capture_complete") is False:
+                details += f'<br>采集不完整，保留 {len(spi["frames"])} 个完整片选窗口'
+                for issue in spi["issues"][:3]:
+                    if "at_ns" in issue:
+                        where = f'{issue["at_ns"]:.7g}'
+                        if "end_ns" in issue:
+                            where += f' 至 {issue["end_ns"]:.7g}'
+                        details += f'<br>{cell(issue["reason"])}  {where} ns'
             audit = spi.get("expectation")
             if audit:
                 observed = audit["observed_frames"]

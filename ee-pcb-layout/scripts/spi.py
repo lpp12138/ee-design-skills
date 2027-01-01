@@ -10,16 +10,60 @@ from eye import finite
 from strobe import intervals
 
 
-def edges(times, volts, level, label):
+def edges(times, volts, level, first, stop):
+    """Interpolate within a continuous run with unambiguous crossings."""
     result = []
-    for i,(a,b,x,y) in enumerate(zip(times,times[1:],volts,volts[1:])):
-        if x == level:
-            continue
-        if y == level and (i+2 == len(times) or (x-level)*(volts[i+2]-level)>=0):
-            return [], label+"_ambiguous"
+    for i in range(first, stop-1):
+        x, y = volts[i], volts[i+1]
         if x < level <= y or x > level >= y:
+            a, b = times[i], times[i+1]
             result.append((a+(b-a)*(level-x)/(y-x), y>x))
-    return result, None
+    return result
+
+
+def windows(columns, gap, cs, clk, issues):
+    """Keep complete CS pairs, without inferring any state across a break."""
+    times, select, clock = (columns[k] for k in ("time_ns","CS","SCLK"))
+    cuts = [0]
+    for i in range(1,len(times)):
+        if times[i]-times[i-1] > gap+1e-9:
+            issues.append(dict(reason="sample_gap",at_ns=times[i-1],end_ns=times[i]))
+            cuts.append(i)
+    cuts.append(len(times))
+    runs = []
+    for begin,end in zip(cuts,cuts[1:]):
+        first = begin
+        for i in range(begin,end):
+            for volts,level,label in ((select,cs,"cs"),(clock,clk,"clock")):
+                if volts[i] != level:
+                    continue
+                if (first < i < end-1 and
+                        (volts[i-1] < level < volts[i+1] or volts[i-1] > level > volts[i+1])):
+                    continue
+                issues.append(dict(reason=label+"_ambiguous",at_ns=times[i]))
+                if first<i:
+                    runs.append((first,i))
+                first = i+1
+                break
+        if first<end:
+            runs.append((first,end))
+    for segment,(first,stop) in enumerate(runs):
+        # A crossing adjacent to a break on the other trace lacks a second side.
+        while first<stop and (select[stop-1]==cs or clock[stop-1]==clk):
+            stop -= 1
+        if first==stop:
+            continue
+        gates = edges(times,select,cs,first,stop)
+        if select[first]<cs:
+            issues.append(dict(reason="capture_boundary",at_ns=times[first],side="start"))
+            gates = gates[1:]
+        if select[stop-1]<cs:
+            issues.append(dict(reason="capture_boundary",at_ns=times[stop-1],side="end"))
+            gates = gates[:-1]
+        clocks = edges(times,clock,clk,first,stop)
+        for i in range(0,len(gates),2):
+            yield (segment, gates[i][0], gates[i+1][0], gates[i-1][0] if i else None,
+                   clocks, clock[first]>clk)
 
 
 TIMING_KEYS = {"cs_setup", "cs_hold", "cs_inactive", "clock_high", "clock_low", "period"}
@@ -143,49 +187,37 @@ def analyze(cfg, folder, traces=None):
     report = dict(expectation=audit, timing=timing, timing_failed=0, criteria=criteria,file=cfg["waveform"],frames=[],issues=[],checked=0,failed=0,
                   worst_setup=None,worst_hold=None,incomplete=True,sampled_status="unconfirmed")
     issues = report["issues"]
-    for a,b in zip(times,times[1:]):
-        if b-a>gap+1e-9:
-            issues.append(dict(reason="sample_gap",at_ns=a,end_ns=b))
-    select = columns["CS"]
-    if min(select[0],select[-1])<=cs or columns["SCLK"][0]==clk:
-        issues.append(dict(reason="capture_boundary"))
-    if issues:
-        return report
-    gates,err = edges(times,select,cs,"cs")
-    clocks,bad = edges(times,columns["SCLK"],clk,"clock")
-    if err or bad or not gates:
-        issues.append(dict(reason=err or bad or "no_frames"))
-        return report
+    capture_issues = []
+    pairs = windows(columns,gap,cs,clk,capture_issues)
     valid = {(k,bit):intervals(times,columns[k],bit,level,gap)
              for k in lanes for bit,level in (("0",vil),("1",vih))}
     idle = mode >= 2
     rising = mode in (0,3)
-    for idx in range(0,len(gates),2):
-        start,end = gates[idx][0],gates[idx+1][0]
-        frame = dict(index=idx//2,start_ns=start,end_ns=end,checks=[],bits={k:"" for k in lanes})
+    for idx,(segment,start,end,previous,clocks,initial) in enumerate(pairs):
+        frame = dict(index=idx,segment=segment,start_ns=start,end_ns=end,checks=[],bits={k:"" for k in lanes})
         report["frames"].append(frame)
-        if idx:
-            measure(report, idx//2, "cs_inactive", gates[idx-1][0], start)
+        if previous is not None:
+            measure(report, idx, "cs_inactive", previous, start)
         i = bisect_right(clocks,(start,True))
         j = bisect_right(clocks,(end,True))
         events = clocks[i:j]
         frame["clock_edges"] = len(events)
         if (i and clocks[i-1][0]==start) or any(t in (start,end) for t,_ in events):
-            issues.append(dict(frame=idx//2,reason="cs_clock_coincident"))
+            issues.append(dict(frame=idx,reason="cs_clock_coincident"))
             continue
-        state = clocks[i-1][1] if i else columns["SCLK"][0]>clk
+        state = clocks[i-1][1] if i else initial
         if state!=idle or len(events)!=2*width:
-            issues.append(dict(frame=idx//2,reason="idle_polarity" if state!=idle else "clock_count"))
+            issues.append(dict(frame=idx,reason="idle_polarity" if state!=idle else "clock_count"))
             continue
         samples = events[mode%2::2]
         first = samples if cfg.get("cs_setup_edge") == "sample" else events
         last = samples if cfg.get("cs_hold_edge") == "sample" else events
-        measure(report, idx//2, "cs_setup", start, first[0][0])
-        measure(report, idx//2, "cs_hold", last[-1][0], end)
+        measure(report, idx, "cs_setup", start, first[0][0])
+        measure(report, idx, "cs_hold", last[-1][0], end)
         for (a,high),(b,_) in zip(events, events[1:]):
-            measure(report, idx//2, "clock_high" if high else "clock_low", a, b)
+            measure(report, idx, "clock_high" if high else "clock_low", a, b)
         for (a,_),(b,_) in zip(samples, samples[1:]):
-            measure(report, idx//2, "period", a, b)
+            measure(report, idx, "period", a, b)
         for bit_index,(t,direction) in enumerate(samples):
             if direction!=rising:
                 raise ValueError("Unexpected clock polarity")
@@ -200,7 +232,7 @@ def analyze(cfg, folder, traces=None):
                         hm = min(end,spans[n][1])-t-hold
                         break
                 fail = bit=="?" or min(sm,hm)<-1e-9
-                check = dict(frame=idx//2,index=bit_index,lane=k,at_ns=t,bit=bit,
+                check = dict(frame=idx,index=bit_index,lane=k,at_ns=t,bit=bit,
                              setup_margin_ns=sm,hold_margin_ns=hm,failed=fail)
                 frame["bits"][k] += bit
                 frame["checks"].append(check)
@@ -211,10 +243,16 @@ def analyze(cfg, folder, traces=None):
                     old = report["worst_"+key]
                     if check[metric] is not None and (old is None or check[metric]<old[metric]):
                         report["worst_"+key] = check
+    issues[:0] = capture_issues
+    report["capture_complete"] = not capture_issues and bool(report["frames"])
+    if not report["frames"]:
+        if not issues:
+            issues.append(dict(reason="no_frames"))
+        return report
     for key,row in timing.items():
         if not row["checked"]:
             issues.append(dict(reason="no_interval", metric=key))
-    mismatch = compare_frames(report, cfg.get("expected_frames"))
+    mismatch = report["capture_complete"] and compare_frames(report, cfg.get("expected_frames"))
     failed = mismatch or report["failed"] or report["timing_failed"]
     report.update(incomplete=bool(issues),sampled_status="over" if failed else
                   "unconfirmed" if issues else "within")
