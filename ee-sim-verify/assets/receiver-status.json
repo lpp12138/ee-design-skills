@@ -1,0 +1,12 @@
+{
+  "title": "接收机状态检查（合成数据）",
+  "checks": [{
+    "id": "EMI-STATUS", "name": "逐点接收机状态", "tool": "prescan",
+    "args": ["../../ee-power-emi/assets/receiver-status.csv",
+             "../../ee-power-emi/assets/receiver-status.json", "--reserve-db", "3"],
+    "sweep": {"required_hz": [150000,166000], "max_gap_hz": 4000},
+    "source": "示例 50 dBµV，预留 3 dB",
+    "evidence": "仅接受状态为 OK 的读数",
+    "metrics": [{"path":"worst.remaining_db","unit":"dB","label":"有效点最差剩余裕量"}]
+  }]
+}

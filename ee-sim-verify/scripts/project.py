@@ -680,7 +680,11 @@ def markdown(report):
                 details += "（未核对逐点设置）"
         if spec.get("tool") == "prescan" and row.get("data", {}).get("receiver_rejected"):
             rejected = row["data"]["receiver_rejected"]
-            details += f"<br>接收机设置不符 {rejected} 点"
+            invalid = row["data"].get("invalid_status_hz",[])
+            if invalid:
+                details += f"<br>接收机拒收 {rejected} 点，其中状态异常或缺失 {len(invalid)} 点"
+            else:
+                details += f"<br>接收机设置不符 {rejected} 点"
         if spec.get("tool") == "staircase" and "data" in row:
             data = row["data"]
             details += f'<br>方向差超限 {len(data["failed"])} 处，待复测 {len(data["unconfirmed"])} 处'

@@ -158,16 +158,19 @@ def write_plan(paths, stream):
                       for stage,meta in repeat.get("floors",{}).items()}
             insufficient = {p["hz"] for p in repeat.get("issues",[]) if p["reason"]=="attenuation_floor"
                             and any(p.get(stage+"_clearance_db") is not None for stage in p["fields"])}
+            flagged = {"input":set(row["data"].get("invalid_status_hz",[]))}
+            for stage,meta in (("ambient",background),("attenuation",repeat),*repeat.get("floors",{}).items()):
+                flagged[stage] = {p["hz"] for p in meta.get("issues",[]) if "status" in p.get("fields",[])}
             paired.append((set(background.get("valid_hz", [])),
                            {p["hz"]: p["reason"] for p in background.get("issues", [])},
                            set(repeat.get("valid_hz", [])),
-                           {p["hz"]: p["reason"] for p in repeat.get("issues", [])},floors,insufficient))
+                           {p["hz"]: p["reason"] for p in repeat.get("issues", [])},floors,insufficient,flagged))
         counts[key] = 0
         for f, reason in additions(rows):
             if f is None:
                 unresolved[key] = reason
                 continue
-            for path, inputs, present, (off, issues, valid, shifts, floors, insufficient) in zip(paths, stages, seen, paired):
+            for path, inputs, present, (off, issues, valid, shifts, floors, insufficient, flagged) in zip(paths, stages, seen, paired):
                 invalid_floor = any(f in bad for _,bad in floors.values())
                 low_floor_margin = shifts.get(f) == "attenuation_floor" and (not invalid_floor or f in insufficient)
                 for stage, (file, source, interpolated) in inputs.items():
@@ -198,6 +201,8 @@ def write_plan(paths, stream):
                         continue
                     elif reason == "ambient":
                         why = "align"
+                    if f in flagged.get(stage,()):
+                        why = "receiver_status"
                     writer.writerow([key, str(path), stage, file, f, why, source])
                     counts[key] += 1
     summary = dict(requests=sum(counts.values()), by_check=counts, unresolved=unresolved)

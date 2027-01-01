@@ -329,3 +329,36 @@ class RetestTests(unittest.TestCase):
         repeat.write_text(repeat.read_text().replace("154000,41","154000,39")+"162000,37,PK,9000,12,20\n")
         self.assertEqual(run(0)["status"],"within")
         self.assertFalse(self.generate("paired.json")[1])
+
+    def test_receiver_status_retests_only_invalid_primary_points(self):
+        p = subprocess.run([sys.executable,ROOT/"scripts/project.py",ROOT/"assets/receiver-status.json",
+                            "--out","states"],cwd=self.tmp,capture_output=True,text=True)
+        self.assertEqual(p.returncode,3,p.stderr)
+        self.assertIn("状态异常或缺失 3 点",(self.tmp/"states.md").read_text())
+        _,rows = self.generate("states.json")
+        self.assertEqual([(float(r["hz"]),r["reason"]) for r in rows],
+                         [(f,"receiver_status") for f in (154000,158000,162000)])
+
+    def test_receiver_status_auxiliary_sweeps(self):
+        assets = ROOT.parent/"ee-power-emi/assets"
+        cfg = json.loads((assets/"floor-files.json").read_text())
+        cfg["receiver"].update(status="OK")
+        cfg["receiver"]["columns"]["status"] = "State"
+        (self.tmp/"cfg.json").write_text(json.dumps(cfg))
+        for name,att,value,invalid in [("on",10,43,0),("off",10,22,150000),("again",20,43,154000),
+                                      ("low",10,30,158000),("high",20,33,162000)]:
+            body = ["Hz,dBuV,Detector,RBW_Hz,Dwell_ms,Att_dB,State"]
+            for f in range(150000,166000,4000):
+                state = "OVLD" if invalid==f else "OK"
+                body.append(f"{f},{value},PK,9000,12,{att},{state}")
+            (self.tmp/(name+".csv")).write_text("\n".join(body)+"\n")
+        plan = json.loads((ROOT/"assets/floor-project.json").read_text())
+        plan["checks"][0]["args"] = ["on.csv","cfg.json","--ambient","off.csv","--ambient-headroom-db","3",
+                                     "--attenuation-repeat","again.csv","--noise-floors","low.csv","high.csv"]
+        (self.tmp/"plan.json").write_text(json.dumps(plan))
+        p = subprocess.run([sys.executable,ROOT/"scripts/project.py","plan.json","--out","aux"],
+                           cwd=self.tmp,capture_output=True,text=True)
+        self.assertEqual(p.returncode,3,p.stderr or p.stdout)
+        _,rows = self.generate("aux.json")
+        self.assertEqual([(r["file"],r["reason"]) for r in rows],
+                         [(name+".csv","receiver_status") for name in ("off","again","low","high")])

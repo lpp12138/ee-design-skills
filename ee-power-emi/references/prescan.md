@@ -164,3 +164,18 @@ python3 ee-sim-verify/scripts/retest.py floor-check.json --out floor-retest.csv
 对设置有效的信号对，按精确频率匹配各档噪底。检波器、RBW、内部衰减、驻留时间须与对应信号行一致。缺测不插值。查 `attenuation.floors` 可定位文件路径、缺失频点和不一致的字段。脚本检查输入文件是否重复，无法验证复制文件的实际采集来源。
 
 示例预扫返回 2 并保留部分结果，工程返回 3。154 kHz 复扫噪底余量不足，重新采集两档信号和两档噪底。158 kHz 原扫噪底驻留时间不符，只重测 noise-base.csv 对应行。162 kHz 缺少复扫噪底，只补 noise-repeat.csv 对应行。复测表合计 6 行。若更新接收机设置，应相应更新信号和噪底记录，再运行原工程复核。
+
+### 接收机过载与状态列
+
+[R&S ELEKTRA 使用手册第 222 页](https://scdn.rohde-schwarz.com/ur/pws/dl_downloads/pdm/cl_manuals/user_manual/1178_3963_01/ELEKTRA_ELEMI-E_User_Manual_en_24.pdf#page=222) 建议出现过载提示时停止采集，消除过载后重新测量。先核对仪器的状态定义与警告适用范围。整次扫描的报警不能仅按一个频点处理。
+
+[示例配置](../assets/receiver-status.json) 中，`receiver.columns.status` 指向 CSV 的 State 列，`receiver.status` 给出唯一认可的正常值 OK。列名和状态字符串均为示例。前后空白会被去除，大小写必须一致。只有明确正常的行参与评价，空白、未知值和过载标记都进入复核。若仪器没有导出该列，不指定这两个字段时沿用原有判定，不能据此推断接收机未过载。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/receiver-status.json --out state-check
+python3 ee-sim-verify/scripts/retest.py state-check.json --out state-retest.csv
+```
+
+示例工程返回 3。154 kHz 的 41 dBµV 虽低于示例限值，因 RF_OVLD 被排除。158 kHz 的非数字读数 OVER 和 162 kHz 的空状态也被排除。原扫异常点见 `invalid_status_hz`，原始显示值见 `unrated[].observed.display`。状态正常时，非数字读数仍按输入错误处理。
+
+相同规则适用于背景、衰减复扫和独立噪底文件。复测 CSV 中 `receiver_status` 表示需回到对应文件检查接收机告警。若调整了内部衰减等设置，重新核对噪底和相关配对记录。即使所有状态均正常，也要单独检查外部前放、限幅器与被测设备的工作条件。

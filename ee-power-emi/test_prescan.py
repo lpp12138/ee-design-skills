@@ -314,3 +314,28 @@ class PreScanTests(unittest.TestCase):
             self.assertEqual(p.returncode,2)
             self.assertFalse(p.stdout)
             self.assertNotIn("Traceback",p.stderr)
+
+    def test_receiver_status_preserves_display_and_excludes_invalid_levels(self):
+        self.cfg = json.loads((ROOT/"assets/receiver-status.json").read_text())
+        text = (ROOT/"assets/receiver-status.csv").read_text()
+        report = self.sweep(text,expected=2)
+        self.assertEqual(report["invalid_status_hz"],[154000,158000,162000])
+        self.assertEqual(report["worst"]["remaining_db"],1)
+        self.assertEqual([p["observed"]["display"] for p in report["unrated"]],["41","OVER","44"])
+        self.assertEqual([float(row[0]) for row in self.rows],[150000,166000])
+        self.assertIsNone(self.sweep(text.replace("IF_OVLD","OK"),expected=2))
+        self.assertIsNone(self.sweep(text.replace("State","Other"),expected=2))
+        self.cfg["receiver"]["status"] = " "
+        self.assertIsNone(self.sweep(text,expected=2))
+
+    def test_receiver_status_all_invalid_and_legacy(self):
+        self.cfg = json.loads((ROOT/"assets/receiver-status.json").read_text())
+        text = (ROOT/"assets/receiver-status.csv").read_text().replace(",OK",",ok")
+        report = self.sweep(text,expected=2)
+        self.assertIsNone(report["worst"])
+        self.assertEqual(report["evaluated"],0)
+        self.assertEqual(self.rows,[])
+        del self.cfg["receiver"]["columns"]["status"]
+        self.assertIsNone(self.sweep(text,expected=2))
+        del self.cfg["receiver"]["status"]
+        self.assertEqual(self.sweep(text.replace("OVER","40"),expected=0)["evaluated"],5)

@@ -1,0 +1,29 @@
+{
+  "setup": "Synthetic stepped scan, input A, test mode 1",
+  "frequency": "Hz",
+  "scale_hz": 1,
+  "reading": "dBuV",
+  "unit": "dBuV",
+  "receiver": {
+    "columns": {
+      "detector": "Detector",
+      "rbw_hz": "RBW_Hz",
+      "dwell_ms": "Dwell_ms",
+      "status": "State"
+    },
+    "detector": "PK",
+    "rbw_hz": 9000,
+    "min_dwell_ms": 10,
+    "status": "OK"
+  },
+  "corrections": {},
+  "limits": [
+    [
+      150000,
+      178000,
+      50,
+      50,
+      "linear"
+    ]
+  ]
+}

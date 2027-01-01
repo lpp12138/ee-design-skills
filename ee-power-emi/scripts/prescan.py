@@ -57,7 +57,13 @@ def receiver_check(cfg, repeat=False):
         return {}, {}
     spec = cfg["receiver"]
     fields = {"detector", "rbw_hz", "dwell_ms"}
-    if not isinstance(spec, dict) or set(spec) != {"columns", "detector", "rbw_hz", "min_dwell_ms"}:
+    keys = {"columns", "detector", "rbw_hz", "min_dwell_ms"}
+    if isinstance(spec, dict) and "status" in spec:
+        keys.add("status")
+        fields.add("status")
+        if not isinstance(spec["status"],str) or not spec["status"].strip():
+            raise ValueError("Expected a nonempty valid receiver status")
+    if not isinstance(spec, dict) or set(spec) != keys:
         raise ValueError("Expected receiver columns, detector, rbw_hz and min_dwell_ms")
     columns = spec["columns"]
     if not isinstance(columns, dict) or set(columns) != fields:
@@ -67,6 +73,8 @@ def receiver_check(cfg, repeat=False):
     if not isinstance(detector, str) or not detector.strip() or min(rbw, dwell) <= 0:
         raise ValueError("Expected a detector label and positive RBW and dwell")
     expected = dict(detector=detector.strip(), rbw_hz=rbw, dwell_ms=dwell)
+    if "status" in spec:
+        expected["status"] = spec["status"].strip()
     if "attenuation_check" in cfg:
         check = cfg["attenuation_check"]
         base, high, tolerance = (number(check[k]) for k in ("base_db","repeat_db","max_delta_db"))
@@ -82,7 +90,7 @@ def receiver_row(row, columns, expected):
     for field, column in columns.items():
         raw = (row[column] or "").strip()
         value = raw
-        if field != "detector":
+        if field not in ("detector","status"):
             value = number(raw) if raw else None
         actual[field] = value
         if field == "dwell_ms":
@@ -124,6 +132,12 @@ def read_sweep(path, cfg, repeat=False, ambient=False):
                 raise ValueError(f"Expected increasing positive frequency at {f} Hz")
             last = f
             actual, issues = receiver_row(row, columns, expected)
+            if "status" in issues:
+                # An instrument may display a nonnumeric overload token. Keep it
+                # for diagnosis without treating it as a usable voltage.
+                actual["display"] = row[cfg["reading"]]
+                yield f, None, actual, issues
+                continue
             if floor:
                 raw = (row[check["floor_column"]] or "").strip()
                 actual["floor_dbuv"] = number(raw) if raw else None
@@ -185,6 +199,8 @@ def analyze(path, cfg, reserve):
                   below_reserve=sum(p["remaining_db"] < 0 for p in points),
                   retest=clusters,
                   sampled_status="partial" if missing else "over" if clusters else "within")
+    if "status" in cfg.get("receiver",{}):
+        report["invalid_status_hz"] = [p["hz"] for p in missing if "status" in p.get("receiver_issues",[])]
     return report, points
 
 
@@ -203,7 +219,7 @@ def check_ambient(report, points, path, headroom):
             problems.append(dict(hz=f, reason="ambient_missing"))
             continue
         raw, actual, issues = rows[f]
-        mismatch = [k for k, value in actual.items() if value != point["observed"][k]]
+        mismatch = [k for k, value in actual.items() if k in point["observed"] and value != point["observed"][k]]
         if issues or mismatch:
             problems.append(dict(hz=f, reason="ambient_settings", observed=actual,
                                  expected=point["observed"], fields=sorted(set(issues + mismatch))))
@@ -239,7 +255,7 @@ def paired_floor(entry, f, settings):
         meta["issues"].append(dict(hz=f,reason="floor_missing"))
         return None
     raw, actual, issues = rows[f]
-    mismatch = {k for k,v in actual.items() if settings[k] != v}
+    mismatch = {k for k,v in actual.items() if k in settings and settings[k] != v}
     if issues or mismatch:
         meta["issues"].append(dict(hz=f,reason="floor_settings",raw=raw,observed=actual,
                                    fields=sorted(mismatch.union(issues))))
