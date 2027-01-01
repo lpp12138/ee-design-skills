@@ -1,0 +1,16 @@
+Two synthetic rails with identical 100 us RC responses
+Vcore sc 0 pulse(0 1 200u 1u 1u 2200u 5m)
+Vio si 0 pulse(0 1.8 900u 1u 1u 900u 5m)
+Rc sc core 100
+Ri si io 100
+Cc core 0 1u
+Ci io 0 1u
+.control
+set numdgt=15
+tran 10u 3m 0 1u
+linearize v(core) v(io)
+set wr_singlescale
+wrdata rails.dat v(core) v(io)
+quit
+.endc
+.end

@@ -55,6 +55,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --rer
 
 | tool | 输入与用途 |
 | --- | --- |
+| sequence | [多轨上电和掉电时序](../../ee-power-emi/references/sequence.md)，按事件阈值、保持窗口和延迟上下界检查同步波形 |
 | skew | [差分对偏斜](skew.md)，S4P、极性、偏斜先验与 SCD21 上限，按原始测量判定并对比虚拟补偿 |
 | crystal | [晶振负载与起振](../../ee-pcb-layout/references/crystal.md)，按已装电容判定，保留候选电容及角点 |
 | strobe | [源同步接收时序](../../ee-pcb-layout/references/strobe.md)，根据同步采集的时钟与多条数据线检查建立保持和共用延迟 |

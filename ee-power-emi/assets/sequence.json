@@ -1,0 +1,68 @@
+{
+  "csv": "sequence.csv",
+  "max_gap_s": 0.0001,
+  "events": {
+    "core_rise": {
+      "column": "core_v",
+      "edge": "rise",
+      "threshold_v": 0.9,
+      "window_s": [
+        0,
+        0.0015
+      ],
+      "error_v": 0.01,
+      "timing_error_s": 5e-06
+    },
+    "core_fall": {
+      "column": "core_v",
+      "edge": "fall",
+      "threshold_v": 0.9,
+      "window_s": [
+        0.0015,
+        0.003
+      ],
+      "error_v": 0.01,
+      "timing_error_s": 5e-06
+    },
+    "io_rise": {
+      "column": "io_v",
+      "edge": "rise",
+      "threshold_v": 1.62,
+      "window_s": [
+        0,
+        0.0015
+      ],
+      "error_v": 0.01,
+      "timing_error_s": 5e-06
+    },
+    "io_fall": {
+      "column": "io_v",
+      "edge": "fall",
+      "threshold_v": 1.62,
+      "window_s": [
+        0.0015,
+        0.003
+      ],
+      "error_v": 0.01,
+      "timing_error_s": 5e-06
+    }
+  },
+  "delays": [
+    {
+      "from": "core_rise",
+      "to": "io_rise",
+      "limits_s": [
+        0.0005,
+        0.001
+      ]
+    },
+    {
+      "from": "io_fall",
+      "to": "core_fall",
+      "limits_s": [
+        0.0008,
+        0.0012
+      ]
+    }
+  ]
+}

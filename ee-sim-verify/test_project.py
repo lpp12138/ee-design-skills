@@ -28,6 +28,14 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_power_sequence(self):
+        check = dict(id="SEQ", tool="sequence", args=[str(POWER/"sequence.json")],
+                     metrics=[dict(path="delays.1.margin_s", unit="s")])
+        result, md = self.execute([check], code=1)
+        self.assertEqual(result["results"][0]["status"], "outside")
+        self.assertIn("io_fall → core_fall 超限 490 至 710 μs", md)
+        self.assertIn("core_rise → io_rise 满足 590 至 810 μs", md)
+
     def test_skew_uncertainty_alongside_scd_failure(self):
         check = dict(id="PAIR", name="pair", tool="skew",
                      args=[str(ROOT/"assets/skew.s4p"), "--ports", *"1234", "--bound-ps", "100",

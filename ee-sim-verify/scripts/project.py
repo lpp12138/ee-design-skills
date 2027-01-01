@@ -79,6 +79,7 @@ TOOLS = {
     "shunt": "ee-power-emi",
     "decap": "ee-power-emi",
     "hotplug": "ee-power-emi",
+    "sequence": "ee-power-emi",
     "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "emi_change": "ee-power-emi", "modes": "ee-power-emi", "rail": "ee-power-emi",
     "ringing": "ee-power-emi",
     "probe_delay": "ee-power-emi",
@@ -743,6 +744,17 @@ def markdown(report):
                 if "first" in case:
                     details += (f'，同工况首拍 {case["first"][key]["abs_pct"]:.5g}%'
                                 f'，稳态上升沿前 {case["pre_edge_mv"]:+.5g} mV')
+        if spec.get("tool") == "sequence" and "events" in row.get("data", {}):
+            data = row["data"]
+            for key, event in data["events"].items():
+                if event["reasons"]:
+                    details += f'<br>{cell(key)} {cell(", ".join(event["reasons"]))}'
+            for check in data["delays"]:
+                label = {"within":"满足", "over":"超限", "unconfirmed":"待复核"}[check["status"]]
+                details += f'<br>{cell(check["source"])} → {cell(check["destination"])} {label}'
+                if check["delay_s"]:
+                    low, high = check["delay_s"]
+                    details += f' {low*1e6:.6g} 至 {high*1e6:.6g} μs'
         if spec.get("tool") == "hotplug" and row.get("data", {}).get("criteria"):
             inputs = row["data"]["criteria"]
             for name, case in inputs.get("cases", {"输入": inputs}).items():
