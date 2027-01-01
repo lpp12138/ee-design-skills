@@ -1,0 +1,145 @@
+{
+  "title": "双端口参考面移动检查",
+  "checks": [
+    {
+      "id": "RAW1",
+      "name": "含夹具端口 1",
+      "tool": "tdr",
+      "evidence": "合成通道，125 MHz 步进，20 GHz 带宽",
+      "source": "示例阻抗 50 Ω ±5 Ω",
+      "args": [
+        "../../ee-pcb-layout/assets/channel.s2p",
+        "--port",
+        "1",
+        "--start-ns",
+        "0",
+        "--stop-ns",
+        "1",
+        "--tolerance-ohm",
+        "5"
+      ],
+      "metrics": [
+        {
+          "path": "minimum.ohm",
+          "label": "最低阻抗",
+          "unit": "Ω"
+        },
+        {
+          "path": "minimum.ns",
+          "label": "最低点时间",
+          "unit": "ns"
+        }
+      ]
+    },
+    {
+      "id": "BOARD1",
+      "name": "去除夹具端口 1",
+      "tool": "tdr",
+      "evidence": "合成通道，125 MHz 步进，20 GHz 带宽",
+      "source": "示例阻抗 50 Ω ±5 Ω",
+      "args": [
+        "--port",
+        "1",
+        "--start-ns",
+        "0",
+        "--stop-ns",
+        "1",
+        "--tolerance-ohm",
+        "5"
+      ],
+      "metrics": [
+        {
+          "path": "minimum.ohm",
+          "label": "最低阻抗",
+          "unit": "Ω"
+        },
+        {
+          "path": "minimum.ns",
+          "label": "最低点时间",
+          "unit": "ns"
+        }
+      ],
+      "input_from": "FIX"
+    },
+    {
+      "id": "RAW2",
+      "name": "含夹具端口 2",
+      "tool": "tdr",
+      "evidence": "合成通道，125 MHz 步进，20 GHz 带宽",
+      "source": "示例阻抗 50 Ω ±5 Ω",
+      "args": [
+        "../../ee-pcb-layout/assets/channel.s2p",
+        "--port",
+        "2",
+        "--start-ns",
+        "0",
+        "--stop-ns",
+        "1",
+        "--tolerance-ohm",
+        "5"
+      ],
+      "metrics": [
+        {
+          "path": "minimum.ohm",
+          "label": "最低阻抗",
+          "unit": "Ω"
+        },
+        {
+          "path": "minimum.ns",
+          "label": "最低点时间",
+          "unit": "ns"
+        }
+      ]
+    },
+    {
+      "id": "BOARD2",
+      "name": "去除夹具端口 2",
+      "tool": "tdr",
+      "evidence": "合成通道，125 MHz 步进，20 GHz 带宽",
+      "source": "示例阻抗 50 Ω ±5 Ω",
+      "args": [
+        "--port",
+        "2",
+        "--start-ns",
+        "0",
+        "--stop-ns",
+        "1",
+        "--tolerance-ohm",
+        "5"
+      ],
+      "metrics": [
+        {
+          "path": "minimum.ohm",
+          "label": "最低阻抗",
+          "unit": "Ω"
+        },
+        {
+          "path": "minimum.ns",
+          "label": "最低点时间",
+          "unit": "ns"
+        }
+      ],
+      "input_from": "FIX"
+    },
+    {
+      "id": "FIX",
+      "name": "去除端口 1 的匹配线",
+      "tool": "deembed",
+      "args": [
+        "../../ee-pcb-layout/assets/channel.s2p",
+        "--left",
+        "../../ee-rf/assets/fixture-100ps.s2p",
+        "--max-il-db",
+        "30"
+      ],
+      "evidence": "合成 100 ps 匹配夹具",
+      "source": "示例插损上限 30 dB",
+      "metrics": [
+        {
+          "path": "max_residual",
+          "label": "回代残差"
+        }
+      ]
+    }
+  ]
+}

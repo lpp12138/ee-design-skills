@@ -164,7 +164,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 用 TDR 定位阻抗变化
 
-[从 VNA 反射数据到时域阻抗](ee-rf/references/tdr.md) 支持 Touchstone、直流点处理、时间窗和距离估算。下图为合成阶梯线，绿色带是示例 50 Ω ±5 Ω 容差，连续超限区间约为 88–183 mm。教程另有公开实测数据的复跑步骤。
+[从 VNA 反射数据到时域阻抗](ee-rf/references/tdr.md) 支持 Touchstone、直流点处理、时间窗和距离估算。[双向去嵌示例](ee-sim-verify/assets/tdr-fixture.json)复核去掉单侧夹具后两端的反射位置。下图为合成阶梯线，绿色带是示例 50 Ω ±5 Ω 容差，连续超限区间约为 88–183 mm。教程另有公开实测数据的复跑步骤。
 
 ![阶梯线时域反射与超限区间](ee-rf/assets/step.svg)
 

@@ -242,7 +242,7 @@ def execute(tool, script, args, item, directory, record, cancel):
 LINKS = {"backdrill": (None, "stub_pair"), "stub_pair": ("--touchstone", "skew"),
          "staircase_plan": (None, "staircase"),
          "iq": ("--csv", "spectrum"),
-         "cascade": ("--export", "group_delay"), "deembed": ("--export", "group_delay"),
+         "cascade": ("--export", ("group_delay", "tdr")), "deembed": ("--export", ("group_delay", "tdr")),
          "osl": ("--export", "feed"),
          "pwm_table": (None, "pwm_trigger"),
          "feed": ("--export", "match_loss"), "norton": ("--export", "choke"), "modes": ("--csv", "choke"),
@@ -263,11 +263,16 @@ def index(report):
     return rows
 
 
+def compatible(link, tool):
+    targets = link[1]
+    return tool in targets if isinstance(targets, tuple) else tool == targets
+
+
 def source_id(item, specs):
     ref = item.get("input_from")
     if isinstance(ref, str) and ref in specs:
         link = LINKS.get(specs[ref].get("tool"))
-        if link and link[1] == item.get("tool"):
+        if link and compatible(link, item.get("tool")):
             return ref
     return None
 
@@ -380,7 +385,7 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
         if "input_from" in item:
             ref = item["input_from"]
             if (not isinstance(ref,str) or not inputs or ref not in inputs or ref not in previous
-                    or LINKS[previous[ref]["spec"]["tool"]][1] != tool):
+                    or not compatible(LINKS[previous[ref]["spec"]["tool"]], tool)):
                 raise ValueError(f"Missing or incompatible input_from: {ref}")
             if previous[ref]["status"] == "error":
                 raise ValueError(f"Cannot use {ref}: {previous[ref]['error']}")
@@ -439,9 +444,11 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
         if tool in ("stub_pair", "skew") and "input_from" in item and previous[ref]["incomplete"]:
             data["incomplete"] = True
             record["incomplete_from"] = ref
-        if tool == "group_delay" and "input_from" in item:
+        if tool in ("group_delay", "tdr") and "input_from" in item:
             parent = previous[ref]
             data["network_from"] = ref
+            if tool == "tdr":
+                data["file"] = ref
             if parent["incomplete"]:
                 record["incomplete_from"] = ref
                 data["incomplete"] = True
@@ -593,6 +600,14 @@ def markdown(report):
                         f'，复数误差超限 {diff["violations"]} 点')
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
+        if spec.get("tool") == "tdr" and "dc_method" in row.get("data", {}):
+            data = row["data"]
+            details += f'<br>端口 {data["port"]}，直流 {cell(data["dc_method"])}，窗函数 {cell(data["window"])}'
+            if data["interpolated_hz"]:
+                details += f'<br>含 {len(data["interpolated_hz"])} 个插值点，未计算时域阻抗'
+            else:
+                details += (f'<br>频率步进 {frequency_label(data["df_hz"])} Hz，'
+                            f'最大偏差位置 {data["worst"]["ns"]:.6g} ns')
         if spec.get("tool") == "group_delay" and "band" in row.get("data", {}):
             data = row["data"]
             band = data["band"]

@@ -83,3 +83,20 @@ class TdrTests(unittest.TestCase):
         self.assertIn("period", self.measure(stop=5, code=2))
         self.assertIn("already", self.measure("--extrapolate", code=2))
         self.assertIn("Port", self.measure("--port", "2", code=2))
+
+    def test_interpolated_point_invalidates_whole_transform(self):
+        path = self.base/"filled.s1p"
+        path.write_text("! ee-design-skills interpolated_hz 100000000\n"+STEP.read_text())
+        report = self.measure("--csv", "trace.csv", "--svg", "trace.svg", source=path, code=3)
+        self.assertEqual(report["reason"], "interpolated_spectrum")
+        self.assertEqual(report["interpolated_hz"], [1e8])
+        self.assertIsNone(report["maximum"])
+        self.assertFalse((self.base/"trace.csv").exists())
+        self.assertFalse((self.base/"trace.svg").exists())
+
+    def test_synthetic_dc_is_not_an_input_frequency(self):
+        path = self.base/"nodc.s1p"
+        path.write_text("# MHz S RI R 50\n"+"".join(f"{i*100} 0 0\n" for i in range(1, 33)))
+        for opts in (["--dc-gamma","0"], ["--extrapolate"]):
+            r = self.measure(*opts, source=path)
+            self.assertEqual(r["frequency_hz"], [i*1e8 for i in range(1, 33)])

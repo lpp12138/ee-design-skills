@@ -182,7 +182,7 @@ python3 ee-sim-verify/scripts/retest.py reports/grid-a.json --align-with reports
 
 | 来源 | 接收方 | 自动传递的数据 |
 |---|---|---|
-| cascade 或 deembed | group_delay | 级联或去嵌的 S2P，含插值频点标记。接收方省略第一个文件参数 |
+| cascade 或 deembed | group_delay 或 tdr | 级联或去嵌的 S2P，含插值频点标记。接收方省略第一个文件参数 |
 | osl | feed | 校准面完整 S1P。接收方从馈线 S2P 参数开始填写，省略第一个 S1P 参数 |
 | feed | match_loss | 馈点复反射及误差圆盘。接收方保留配置文件并省略 --load 和 --feed-report。源端无法恢复完整数据时不回退到示例负载。报告以 export_s1p 保存标称结果 |
 | norton | choke | 参考端接的直通复电压、负载和逐频源阻抗或完整导纳矩阵 |
@@ -201,6 +201,8 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/network-delay.json
 合成级联网络的最差插损约 5.42 dB，满足 6 dB 预算，时延峰峰值却约为 0.286 ns，超过 0.2 ns。另一组双夹具数据去嵌后滤波器的峰峰值接近零。完整计划预期三项满足、一项超限，退出码 1。样例的相位误差为假设值，实测时应包含夹具模型与去嵌引入的误差。
 
 上游插损超限不会自动判定时延失败。上游证据不全会传给时延项，已经确认的超限仍会保留。已标记的插值点不计入直接采样覆盖，跨越该点的窗口也无法用于验收。详见[群时延的数据来源](../../ee-rf/references/group_delay.md#级联和去嵌数据的来源)。
+
+同一 S2P 可以供群时延和双向 TDR 共用。参见[去嵌前后的参考面检查](../../ee-rf/references/tdr.md#去嵌前后从两端复核参考面)。TDR 的 sweep 只统计输入文件的频点，插值点或后补的直流点不能满足直接采样要求。
 
 ### 复跑校准、去嵌和匹配
 
@@ -267,7 +269,7 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json \
 - required_hz 和 max_gap_hz 可只用其一。最大间隔只检查相邻点，至少需要两个原始点。要保证两端覆盖，显式列出带边。tolerance_hz 为匹配必测点时允许的绝对频差，默认 0。每个原始点最多匹配一个不同的目标频率。
 - JSON 的 coverage.hz 记录实际分析频率。级联、去嵌入和换能增益的 interpolated_hz 分别记录各级或各输入插值的频率。只要任一输入在该处做了插值，该点就不能满足直接采样要求，也不能用来缩短原始点间隔。direct_count 只反映提供给工具的数据，无法识别仪器内部处理或上游已完成的插值。
 - missing_hz 列出未命中的目标，excess_gaps 列出过大的相邻间隔。已知超限保留，另注覆盖不全。仅有覆盖缺口时判定证据不足。报告对比会检查完整频率序列、插值位置与 sweep 条件，任何变化都会停止对该项计算改善量，即使两版极值相近。
-- 支持 check 的 rf 和 emi 模式、skew、group_delay、edge、xtiming、match、match_loss、cascade、deembed、osl、feed、passivity、stability、transducer、coupling、prescan、modes、insertion、interaction、norton 和 choke。modes 和 prescan 使用可评估频点，norton 使用通过独立验证的点，choke 使用参与预测的点。通用 SPICE 结果的横轴可能是时间，不能直接套用此规则。
+- 支持 check 的 rf 和 emi 模式、skew、group_delay、tdr、edge、xtiming、match、match_loss、cascade、deembed、osl、feed、passivity、stability、transducer、coupling、prescan、modes、insertion、interaction、norton 和 choke。modes 和 prescan 使用可评估频点，norton 使用通过独立验证的点，choke 使用参与预测的点。通用 SPICE 结果的横轴可能是时间，不能直接套用此规则。
 
 ### 双端口群时延验收
 

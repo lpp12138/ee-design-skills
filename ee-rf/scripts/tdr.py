@@ -12,6 +12,8 @@ import tempfile
 import numpy as np
 import skrf
 
+from cascade import interpolated
+
 
 def reflection(a):
     data = skrf.Network(str(a.file))
@@ -45,7 +47,7 @@ def reflection(a):
             raise ValueError("Supply a real --dc-gamma or explicitly choose --extrapolate")
     else:
         raise ValueError("Low-pass TDR requires DC or a sweep beginning at one frequency step")
-    return net, z0, df, method
+    return net, z0, df, method, f.tolist()
 
 
 def excursions(x, y, z, target, tolerance, z0, vf):
@@ -75,7 +77,7 @@ def excursions(x, y, z, target, tolerance, z0, vf):
 
 
 def analyze(a):
-    net, z0, df, method = reflection(a)
+    net, z0, df, method, frequencies = reflection(a)
     target = a.target_ohm if a.target_ohm is not None else z0
     if not np.isfinite([a.start_ns, a.stop_ns, target]).all() or target <= 0:
         raise ValueError("Expected a positive target and finite gate")
@@ -85,6 +87,14 @@ def analyze(a):
         raise ValueError("Velocity factor must be in (0,1]")
     if a.tolerance_ohm is not None and not 0 <= a.tolerance_ohm < np.inf:
         raise ValueError("Expected finite nonnegative tolerance")
+    marked = sorted(interpolated(a.file, frequencies))
+    if marked:
+        # Every transform sample depends on the complete spectrum.
+        return dict(file=a.file.name, port=a.port, z0_ohm=z0, frequency_hz=frequencies,
+                    interpolated_hz=marked, gate_ns=[a.start_ns, a.stop_ns], window=a.window,
+                    dc_method=method, samples=0, minimum=None, maximum=None, worst=None,
+                    max_deviation_ohm=None, margin_ohm=None, violations=None, excursions=None,
+                    sampled_status="unconfirmed", incomplete=True, reason="interpolated_spectrum")
     t, rho = net.step_response(window=None if a.window == "rect" else a.window, pad=0)
     times = t * 1e9
     gate = (times >= a.start_ns) & (times <= a.stop_ns)
@@ -103,6 +113,7 @@ def analyze(a):
                     mm=float(distance[i]) if distance is not None else None)
 
     report = dict(file=a.file.name, port=a.port, z0_ohm=z0, target_ohm=target,
+                  frequency_hz=frequencies, interpolated_hz=[],
                   tolerance_ohm=a.tolerance_ohm, vf=a.vf, window=a.window,
                   dc_method=method, dc_gamma=float(net.s[0, 0, 0].real),
                   df_hz=float(df), max_hz=float(net.f[-1]), period_ns=float(1e9/df),
@@ -155,7 +166,7 @@ def main():
     try:
         result = analyze(args)
         print(json.dumps(result, indent=2, allow_nan=False, ensure_ascii=False))
-        return int(result["sampled_status"] == "over")
+        return {"unconfirmed": 3, "over": 1}.get(result["sampled_status"], 0)
     except (OSError, ValueError, TypeError, IndexError, NotImplementedError, ArithmeticError) as exc:
         p.error(str(exc))
 

@@ -34,7 +34,7 @@ uv run scripts/tdr.py assets/step.s1p --start-ns 0 --stop-ns 4 \
 - Hamming 窗下，计算得到约 75.08 Ω 的峰值。按 55 Ω 上限检测到的连续异常区间约为 0.976–2.029 ns，对应 87.8–182.5 mm。峰值位置约为 98 mm。定位界面时还要看边沿和平台，阈值交点随带宽和判据变化。
 - --port 从 1 开始，默认读取 S11。默认目标为该端口的参考阻抗。--window 可选 hamming、hann、rect，rect 表示不加权。只取非负时间，--stop-ns 必须小于重复周期的一半，窗内至少有两个采样点。仅当给定 --vf 才输出距离。
 - CSV 记录时间、反射系数、表观阻抗和估计距离。excursions 按方向分组连续越限点，在相邻点之间按反射系数线性插值求阈值交点。start_clipped 或 stop_clipped 为真表示相应边界仅是观测范围，完整异常区间未知。若窗内 |ρ| ≥ 1，需复核直流值、强反射和振铃，工具不输出有限正阻抗结果。
-- 返回 0 表示窗内采样满足容差或未指定容差（unrated），1 表示至少一个采样超限，2 表示输入或计算错误。项目计划可使用工具名 tdr 读取 maximum.ohm、minimum.ohm、worst.ns、max_deviation_ohm 等字段。仅在确有异常时才存在相应的 excursions 列表项。
+- 返回 0 表示窗内采样满足容差或未指定容差（unrated），1 表示至少一个采样超限，2 表示输入或计算错误，3 表示存在已标记的插值点，无法按原始网格验收。项目计划可使用工具名 tdr 读取 maximum.ohm、minimum.ohm、worst.ns、max_deviation_ohm 等字段。仅在确有异常时才存在相应的 excursions 列表项。
 
 ## 复跑公开实测阶梯微带线
 
@@ -46,3 +46,21 @@ uv run scripts/tdr.py P1-MSL_Stepped_140-P2.s2p --port 1 --extrapolate \
 ```
 
 --extrapolate 调用 scikit-rf 的 extrapolate_to_dc(kind="linear")。若有已知直流值则改用 --dc-gamma 加实数值。仅允许在缺少一个直流点时使用其中一项。原样例外推 Γ(0) 约 0.00212。所选时间窗包含 41 个点，最低约 24.74 Ω（0.80 ns），最高约 65.90 Ω（1.05 ns）。逐点与原教程相同处理流程比对，时间与阻抗一致。这是对软件处理流程的复核，不能直接把表观阻抗极值当作各段的截面阻抗。
+
+
+## 去嵌前后从两端复核参考面
+
+在仓库根目录运行[双向 TDR 计划](../../ee-sim-verify/assets/tdr-fixture.json)。它用[合成通道](../../ee-pcb-layout/assets/channel.s2p)作为含夹具的网络，端口 1 的 180 ps 匹配线中有 100 ps 被定义为[夹具](../assets/fixture-100ps.s2p)。两端分别检查去嵌前后的反射，使用相同的 125 MHz 步进、20 GHz 带宽、Hamming 窗和 0–1 ns 时间门。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/tdr-fixture.json --jobs 2 --out reports/tdr-fixture
+```
+
+| 观测端口 | 去嵌前最低阻抗位置 | 去嵌后最低阻抗位置 |
+| --- | ---: | ---: |
+| 1 | 0.39875 ns | 0.19938 ns |
+| 2 | 0.32399 ns | 0.32399 ns |
+
+端口 1 到不连续处的往返时间减少约 200 ps，剩余偏差小于一个时域采样间隔。端口 2 看到的远端仍是匹配负载。四条曲线都不满足演示容差 50 ±5 Ω，整份计划预期退出 1。这个位置是窗内最低阻抗的采样时刻，不能直接当成几何界面。实际夹具的反射和损耗可能改变波形。
+
+**频点证据。** 每个时域采样都依赖整个频谱。输入含本仓库[插值标记](group_delay.md#级联和去嵌数据的来源)时，报告给出 interpolated_hz 和 interpolated_spectrum，阻抗字段为空，不生成或覆盖 CSV、SVG。复跑前留意旧输出。第三方文件没有标记时仍需查采集记录。项目 sweep 检查原文件频点，指定或外推的直流值不会满足 required_hz 中的 0 Hz 要求。
