@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[2]
 TOOLS = {
     "skew": "ee-sim-verify",
     "check": "ee-sim-verify", "match": "ee-rf", "cascade": "ee-rf", "deembed": "ee-rf", "tdr": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
-    "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "stubs": "ee-pcb-layout", "i2c": "ee-pcb-layout",
+    "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "stubs": "ee-pcb-layout", "backdrill": "ee-pcb-layout", "i2c": "ee-pcb-layout",
     "coupon": "ee-pcb-layout",
     "strobe": "ee-pcb-layout", "spi": "ee-pcb-layout",
     "weave_fit": "ee-pcb-layout",

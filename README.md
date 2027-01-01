@@ -100,7 +100,7 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 ## 核对信号换层时的回流路径
 
-[过孔残桩示例](ee-pcb-layout/references/stubs.md) 从 KiCad 走线端点提取未用孔段。1.4 mm 开路残桩在 ngspice 理想传输线模型中产生 26.767 GHz 陷波，计入制造和介电参数余量后估计下界为 24.614 GHz。
+[过孔残桩示例](ee-pcb-layout/references/stubs.md) 从 KiCad 走线端点提取未用孔段。1.4 mm 开路残桩在 ngspice 理想传输线模型中产生 26.767 GHz 陷波，计入制造和介电参数余量后估计下界为 24.614 GHz。[背钻控深示例](ee-pcb-layout/references/stubs.md#核对背钻深度窗口) 计算同侧多孔共用的深度范围，区分公差冲突和设备步进不匹配。
 
 [四层板示例](ee-pcb-layout/references/guide.md#核对换层回流过孔) 在 KiCad DRC 通过后仍有一个换层点超出项目设定的 1.5 mm 搜索半径。工具逐孔报告距离、层跨度和孔环与两侧地铜的重叠面积，可选读入 DRC 报告排除孤岛。
 

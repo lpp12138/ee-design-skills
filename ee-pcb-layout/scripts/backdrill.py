@@ -1,0 +1,119 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["sexpdata", "shapely>=2"]
+# ///
+"""Screen shared backdrill depths for selected through vias. No machine output."""
+import argparse
+import json
+from decimal import Decimal
+from pathlib import Path
+
+import sexpdata
+import stubs
+
+SCALE = 1_000_000
+
+
+def nm(value):
+    if type(value) not in (int, float, Decimal):
+        raise ValueError("Expected numeric millimetres")
+    value = Decimal(str(value))
+    if not value.is_finite() or abs(value) > 1_000_000 or value.as_tuple().exponent < -6:
+        raise ValueError("Expected finite mm within ±1000000 with at most six decimal places")
+    return int(value * SCALE)
+
+
+def location(row):
+    xy = row["at_mm"]
+    if not isinstance(xy, list) or len(xy) != 2 or not isinstance(row["net"], str):
+        raise ValueError("Expected net and [x,y] coordinate")
+    return row["net"], nm(xy[0]), nm(xy[1])
+
+
+def window(rows, step, drill):
+    # Require positive engagement even at the shallowest drill corner.
+    low = max(drill + 1, max(row["low"] for row in rows))
+    high = min(row["high"] for row in rows)
+    first, last = (low + step - 1) // step, high // step
+    result = dict(lower_mm=low/SCALE, upper_mm=high/SCALE,
+                  grid_count=max(0, last-first+1), candidate_mm=None)
+    if first > last:
+        return dict(result, status="infeasible",
+                    reason="empty_window" if low > high else "off_grid")
+    # Nearest grid point to the interval midpoint, prefer shallower at ties.
+    depth = ((low + high + step - 1) // (2 * step)) * step
+    return dict(result, status="feasible", candidate_mm=depth/SCALE,
+                margin_mm=min(depth-low, high-depth)/SCALE)
+
+
+def analyze(board, stack, plan):
+    if set(plan) != {"layer_tolerance_mm", "drill_tolerance_mm", "min_residual_mm",
+                     "max_residual_mm", "step_mm", "groups"}:
+        raise ValueError("Unexpected or missing plan fields")
+    baseline = stubs.analyze(board, stack)
+    vias = {}
+    for via in baseline["vias"]:
+        vias.setdefault(location(via), []).append(via)
+    z = {k: nm(v) for k, v in stack["depth_mm"].items()}
+    layer, drill, minimum, maximum, step = [nm(plan[key]) for key in (
+        "layer_tolerance_mm", "drill_tolerance_mm", "min_residual_mm", "max_residual_mm", "step_mm")]
+    if min(layer, drill) < 0 or not 0 < minimum <= maximum or step <= 0:
+        raise ValueError("Check tolerances, positive residual limits and positive grid step")
+    error = layer + drill
+    groups = plan["groups"]
+    if not isinstance(groups, list) or not groups:
+        raise ValueError("Provide at least one depth group")
+    seen, output = set(), []
+    for group in groups:
+        if set(group) != {"side", "targets"}:
+            raise ValueError("Expected side and targets")
+        side, targets = group["side"], group["targets"]
+        if side not in ("top", "bottom") or not isinstance(targets, list) or not targets:
+            raise ValueError("Expected top or bottom and nonempty targets")
+        rows = []
+        for target in targets:
+            if set(target) != {"net", "at_mm", "must_not_cut"}:
+                raise ValueError("Expected net, at_mm and must_not_cut")
+            key = location(target)
+            if (side, key) in seen:
+                raise ValueError(f"Repeated via end {key} {side}")
+            seen.add((side, key))
+            matches = vias.get(key, [])
+            if len(matches) != 1 or matches[0]["span"] != ["F.Cu", "B.Cu"]:
+                raise ValueError(f"Expected one selected through via at {key}")
+            stub = next((s for s in matches[0]["stubs"] if s["side"] == side), None)
+            if not stub or stub["from_layer"] != target["must_not_cut"]:
+                raise ValueError(f"Cannot confirm stub and protected layer at {key} {side}")
+            length = abs(z[stub["to_layer"]] - z[stub["from_layer"]])
+            rows.append(dict(net=key[0], at_mm=matches[0]["at_mm"], must_not_cut=stub["from_layer"],
+                             original_mm=length/SCALE, low=length+error-maximum, high=length-error-minimum))
+        result = window(rows, step, drill)
+        for row in rows:
+            lo, hi = row.pop("low"), row.pop("high")
+            row["depth_bounds_mm"] = [lo/SCALE, hi/SCALE]
+            if result["candidate_mm"] is not None:
+                depth = nm(result["candidate_mm"])
+                row["residual_range_mm"] = [(hi+minimum-depth)/SCALE, (lo+maximum-depth)/SCALE]
+        output.append(dict(result, side=side, targets=rows))
+    failures = sum(g["status"] == "infeasible" for g in output)
+    return dict(sampled_status="over" if failures else "within", groups=output, infeasible_groups=failures, combined_tolerance_mm=error/SCALE,
+                baseline_status=baseline["sampled_status"], baseline_violations=baseline["violations"],
+                scope="selected_depth_windows_only")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("board", "stack", "plan"):
+        parser.add_argument(name, type=Path)
+    args = parser.parse_args()
+    try:
+        board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
+        if str(board[0]) != "kicad_pcb":
+            raise ValueError("Expected kicad_pcb")
+        result = analyze(board, json.loads(args.stack.read_text(encoding="utf-8-sig")),
+                         json.loads(args.plan.read_text(encoding="utf-8-sig"), parse_float=Decimal))
+        print(json.dumps(result, indent=2, allow_nan=False, ensure_ascii=False))
+    except (ValueError, OSError, KeyError, TypeError, IndexError, ArithmeticError, AssertionError,
+            AttributeError, sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
+        parser.error(str(exc))
+    raise SystemExit(int(bool(result["infeasible_groups"])))

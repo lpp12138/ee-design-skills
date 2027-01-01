@@ -109,3 +109,24 @@ uv run ee-rf/scripts/cascade.py ee-pcb-layout/assets/stub-fine.s2p ee-pcb-layout
 ```
 
 该文件在 21.75 GHz 的单段插损约 47.88 dB。把两个相同网络直接连接，计入端口间多次反射后，该点插损约 98.56 dB。这个级联练习假设两段只通过端口相连，忽略实际相邻结构间的电磁耦合。数值仅复现这份采样文件，不能据此推断实际板的陷波深度。
+
+## 核对背钻深度窗口
+
+先按 [Cadence 背钻制造交接指南第 12 页](https://www.cadence.com/content/dam/cadence-www/global/en_US/documents/tools/pcb-design-analysis/pcb-west-2016-40-managing-backdrill-cp.pdf#page=12) 确认禁止切入层、钻削路径和避铜。下列数据是教学假设。请板厂确认从入钻面到需保护铜面的距离基准，以及刀尖形状折算后的有效去镀铜深度。若叠层数据只有铜层中心坐标，先换算或把偏差计入公差。
+
+在仓库根目录执行以下命令。
+
+```sh
+cd ee-pcb-layout
+uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/backdrill.json
+```
+
+每个 groups 元素代表一次共用深度的评审。按 side 指定 top 或 bottom，targets 内逐个填写 net、板坐标 at_mm 和 must_not_cut。工具只接受叠层文件 nets 中能从走线端点确认的通孔残桩。必须单独核实焊盘、铺铜、测试点、分支、连接器插针和其他机械要求。不可把评审输出直接下发钻机。
+
+设 L 为入钻侧外铜到禁止切入层的距离，D 为名义有效深度。取最坏误差 E = layer_tolerance_mm + drill_tolerance_mm。两项分别为该距离和有效控深的双向绝对误差上界。原板陷波筛查的 extra_length_mm 不参与本计算。若板厂已给出合并误差，只计一次。
+
+- 剩余长度范围为 [L − D − E, L − D + E]。要落在 [min_residual_mm, max_residual_mm] 内，D 至少为 L + E − max_residual_mm，至多为 L − E − min_residual_mm。
+- 对同组所有孔取交集，要求最浅实际深度至少 1 nm。按从零起算的 step_mm 取整，选最接近交集中点的档位，平局选较浅者。输入毫米数最多六位小数。
+- 样例 DP 在 (15, 10) 从底面到 In1.Cu 为 1.4 mm。误差合计 0.075 mm，要求保留 0.10～0.30 mm，得到 1.175～1.225 mm。0.01 mm 步进下有五档，候选 1.20 mm 对应保留 0.125～0.275 mm。用试板切片验证两端余量，再检查实测通道响应。
+
+退出 0 仅表示所选组的深度有解。退出 1 时查看 empty_window（连续区间无解）或 off_grid（区间没有可用档位）。退出 2 表示输入或选孔无法确认。项目计划中用 backdrill 工具传入上述三个路径，另设 stubs 检查原板。示例 baseline_status 仍为 over。此处不检查刀径、横向偏移、其他铜形和钻后电性能。
