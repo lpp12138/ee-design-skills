@@ -13,6 +13,7 @@ import tempfile
 
 import sexpdata
 from coupled_load import compare, loads, probe_columns, probe_summary, write_comparison
+from coupled_scope import capture, write_samples
 from coupled_wave import excursions, plot
 from crosstalk import analyze
 from kicad_routes import children, field
@@ -217,6 +218,12 @@ quit
     if grounds:
         offset = 5+int(bool(pin_probe))+2*int(bool(quiet))
         report["probe_readings"] = probe_summary(rows, grounds, offset)
+        limits = {"victim_near": cfg["next_limit_mv"], "victim_far": cfg["fext_limit_mv"]}
+        for i, port in enumerate(grounds):
+            probe = model["probes"][port]
+            if "scope" in probe:
+                scope = capture(rows, offset+1+2*i, probe["scope"], limits.get(port))
+                report["probe_readings"][port]["scope"] = scope
     if pin_probe:
         report["pin_min_v"] = min(row[5] for row in rows)
         report["pin_max_v"] = max(row[5] for row in rows)
@@ -249,6 +256,8 @@ def encode(result):
 def save(folder, result, circuit, wave):
     output = encode(result)
     folder.mkdir(exist_ok=True)
+    if any("scope" in p for p in result.get("probe_readings", {}).values()):
+        write_samples(folder/"scope.csv", result, wave)
     plot(folder/"wave.svg", result, wave)
     (folder/"pair.cir").write_text(circuit)
     (folder/"report.json").write_text(output+"\n")

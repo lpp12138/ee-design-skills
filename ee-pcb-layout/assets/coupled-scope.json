@@ -1,0 +1,6 @@
+{
+  "victim_far": {
+    "pf": 0.5, "ohm": 1000000,
+    "scope": {"bandwidth_ghz": 4, "sample_gsps": 5, "phases_ps": [0, 40, 80, 120, 160]}
+  }
+}

@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from xml.etree import ElementTree
 
+from scripts.coupled_scope import capture
 from scripts.coupled_sweep import intersect, valid_centers, window_minimum
 from scripts.coupled_wave import envelope, excursions
 
@@ -484,6 +485,45 @@ class CoupledTests(unittest.TestCase):
                                    float(r["fext_mv"]), places=9)
         self.assertIn("Tip − ground", (folder/"wave.svg").read_text())
         self.assertIn("Lreturn_victim_far", (folder/"pair.cir").read_text())
+
+    def test_scope_peak_between_knots(self):
+        # Unit time constant, triangular input, stationary point on falling ramp.
+        scope = dict(bandwidth_ghz=1000/(2*math.pi), sample_gsps=500, phases_ps=[0, 1])
+        result = capture([(0, 0), (1, 1), (2, 0)], 1, scope)
+        turn = math.log(2-math.exp(-1))
+        self.assertAlmostEqual(result["filtered_peak_ps"], 1+turn)
+        self.assertAlmostEqual(result["filtered_peak_mv"], 1-turn)
+        self.assertAlmostEqual(result["phases"][1]["peak_mv"], math.exp(-1))
+        self.assertEqual([r["count"] for r in result["phases"]], [2, 1])
+
+    def test_invalid_scope(self):
+        for patch in (dict(bandwidth_ghz=True), dict(sample_gsps=0), dict(phases_ps=[]),
+                      dict(phases_ps=[0, 0]), dict(phases_ps=[100]), dict(phases_ps=[-1]),
+                      dict(sample_gsps=1e10), dict(bandwidth_ghz=1e308), dict(other=1)):
+            spec = dict(bandwidth_ghz=4, sample_gsps=10, phases_ps=[0])
+            spec.update(patch)
+            with self.assertRaises(ValueError):
+                capture([(0, 0), (100, 1)], 1, spec)
+
+    def test_scope_missed_peak(self):
+        board = (ROOT/"assets/coupled-route.kicad_pcb").read_text()
+        self.cfg = json.loads((ROOT/"assets/coupled-load.json").read_text())
+        spec = json.loads((ROOT/"assets/coupled-route.json").read_text())
+        probe = json.loads((ROOT/"assets/coupled-scope.json").read_text())
+        report = self.run_case(board=board, sweep=spec, probe=probe, out=True)
+        case = report["probe_comparison"]["cases"][2]["fext"]
+        scope = case["scope"]
+        self.assertLess(case["bare_margin_mv"], 0)
+        self.assertTrue(scope["filtered_over"])
+        self.assertEqual(scope["over_phases_ps"], [0, 80, 120, 160])
+        self.assertAlmostEqual(scope["filtered_peak_mv"], -32.5, delta=.3)
+        self.assertAlmostEqual(scope["min_abs_peak_mv"], 13.14, delta=.3)
+        with (self.path/"sim/probed/case-003/scope.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        for phase in scope["phases"]:
+            samples = [r for r in rows if float(r["phase_ps"]) == phase["phase_ps"]]
+            self.assertEqual(len(samples), phase["count"])
+            self.assertEqual(max((float(r["scope_mv"]) for r in samples), key=abs), phase["peak_mv"])
 
     def test_multiple_probes_and_resistive_return(self):
         probe = {"victim_far": dict(pf=1, ohm=1e6, ground_nh=5),

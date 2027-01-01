@@ -27,7 +27,7 @@ def loads(cfg, receiver, near, far):
             continue
         spec = probes[port]
         if (not isinstance(spec, dict)
-                or set(spec)-{"ground_nh", "ground_ohm"} != {"pf", "ohm"}):
+                or set(spec)-{"ground_nh", "ground_ohm", "scope"} != {"pf", "ohm"}):
             raise ValueError("Each probe requires pf and ohm")
         pf, ohm = number(spec["pf"]), number(spec["ohm"])
         if ohm <= 0:

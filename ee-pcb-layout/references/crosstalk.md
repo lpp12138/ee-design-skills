@@ -450,4 +450,19 @@ uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/coupled-route.kicad
 
 probe-comparison.csv 中 changed 比较未接探头与加载后焊盘的判定。对受扰线探头，disagrees_with_pad 比较探头两端读数与加载后焊盘的判定。本例中，焊盘仍超出 20 mV 限值，探头两端读数却未越界，前者为 False，后者为 True。选型与退出码仍由未接探头的设计决定。
 
-探头两端电压尚未经过仪器前端。该模型不包含多个探头共用地线的耦合、外部磁场拾取、传输电缆及示波器带宽。请用实际接地结构复测，并检查延长观察时间后振铃峰值是否稳定。
+默认输出的探头两端电压尚未经过仪器前端。该模型不包含多个探头共用地线的耦合、外部磁场拾取、传输电缆及示波器带宽。请用实际接地结构复测，并检查延长观察时间后振铃峰值是否稳定。
+
+## 示波器采样会漏掉多少串扰
+
+在 ee-pcb-layout 目录运行以下合成示例。未接探头时已有越限，预期退出码为 1。
+
+```sh
+uv run scripts/coupled.py assets/coupled-route.kicad_pcb assets/coupled-load.json \
+  --probe assets/coupled-scope.json --sweep assets/coupled-route.json --out capture
+```
+
+查看 capture/probed/case-003/scope.csv。探头两端峰值约 −37.74 mV，经 4 GHz 单极点低通后为 −32.50 mV。5 GS/s 下每 200 ps 取一个点。相对源边沿偏移 40 ps 时只记录到 −13.14 mV，偏移 120 ps 时则记录到 −31.91 mV。只看第一条记录会漏掉超过 20 mV 的串扰。
+
+在探头配置的 scope 中设置 bandwidth_ghz、sample_gsps 和 phases_ps。相位从源边沿起点算起，须互异且在一个采样周期内。前端从首点稳态开始，按分段线性输入求解一阶响应，连续峰值搜索包含区间内部极值。报告中的 over_phases_ps 只列出给定相位中越限的记录，不能推算漏检概率。采样结果不参与设计判定。
+
+该近似未包含实际仪器的幅相响应、量化、噪声或时基抖动。实测时请改变时基与触发位置，核对实际采样率并保留原始波形。
