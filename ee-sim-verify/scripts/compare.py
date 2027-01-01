@@ -41,7 +41,8 @@ def definition(row):
     iq = row.get("data", {}) if spec.get("tool") == "iq" else {}
     fmt = iq.get("sigmf", {})
     staircase = row.get("data", {}) if spec.get("tool") == "staircase" else {}
-    return dict(staircase_statistics=staircase.get("statistics"),
+    plan = row.get("data", {}) if spec.get("tool") == "staircase_plan" else {}
+    return dict(staircase_plan=plan.get("criteria"), staircase_statistics=staircase.get("statistics"),
                 iq_criteria=iq.get("criteria"), iq_samples=iq.get("samples"),
                 iq_format=[fmt.get(k) for k in ("datatype", "channels", "capture", "channel", "segment_start")],
                 spectrum_criteria=spectrum.get("criteria"), spectrum_mode=spectrum.get("input_mode"),

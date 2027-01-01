@@ -67,6 +67,7 @@ TOOLS = {
     "psrr": "ee-analog-precision",
     "aliasing": "ee-analog-precision",
     "noise": "ee-analog-precision",
+    "staircase_plan": "ee-analog-precision",
     "staircase": "ee-analog-precision",
     "histogram": "ee-analog-precision",
     "norton": "ee-power-emi",
