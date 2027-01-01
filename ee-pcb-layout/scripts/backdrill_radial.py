@@ -54,20 +54,40 @@ def copper(board, names, layer):
     return obstacles, sorted(set(unknown))
 
 
-def screen(board, result, spec, nm):
-    fields = ("barrel_outer_max_mm", "tool_diameter_mm", "diameter_tolerance_mm",
-              "barrel_offset_mm", "copper_offset_mm", "clearance_mm")
-    if set(spec) != set(fields):
-        raise ValueError(f"Expected radial fields {fields}")
-    barrel, tool, tol, offset, registration, clearance = (nm(spec[k]) for k in fields)
-    if min(tol, offset, registration, clearance) < 0 or tool <= tol or barrel <= 0:
-        raise ValueError("Check positive diameters and nonnegative radial allowances")
-    removal = (tool-tol-barrel-2*offset)/2e6
-    keepout = (tool+tol+2*(registration+clearance))/2e6
+def candidates(spec, nm):
+    shared = ("barrel_outer_max_mm", "barrel_offset_mm", "copper_offset_mm", "clearance_mm")
+    dimensions = {"tool_diameter_mm", "diameter_tolerance_mm"}
+    catalog = "tools" in spec
+    if set(spec) != set(shared) | ({"tools"} if catalog else dimensions):
+        raise ValueError("Provide either one diameter and tolerance or a tools list with shared allowances")
+    barrel, offset, registration, clearance = (nm(spec[k]) for k in shared)
+    if min(offset, registration, clearance) < 0 or barrel <= 0:
+        raise ValueError("Expected positive barrel diameter and nonnegative allowances")
+    entries = spec["tools"] if catalog else [dict(id="single", **{k: spec[k] for k in dimensions})]
+    if not isinstance(entries, list) or not entries:
+        raise ValueError("Expected nonempty tools list")
+    tools = {}
+    for entry in entries:
+        if not isinstance(entry, dict) or set(entry) != dimensions | {"id"}:
+            raise ValueError("Each tool requires id, tool_diameter_mm and diameter_tolerance_mm")
+        key = entry["id"]
+        if not isinstance(key, str) or not key.strip() or key != key.strip() or key in tools:
+            raise ValueError("Expected unique nonempty tool IDs without outer whitespace")
+        tool, tol = nm(entry["tool_diameter_mm"]), nm(entry["diameter_tolerance_mm"])
+        if not 0 <= tol < tool:
+            raise ValueError("Check diameter and diameter tolerance")
+        tools[key] = dict(id=key, tool_diameter_mm=tool/1e6, diameter_tolerance_mm=tol/1e6,
+                          removal_margin_mm=(tool-tol-barrel-2*offset)/2e6,
+                          keepout_radius_mm=(tool+tol+2*(registration+clearance))/2e6)
+    return barrel, list(tools.values())
+
+
+def geometry(board, result, barrel, max_keepout, nm):
+    """Measure once per site. Retain nearest copper and potential conflicts only."""
     names = {v[1]: v[2] for v in children(board, "net") if len(v) >= 3}
     stack = [v[1] for v in field(board, "layers") if str(v[1]).endswith(".Cu")]
     cache = {}
-    failures, incomplete = 0, False
+    sites = []
     for group in result["groups"]:
         order = stack if group["side"] == "top" else stack[::-1]
         for row in group["targets"]:
@@ -88,21 +108,59 @@ def screen(board, result, spec, nm):
                     if item["kind"] == "via" and point(shape["center_mm"]) == point(xy):
                         continue
                     distance = site_distance(shape, xy) if radius is None else origin.distance(shape) - radius
-                    margin = distance - keepout
-                    if not math.isfinite(margin):
+                    if not math.isfinite(distance):
                         raise ValueError("Invalid copper distance")
-                    if abs(margin) < 1e-12:
-                        margin = 0.
-                    finding = dict(item, margin_mm=margin)
-                    if nearest is None or margin < nearest["margin_mm"]:
+                    finding = dict(item, distance_mm=distance)
+                    if nearest is None or distance < nearest["distance_mm"]:
                         nearest = finding
-                    if margin < 0:
+                    if distance < max_keepout:
                         hits.append(finding)
-            failed = removal < 0 or bool(hits)
-            failures += int(failed)
-            incomplete |= bool(unknown)
-            row["radial"] = dict(layers=layers, nearest=nearest, conflicts=hits, unresolved=unknown,
-                                 status="over" if failed else "unconfirmed" if unknown else "within")
+            sites.append((row, layers, unknown, nearest, hits))
+    return sites
+
+
+def margin(distance, radius):
+    delta = distance - radius
+    return 0. if abs(delta) < 1e-12 else delta
+
+
+def screen(board, result, spec, nm):
+    barrel, tools = candidates(spec, nm)
+    sites = geometry(board, result, barrel, max(t["keepout_radius_mm"] for t in tools), nm)
+    incomplete = any(site[2] for site in sites)
+    closest = min((s for s in sites if s[3]), key=lambda s: s[3]["distance_mm"], default=None)
+    if closest:
+        row, _, _, nearest, _ = closest
+        result["limiting_copper"] = dict(target_net=row["net"], target_at_mm=row["at_mm"], **nearest)
+    for tool in tools:
+        gap = margin(closest[3]["distance_mm"], tool["keepout_radius_mm"]) if closest else None
+        removal = tool["removal_margin_mm"]
+        reasons = []
+        if removal < 0:
+            reasons.append("barrel")
+        if gap is not None and gap < 0:
+            reasons.append("copper")
+        tool.update(copper_margin_mm=gap, worst_margin_mm=min(removal, gap) if gap is not None else removal,
+                    failures=reasons, status="over" if reasons else "unconfirmed" if incomplete else "within")
+    # Break numerical ties by smaller nominal diameter, then stable tool ID.
+    best = min(tools, key=lambda t: (-round(t["worst_margin_mm"], 12), t["tool_diameter_mm"], t["id"]))
+    if "tools" in spec:
+        result.update(tools=tools, evaluated_tool=best["id"],
+                      radial_options=sum(t["status"] == "within" for t in tools),
+                      worst_radial_margin_mm=best["worst_margin_mm"], recommended_tool=(
+            best["id"] if best["status"] == "within" and not result["infeasible_groups"] else None))
+    keepout, removal = best["keepout_radius_mm"], best["removal_margin_mm"]
+    failures = 0
+    for row, layers, unknown, nearest, hits in sites:
+        def measure(item):
+            return dict(item, margin_mm=margin(item["distance_mm"], keepout))
+
+        conflicts = [hit for hit in map(measure, hits) if hit["margin_mm"] < 0]
+        failed = removal < 0 or bool(conflicts)
+        failures += int(failed)
+        row["radial"] = dict(layers=layers, nearest=measure(nearest) if nearest else None,
+                             conflicts=conflicts, unresolved=unknown,
+                             status="over" if failed else "unconfirmed" if unknown else "within")
     result.update(scope="selected_depth_and_radial_screen", removal_margin_mm=removal,
                   keepout_radius_mm=keepout, radial_failures=failures, incomplete=incomplete)
     if failures:

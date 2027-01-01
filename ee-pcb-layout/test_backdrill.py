@@ -126,3 +126,51 @@ class DepthTests(unittest.TestCase):
         r = self.radial(1, arc)["groups"][0]["targets"][0]["radial"]
         self.assertEqual(r["nearest"]["kind"], "arc")
         self.radial(2, '(via (at 15 10) (size .7) (drill .3) (layers "F.Cu" "B.Cu") (net 2))')
+
+    def catalog(self, code=0, extra="", **patch):
+        spec = json.loads((ROOT/"assets/backdrill-tools.json").read_text())
+        return self.check(code, BOARD.rstrip()[:-1]+extra+")", dict(spec, **patch))
+
+    def test_catalog_shared_margin_and_order(self):
+        data = self.catalog()
+        self.assertEqual(data["recommended_tool"], "T3")
+        self.assertEqual(data["radial_options"], 3)
+        self.assertEqual(data["worst_radial_margin_mm"], .03)
+        self.assertEqual(data["tools"][0]["failures"], ["barrel"])
+        self.assertEqual(data["limiting_copper"]["target_at_mm"], [15, 10])
+        # Put another via in a separate group, with only 0.39 mm to copper.
+        self.plan.update(min_residual_mm=.02, layer_tolerance_mm=.005, drill_tolerance_mm=.005)
+        self.plan["groups"].append(dict(side="top", targets=[
+            dict(net="DP", at_mm=[17, 10], must_not_cut="In1.Cu")]))
+        line = '(segment (start 16 10.49) (end 18 10.49) (width .2) (layer "F.Cu") (net 2))'
+        data = self.catalog(extra=line)
+        self.assertEqual(data["recommended_tool"], "T2")
+        self.assertEqual(data["radial_options"], 1)
+        self.assertEqual(data["tools"][2]["failures"], ["copper"])
+        self.assertEqual(data["limiting_copper"]["target_at_mm"], [17, 10])
+        self.assertEqual(data["groups"][1]["targets"][0]["radial"]["conflicts"], [])
+
+    def test_catalog_ties_and_invalid_inputs(self):
+        a = dict(id="A", tool_diameter_mm=.5, diameter_tolerance_mm=.02)
+        b = dict(a, id="B", tool_diameter_mm=.55, diameter_tolerance_mm=.07)
+        for options in ([b, a], [a, b], [dict(a, id="Z"), a]):
+            self.assertEqual(self.catalog(tools=options)["recommended_tool"], "A")
+        for options in ([], [a, a], [dict(a, id=" ")], [dict(a, diameter_tolerance_mm=.5)], [None]):
+            self.catalog(2, tools=options)
+        self.catalog(2, tool_diameter_mm=.4)
+
+    def test_no_recommendation_when_incomplete_or_infeasible(self):
+        zone = '(zone (net 2) (layer "B.Cu"))'
+        data = self.catalog(3, zone)
+        self.assertIsNone(data["recommended_tool"])
+        self.assertEqual(data["radial_options"], 0)
+        line = '(segment (start 14 10.3) (end 16 10.3) (width .2) (layer "B.Cu") (net 2))'
+        data = self.catalog(1, line + zone)
+        self.assertIsNone(data["recommended_tool"])
+        self.assertTrue(data["incomplete"])
+        self.assertEqual(data["tools"][0]["failures"], ["barrel", "copper"])
+        self.assertEqual(data["radial_failures"], 1)
+        self.plan.update(max_residual_mm=.20)
+        data = self.catalog(1)
+        self.assertIsNone(data["recommended_tool"])
+        self.assertEqual(data["radial_options"], 3)

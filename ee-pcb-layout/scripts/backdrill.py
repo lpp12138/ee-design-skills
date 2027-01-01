@@ -105,7 +105,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("board", "stack", "plan"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--radial", type=Path, help="Optional diameter and XY allowances JSON")
+    parser.add_argument("--radial", type=Path, help="Single tool or tool catalog with XY allowances (JSON)")
     args = parser.parse_args()
     try:
         board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))

@@ -153,3 +153,19 @@ uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/back
 示例的去铜余量 removal_margin_mm = (0.50 − 0.02 − 0.34) / 2 − 0.04 = 0.03。避铜半径 keepout_radius_mm = (0.50 + 0.02) / 2 + 0.05 + 0.10 = 0.41。最近的障碍是底层同网过孔，中心距 2、焊盘半径 0.35，故余量为 1.24。负余量见 conflicts。若去铜不足，先评估改善对位或更换刀具，再复查邻铜余量。
 
 工具保守地检查入钻面至禁止切入层之前的全部层，包括可能未钻到的层。只豁免目标过孔自身。检查直线、圆弧（外加 0.001 mm 离散余量）、圆形过孔、常规焊盘和已保存的填充区。先重新铺铜并保存，工具无法识别过期填充。自定义焊盘、缺失填充和未建模的铜图形等见 unresolved。存在已知超限时退出 1 并保留 incomplete 标记，仅有待核实项时退出 3。未覆盖阻焊、钻尖三维轮廓、板边及装配用途，仍需用板厂实际钻具和生产层 CAM 数据复核。
+
+## 从板厂刀具清单选择共用刀径
+
+当板厂提供多种刀径及各自的直径公差时，在 ee-pcb-layout 目录执行以下命令。
+
+```sh
+uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/backdrill.json --radial assets/backdrill-tools.json
+```
+
+在 tools 中给每把刀填写唯一 id、tool_diameter_mm 和 diameter_tolerance_mm。所有选孔和刀具共用同一组孔壁上界、偏移、净距与控深能力。若各刀具的偏移或控深不同，按实际条件拆分运行。本工具为各深度组选择一把共用刀具，深度可以分组设置。
+
+对每把刀取去铜余量和全部目标中最小邻铜余量的较小值。没有邻铜时只计去铜余量。选择此值最大的规格，相同则优先较小的名义直径，再按 id 字典序决定。样例中 T1 去铜不足 0.020 mm，T2、T3、T4 的最坏余量依次为 0.005、0.030、0.025 mm。T4 虽然更粗，但直径公差也更大，因此选择 T3。
+
+- tools 中的 failures 用 barrel 标记孔壁去除不足，用 copper 标记邻铜余量不足。limiting_copper 在存在邻铜时给出限制选型的孔位和铜形。
+- radial_options 只统计径向检查通过的刀具。项目报告可以读取此值和 worst_radial_margin_mm，但还须核对深度与证据完整性。
+- evaluated_tool 对应逐孔明细，便于无解时定位问题。只有深度可行、径向证据完整且没有已知超限时，recommended_tool 才返回刀号。该刀号仅供板厂评审，原板陷波状态另见 baseline_status。
