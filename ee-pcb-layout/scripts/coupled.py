@@ -80,16 +80,18 @@ Fbe{side} b{side} 0 Eeven{side} -1
 Fbo{side} b{side} 0 Eodd{side} 1"""
 
 
-def simulate(cfg, run):
+def simulate(cfg, run, edge='rise'):
     length = run["length_mm"]
     even, odd = [positive(cfg[m+"_ps_per_mm"])*length for m in ("even", "odd")]
-    rise, stop = positive(cfg["rise_ps"]), positive(cfg["observe_ps"])
-    step = min(positive(cfg["step_ps"]), rise/32, even/32, odd/32)
-    if stop < rise+2*max(even, odd) or (rise+stop)/step > 500000:
-        raise ValueError("Observe at least a rise plus a round trip and at most 500000 steps")
-    lead = rise
+    duration, stop = positive(cfg[edge+"_ps"]), positive(cfg["observe_ps"])
+    drive = positive(cfg["drive_v"])
+    initial, final = (drive, 0) if edge == "fall" else (0, drive)
+    step = min(positive(cfg["step_ps"]), duration/32, even/32, odd/32)
+    if stop < duration+2*max(even, odd) or (duration+stop)/step > 500000:
+        raise ValueError("Observe at least an edge plus a round trip and at most 500000 steps")
+    lead = duration
     deck = f"""Symmetric lossless even and odd mode lines
-Vstep drive 0 PWL(0 0 {lead*1e-12} 0 {(lead+rise)*1e-12} {positive(cfg["drive_v"])})
+Vstep drive 0 PWL(0 {initial} {lead*1e-12} {initial} {(lead+duration)*1e-12} {final})
 Rdrive drive an {positive(cfg["source_ohm"])}
 Rload af 0 {positive(cfg["aggressor_far_ohm"])}
 Rnear bn 0 {positive(cfg["victim_near_ohm"])}
@@ -124,9 +126,9 @@ quit
         if not rows or rows[-1][0] < stop*(1-1e-8):
             raise ValueError("Incomplete transient: "+proc.stderr[-500:])
     model = {k: cfg[k] for k in ("even_ohm", "odd_ohm", "even_ps_per_mm", "odd_ps_per_mm",
-                                  "drive_v", "rise_ps", "source_ohm", "aggressor_far_ohm",
+                                  "drive_v", edge+"_ps", "source_ohm", "aggressor_far_ohm",
                                   "victim_near_ohm", "victim_far_ohm")}
-    report = dict(run=run, model_source=cfg["model_source"], model=model, even_ps=even, odd_ps=odd,
+    report = dict(run=run, edge=edge, model_source=cfg["model_source"], model=model, even_ps=even, odd_ps=odd,
                   step_ps=step, observe_ps=stop)
     for key, column in (("next", 3), ("fext", 4)):
         limit = positive(cfg[key+"_limit_mv"])

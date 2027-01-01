@@ -170,12 +170,48 @@ class CoupledTests(unittest.TestCase):
         spec["aggressor_sample_ps"] = 235
         self.assertEqual(self.run_case(0, sweep=spec)["selected_ohm"], 65)
 
+    def test_falling_edge_symmetry_and_high_low_checks(self):
+        spec = json.loads((ROOT/"assets/coupled-edges.json").read_text())
+        report = self.run_case(out=True, sweep=spec)
+        self.assertEqual(len(report["cases"]), 8)
+        up, _, down, slow = report["cases"][:4]
+        self.assertEqual(down["edge"], "fall")
+        self.assertIsNone(down["rise_ps"])
+        self.assertEqual(down["fall_ps"], 60)
+        for port in ("next", "fext"):
+            self.assertAlmostEqual(up[port+"_peak_mv"], -down[port+"_peak_mv"], delta=.01)
+            self.assertAlmostEqual(up[port+"_total_over_ps"], down[port+"_total_over_ps"], delta=.01)
+        self.assertAlmostEqual(up["aggressor_far_v"]+down["aggressor_far_v"], .5, places=5)
+        self.assertLess(slow["aggressor_far_v"], .08)
+        self.assertAlmostEqual(slow["window_max_v"], .16325, delta=.0002)
+        self.assertEqual(slow["limiting_check"], "signal")
+        self.assertFalse(slow["passed"])
+        folder = self.path/"sim"/slow["id"]
+        data = json.loads((folder/"report.json").read_text())
+        self.assertEqual(data["signal_window"]["maximum_ps"], 205)
+        self.assertNotIn("minimum_ps", data["signal_window"])
+        self.assertIn("Required ≤ 0.08 V", "".join(ElementTree.parse(folder/"wave.svg").getroot().itertext()))
+        self.assertTrue(all(r["common_signal_centers_ps"][0][0] > 240 for r in report["candidates"]))
+
+    def test_fall_can_disqualify_otherwise_valid_choice(self):
+        self.cfg.update(rise_ps=80)
+        spec = dict(source_ohm=[65], rise_ps=[80], aggressor_sample_ps=240, aggressor_min_v=.4,
+                    setup_ps=30, hold_ps=15, jitter_peak_ps=5)
+        self.assertEqual(self.run_case(0, sweep=spec)["selected_ohm"], 65)
+        spec.update(fall_ps=[180], aggressor_low_max_v=.08)
+        both = self.run_case(sweep=spec)
+        self.assertIsNone(both["selected_ohm"])
+        spec["aggressor_sample_ps"] = 290
+        self.assertEqual(self.run_case(0, sweep=spec)["selected_ohm"], 65)
+
     def test_sweep_invalid_and_no_partial_results(self):
         spec = dict(source_ohm=[65], rise_ps=[80], aggressor_sample_ps=220, aggressor_min_v=.4)
         for patch in (dict(rise_ps=[]), dict(source_ohm=[40,40]), dict(aggressor_sample_ps=901),
                       dict(rise_ps=[70, 800]), dict(extra=True), dict(aggressor_min_v=False),
                       dict(setup_ps=220, jitter_peak_ps=1), dict(hold_ps=581), dict(setup_ps=-1),
-                      dict(hold_ps=True), dict(jitter_peak_ps=float("nan"))):
+                      dict(hold_ps=True), dict(jitter_peak_ps=float("nan")),
+                      dict(fall_ps=[60]), dict(aggressor_low_max_v=.1),
+                      dict(fall_ps=[100], aggressor_low_max_v=.4), dict(fall_ps=[], aggressor_low_max_v=.1)):
             self.run_case(2, out=True, sweep=dict(spec, **patch))
             self.assertFalse((self.path/"sim").exists())
 
@@ -222,3 +258,8 @@ class WindowTests(unittest.TestCase):
         wave = [(0, 0, 0), (1, 0, 1), (3, 0, 1), (5, 0, 0)]
         self.assertEqual(valid_centers(wave, 1, 1, 1, 5), [[2, 2]])
         self.assertEqual(valid_centers(wave, 1, 1, 1.01, 5), [])
+
+    def test_low_level_limit_with_overshoot(self):
+        wave = [(0, 0, 1), (2, 0, 0), (4, 0, 0), (6, 0, 1), (8, 0, 0), (10, 0, 0)]
+        self.assertEqual(valid_centers(wave, -.5, .5, 1, 10, -1), [[1.5, 4], [7.5, 9]])
+        self.assertEqual(window_minimum(wave, 2, 9, -1), (-1, 6))

@@ -1,0 +1,11 @@
+{
+  "source_ohm": [50, 65],
+  "rise_ps": [60, 120],
+  "fall_ps": [60, 180],
+  "aggressor_sample_ps": 240,
+  "aggressor_min_v": 0.4,
+  "aggressor_low_max_v": 0.08,
+  "setup_ps": 30,
+  "hold_ps": 15,
+  "jitter_peak_ps": 5
+}

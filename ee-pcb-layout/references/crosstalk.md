@@ -260,3 +260,28 @@ uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/crosstalk.kicad_pcb
 - 对每段连续达标的波形，左端加上建立时间与峰值抖动，右端减去保持时间与峰值抖动。区间允许恰好等于阈值。振铃可能将区间分成几段，不能跨过中间的失效部分。
 - 根报告的 `common_signal_centers_ps` 是同一源阻抗下所有边沿的有效采样中心交集。65 Ω 的交集约为 229.20 至 780 ps，上界受 800 ps 仿真终点限制。其 `noise_passed` 仍为假，因为另一个 60 ps 工况的远端串扰超限。仅移动采样点无法修复该超限。
 - 该区间只描述单次上升阶跃的高电平，未计入下一次数据跳变、下降沿和码间干扰。实际接口仍需用完整数据图样核对眼图及时序。
+
+### 同时验证上升沿和下降沿
+
+在扫描文件中同时加入 `fall_ps` 和 `aggressor_low_max_v`，即可检查下降沿。前者列出从高到低的全摆幅时间，后者是接收端允许的最大低电平，须为正且小于 `aggressor_min_v`。不提供这两项时仍只检查上升沿。
+
+```sh
+uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/crosstalk.kicad_pcb \
+  ee-pcb-layout/assets/coupled.json --sweep ee-pcb-layout/assets/coupled-edges.json \
+  --out pair-edges
+```
+
+[双边沿配置](../assets/coupled-edges.json)包含两种源阻抗。每种阻抗下分别跑 60、120 ps 上升沿和 60、180 ps 下降沿，共 8 次独立阶跃。下降沿从高电平直流工作点开始，理想源降至零。近端和远端噪声保留实际符号，按绝对值判定。相同边沿时长下，该线性模型的串扰波形会反相。
+
+| 边沿 | 窗口内取值 | 信号裕量 |
+|---|---|---|
+| rise | 最低电压及其时刻 window_min_v、window_min_ps | 最低电压减去高电平下限 |
+| fall | 最高电压及其时刻 window_max_v、window_max_ps | 低电平上限减去最高电压 |
+
+![下降沿时的近端、远端串扰和低电平窗口](../assets/coupled-fall.svg)
+
+检查 `case-004`。50 Ω 源阻抗下，180 ps 下降沿的两端噪声都在限值内。名义采样时刻 240 ps 的电压约 67 mV，符合 80 mV 上限。但在 205 至 260 ps 的窗口内，205 ps 时仍约为 163 mV，低电平裕量约 −83 mV。
+
+`cases.csv` 中的 edge 标识方向。每个阻抗的 `common_signal_centers_ps` 取所有高、低电平达标区间的交集。50 Ω 时交集约为 270.28 至 780 ps。由于 60 ps 工况的 FEXT 仍超限，不能仅按该交集选择端接。示例预期退出 1。
+
+两种极性使用相同的线性源阻抗和端接。若驱动器上拉、下拉能力不同，需分别提取模型。相邻比特的振铃叠加、占空比失真及码间干扰仍需用连续图样核对。

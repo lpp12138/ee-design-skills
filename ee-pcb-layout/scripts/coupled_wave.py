@@ -48,6 +48,7 @@ def envelope(rows, column, x):
 def plot(path, report, rows):
     ink, mute, red = "#142e42", "#466074", "#b32740"
     window = report.get("signal_window")
+    edge = report["edge"]
     height = 1077 if window else 780
     out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="{height}" viewBox="0 0 1120 {height}" '
            'font-family="Arial, sans-serif" role="img"><title>Quiet line noise and threshold crossings</title>',
@@ -67,7 +68,7 @@ def plot(path, report, rows):
     names = " → ".join(str(run[k])[:28] for k in ("aggressor", "victim"))
     label(1084, 41, names, 16, mute, "end")
     label(36, 74, f'{run["layer"][:20]}    /    {run["length_mm"]:.5g} mm parallel    /    '
-          f'{run["gap_mm"]:.5g} mm gap    /    {report["model"]["rise_ps"]:g} ps rise    /    '
+          f'{run["gap_mm"]:.5g} mm gap    /    {report["model"][edge+"_ps"]:g} ps {edge}    /    '
           f'{report["even_ps"]:.5g} ps even    /    {report["odd_ps"]:.5g} ps odd', 16, mute)
     left, right = rows[0][0], rows[-1][0]
 
@@ -110,14 +111,17 @@ def plot(path, report, rows):
         out.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.4"/>')
         out.append(f'<circle cx="{x(data["peak_ps"]):.2f}" cy="{mid-peak*scale:.2f}" r="4" fill="{color}"/>')
     if window:
-        low, high = window["minimum_v"], window["required_v"]
-        color = red if low < high else "#12735a"
+        falling = edge == "fall"
+        metric, title, op = ("maximum", "Max", "≤") if falling else ("minimum", "Min", "≥")
+        extreme, limit = window[metric+"_v"], window["required_v"]
+        at = window[metric+"_ps"]
+        color = red if (extreme > limit if falling else extreme < limit) else "#12735a"
         label(36, 718, "Drive far end  /  V", 18, ink, bold=True)
-        label(240, 718, f'Min {low:.5g} V at {window["minimum_ps"]:.5g} ps', 16, color, bold=True)
-        label(590, 718, f'Required ≥ {high:g} V', 16, mute)
+        label(240, 718, f'{title} {extreme:.5g} V at {at:.5g} ps', 16, color, bold=True)
+        label(590, 718, f'Required {op} {limit:g} V', 16, mute)
         label(1084, 718, f'Window {window["start_ps"]:.5g} – {window["end_ps"]:.5g} ps', 16, mute, "end")
         vmin = min(0, min(r[2] for r in rows))
-        vmax = max(high, max(r[2] for r in rows))
+        vmax = max(limit, max(r[2] for r in rows))
         def y_signal(value):
             return 932-170*(value-vmin)/(vmax-vmin)
         out.append('<rect x="92" y="747" width="972" height="200" fill="#f1f5f8"/>')
@@ -129,11 +133,11 @@ def plot(path, report, rows):
             label(x(t), 968, f"{t:.5g}", 13, mute, "middle")
         for value in (vmin, vmax):
             label(80, y_signal(value)+5, f"{value:.4g}", 13, mute, "end")
-        line(92, y_signal(high), 1064, y_signal(high), red, "6 5")
+        line(92, y_signal(limit), 1064, y_signal(limit), red, "6 5")
         line(x(window["sample_ps"]), 747, x(window["sample_ps"]), 947, ink, "3 3")
         points = " ".join(f"{x(t):.2f},{y_signal(v):.2f}" for v, t in envelope(rows, 2, x))
         out.append(f'<polyline points="{points}" fill="none" stroke="#057c75" stroke-width="2.4"/>')
-        out.append(f'<circle cx="{x(window["minimum_ps"]):.2f}" cy="{y_signal(low):.2f}" r="5" fill="{color}"/>')
+        out.append(f'<circle cx="{x(at):.2f}" cy="{y_signal(extreme):.2f}" r="5" fill="{color}"/>')
         label(36, 1011, "Time from drive edge (ps)     •     Pink = over noise limit     •     Gold = sampling window     •     Dotted line = sample", 15, mute)
     else:
         label(36, 714, "Time from start of drive edge (ps)     •     Dashed limits     •     Shaded intervals exceed limit", 15, mute)
