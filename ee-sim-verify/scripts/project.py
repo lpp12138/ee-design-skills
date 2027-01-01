@@ -38,7 +38,7 @@ TOOLS = {
     "frontend": "ee-rf",
     "blockers": "ee-rf",
     "receiver": "ee-rf",
-    "spectrum": "ee-rf", "iq": "ee-rf", "iq_balance": "ee-rf",
+    "spectrum": "ee-rf", "iq": "ee-rf", "iq_balance": "ee-rf", "iq_sweep": "ee-rf",
     "transducer": "ee-rf",
     "osl": "ee-rf",
     "feed": "ee-rf",
@@ -570,6 +570,15 @@ def markdown(report):
             worst = sampling["worst"]
             details += (f'<br>采样缺口 {sampling["gaps"]} 处，最大间隔 {worst["gap_ns"]:g} ns'
                         f'（限值 {sampling["limit_ns"]:g} ns，结束于 CSV 第 {worst["end_line"]} 行）')
+        if spec.get("tool") == "iq_sweep" and row.get("data"):
+            fit = row["data"]
+            details += f'<br>已判定 {fit["verified_count"]}/{len(fit["criteria"]["offsets_hz"])} 个频点'
+            if fit["worst"]:
+                details += (f'<br>最小裕量位于 {fit["worst"]["offset_hz"]:+g} Hz，'
+                            f'{fit["worst"]["margin_pct"]:.5g} 个百分点')
+            for key, label in (("failed_hz", "超限"), ("missing_hz", "缺测"), ("unconfirmed_hz", "待复核")):
+                if fit[key]:
+                    details += f'<br>{label}（Hz）' + "、".join(map(frequency_label, fit[key][:8]))
         if spec.get("tool") == "iq_balance" and row.get("data"):
             fit = row["data"]
             if fit.get("correction"):

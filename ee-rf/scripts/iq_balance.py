@@ -23,6 +23,11 @@ def load(path, cfg):
         data, start, cfg, meta = read(path, cfg)
     else:
         data, start = capture(path)
+    validate(cfg)
+    return data, start, cfg, meta
+
+
+def validate(cfg):
     if set(cfg)-{"sigmf"} != {"sample_rate_hz", "center_hz", "offset_hz", "min_irr_db",
                             "min_tone_v", "max_residual_pct", "ratio_error_pct"}:
         raise ValueError("Check IQ balance configuration fields")
@@ -36,7 +41,6 @@ def load(path, cfg):
         raise ValueError("IRR requirement exceeds numerical resolution")
     if not 0 < abs(f) < fs/2 or fc <= abs(f):
         raise ValueError("Require a nonzero offset inside Nyquist and positive RF frequencies")
-    return data, start, cfg, meta
 
 
 def fit(path, data, start, cfg, meta):
@@ -110,8 +114,13 @@ def settings(path):
 
 def verify(path, cfg, calibration, max_condition, output):
     ref, config = calibration
-    train, first, original, source = load(ref, settings(config))
-    data, start, cfg, meta = load(path, cfg)
+    training = load(ref, settings(config))
+    return apply(path, load(path, cfg), ref, training, fit(ref, *training), max_condition, output)
+
+
+def apply(path, record, ref, training, cal, max_condition, output=None):
+    train, first, original, source = training
+    data, start, cfg, meta = record
     if not math.isfinite(max_condition) or max_condition < 1:
         raise ValueError("Require a finite matrix condition limit >= 1")
     if any(cfg[k] != original[k] for k in ("sample_rate_hz", "center_hz")):
@@ -124,7 +133,6 @@ def verify(path, cfg, calibration, max_condition, output):
     if (left.samefile(right) and overlap) or np.array_equal(train, data):
         raise ValueError("Require an independent verification record")
     before = fit(path, data, start, cfg, meta)
-    cal = fit(ref, train, first, original, source)
     criteria = dict(verification=cfg, calibration=original, max_condition=max_condition,
                     calibration_sha256=hashlib.sha256(train.astype("<c16",copy=False).tobytes()).hexdigest())
     result = dict(criteria=criteria, calibration=cal, before=before, after=None,

@@ -38,3 +38,25 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/iq-check.json --ou
 - 示例用 +73.125 kHz 标定，增益比 1.04，相位误差 2°。另一段 −126.25 kHz 单音的幅度比为 1.042，相位误差 2.15°，直流偏置也改变。校正前后 IRR 分别约 31.11 和 55.78 dB。校正后 I 路仍有 0.2 mV 偏置。报告以校正后结果判定，验证配置中的 ratio_error_pct 应覆盖标定系数误差和复测链误差，工具不会自动推算该界限。
 - --max-condition 是允许的最大矩阵二范数条件数，示例值 2 仅用于演示。条件数过大、正交方向反转、通道缺失、信号过弱或记录削顶时需重新检查。未通过或证据不足时不生成校正文件。导出使用新文件名，保留原始样点编号，不覆盖已有文件。校正后 CSV 可按前述单音方法复核。
 - 拒绝完全相同的数值序列、同一 SigMF 数据集中的重叠区间，以及中心频率、采样率或 SigMF 通道不同的记录。不同文件中的局部复制和设备状态变化仍需人工确认。标定样点指纹写入 criteria，用于报告比较。只有两个已测频偏的合成验证，不能外推到完整带宽或其他增益档。
+
+## 用同一校正矩阵检查多个频偏
+
+先固定中心频率、采样率、校正状态和必测频偏。按 [ADI ADRV9001 用户指南](https://www.analog.com/media/en/technical-documentation/user-guides/adrv9001-ug1828.pdf#page=157) 中频率相关与非频率相关误差的区别，检查单处标定能否在其他频偏保持效果。以下[计划](../assets/iq-sweep.json)与[项目报告](../../ee-sim-verify/assets/iq-sweep.json)均含一个超限点和一个缺测点，预期返回 1。
+
+```sh
+uv run ee-rf/scripts/iq_sweep.py ee-rf/assets/iq-sweep.json
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/iq-sweep.json --out iq-sweep
+```
+
+| 基带频偏 | 校正后 IRR | 判定 |
+| --- | ---: | --- |
+| −126.25 kHz | 55.78 dB | 满足 |
+| +126.25 kHz | 未采集 | 缺测 |
+| +321.25 kHz | 32.94 dB | 超限 |
+
+三点共用 +73.125 kHz 的标定结果和 40 dB 验收要求。第三点[合成记录](../assets/iq-edge.csv) 的 Q 路幅度高 7%，正交相位误差 4°，模拟偏离标定条件的情况。应复核信号源和增益状态，补测缺失频点，检查失配随频率变化的趋势。仅凭两点结果无法认定具体故障原因。
+
+- calibration 提供标定记录及配置，verification 指定各点共用的校正后判据，max_condition 限制校正矩阵条件数。targets 每项对应一个非零有符号 offset_hz。路径相对计划文件解析。已采集的项填写 capture，SigMF 录制另填 sigmf 选段。尚未采集的项只写 offset_hz，保留该项以防漏测。指定路径无效时返回输入错误。
+- 各频偏应使用独立记录。禁止重复频偏、相同样点序列和同文件重叠区间。SigMF 应保持同一通道。复测时使用同一组标定系数，不能按验证结果逐点重新调参。不同文件中局部复制的片段仍需人工核对。
+- missing_hz、unconfirmed_hz 和 failed_hz 分别记录缺测、待复核和已确认超限的绝对射频频率。frequency_hz 仅含可判定频点，包括已超限频点。项目的 sweep.required_hz 也使用绝对频率。worst 给出可判定点中最小的镜像幅度比裕量，单位为百分点。报告不插值，不推断频点之间的性能。
+- 存在超限时返回 1，同时保留 incomplete 标记。没有确认超限但存在缺测、误差跨限或不可信拟合时返回 3。只有全部计划点满足才返回 0。应保留原始计划和校正时的硬件状态，改动覆盖范围时单独记录。

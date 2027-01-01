@@ -1,0 +1,13 @@
+{
+  "calibration": {"capture":"iq-balance.csv", "config":"iq-balance.json"},
+  "verification": {
+    "sample_rate_hz":1000000, "center_hz":2400000000,
+    "min_irr_db":40, "ratio_error_pct":0.1, "min_tone_v":0.05, "max_residual_pct":0.2
+  },
+  "max_condition": 2,
+  "targets": [
+    {"offset_hz":-126250, "capture":"iq-check.csv"},
+    {"offset_hz":126250},
+    {"offset_hz":321250, "capture":"iq-edge.csv"}
+  ]
+}

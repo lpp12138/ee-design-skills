@@ -1,0 +1,15 @@
+{
+  "title": "固定 I/Q 校正跨频点复测",
+  "checks": [{
+    "id": "IQ-SWEEP",
+    "tool": "iq_sweep",
+    "name": "正负频偏下的镜像抑制",
+    "args": ["../../ee-rf/assets/iq-sweep.json"],
+    "source": "合成单音，统一要求校正后 IRR ≥ 40 dB",
+    "evidence": "2.4 GHz 中心，共用一组标定数据，计划三点",
+    "sweep": {"required_hz": [2399873750, 2400126250, 2400321250]},
+    "metrics": [
+      {"path": "worst.irr_db", "label": "最小已判定 IRR", "unit": "dB"}
+    ]
+  }]
+}
