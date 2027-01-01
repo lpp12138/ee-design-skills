@@ -161,4 +161,26 @@ python3 ee-analog-precision/scripts/staircase.py ee-analog-precision/assets/stai
 | ambiguous | 同一设定值匹配到多个不同的实测电压阶 |
 | sample_count | 转换次数与固定计划不一致，少采和多采都需核实 |
 
-偏差阶不参与投票，保留计划内的比较总数。错位的一阶可能同时产生 unexpected_voltage 和 missing，因此偏差记录条数与缺阶数不一定相等。只要存在偏差，incomplete 就为真。其他有效阶检出的超限仍会保留。CSV 没有时间戳，无法核实实际等待时长、转换速率、独立性和同侧概率。不要为凑齐次数复制、删选或事后追加读数。调查偏差后按固定方案重新采集。
+偏差阶不参与投票，保留计划内的比较总数。错位的一阶可能同时产生 unexpected_voltage 和 missing，因此偏差记录条数与缺阶数不一定相等。只要存在偏差，incomplete 就为真。其他有效阶检出的超限仍会保留。三列 CSV 无法核实等待和采样间隔。有时间戳时可按下节复核。独立性与同侧概率需要另行验证。不要为凑齐次数复制、删选或事后追加读数。调查偏差后按固定方案重新采集。
+
+### 核对阶梯切换和实际采样时序
+
+参照 [ADI 精密信号链时序说明](https://www.analog.com/en/resources/analog-dialogue/articles/what-are-the-important-timing-factors-for-low-power-precision-signal-chain-apps-part-2.html) 核实 ADC 的采集、采样保持和转换阶段。按目标器件手册选取与采样瞬间对应的硬件事件。若时戳来自数据就绪、SPI 读出或主机收包，先核对转换延迟、流水线和排队抖动。无法对齐时保留三列原始数据，并注明未检查时序。
+
+按[五列记录样例](../assets/staircase-clock.csv)准备 direction、input_v、code、step_s、sample_s。两种时间使用同一时基，单位 s。
+
+- step_s 记录该阶激励实际切换的时刻，同阶所有行填写相同值。若下扫首阶保持上扫末阶的电压不变，需记录新一阶的起始事件，并独立执行计划等待。
+- sample_s 记录各次采样时刻，阶内严格递增。新一阶必须开始于前一阶最后一次采样之后。时间戳倒序、重复、跨阶重叠和同阶切换时间不一致均按格式错误处理。
+- plan 中的 settle_s 为首样最小等待，conversion_rate_hz 的倒数为目标周期。传入 --period-tolerance-s 指定允许的绝对周期偏差，等于边界时通过。先评估时钟精度和记录分辨率。只检查同一阶内的相邻间隔，跨阶切换和等待不计入周期误差。
+- short_settle 表示提前采样，period 给出异常间隔总数和最差一对时间戳，no_interval 表示该阶不足两次采样。发生这些问题的整阶不参与投票，原计划比较次数不变。双倍间隔可能由掉点、触发暂停或时间戳错误造成，需另查硬件计数器。elapsed_s 只覆盖首阶起始到末次采样，不含最后一次转换完成和读出时间。
+
+从仓库根目录运行[联查计划](../../ee-sim-verify/assets/staircase-clock.json)。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/staircase-clock.json \
+  --only CLOCK-READ --out reports/adc-clock
+```
+
+[采集计划](../assets/staircase-clock.json) 对 12 位 ADC 中点设置双向各两阶，均有 8 次读数。示例要求至少等待 2 ms、阶内周期 100 ± 5 µs。上扫第二阶只等了 1.8 ms，下扫第二阶在 11.3 至 11.5 ms 间隔了 200 µs。共检查 28 个间隔，排除两阶后无法确定方向差，预期项目退出 3。
+
+在三列 CSV 上指定 --period-tolerance-s 会得到 missing_timestamps 和证据不足。省略该选项且只提供三列时，保留原有数值判定，报告注明未核对时序。五列记录要求显式提供计划和周期容差。等待达标只表明留出的时间达到计划，仍需验证模拟输入实际建立到要求精度。

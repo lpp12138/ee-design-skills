@@ -523,6 +523,14 @@ def markdown(report):
                 audit = data["plan_audit"]
                 accepted = sum(audit["accepted_steps"].values())
                 details += f'<br>符合计划 {accepted}/{2*len(audit["criteria"]["levels_v"])} 阶，偏差记录 {len(audit["issues"])} 条'
+                timing = audit.get("timing")
+                if timing is None:
+                    details += "<br>未核对采集时序"
+                elif timing["min_wait_s"] is None:
+                    details += "<br>缺少采集时间戳"
+                else:
+                    details += (f'<br>最短等待 {timing["min_wait_s"]:g} s，'
+                                f'核对 {timing["intervals"]} 个间隔，时序不符 {timing["rejected_steps"]} 阶')
             if data.get("statistics"):
                 stat = data["statistics"]
                 details += (f'<br>整轮置信度 {stat["confidence"] * 100:g}%，'

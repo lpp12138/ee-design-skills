@@ -43,7 +43,9 @@ def definition(row):
     staircase = row.get("data", {}) if spec.get("tool") == "staircase" else {}
     plan = row.get("data", {}) if spec.get("tool") == "staircase_plan" else {}
     audit = staircase.get("plan_audit") or {}
-    return dict(acquisition_plan=audit.get("criteria"), setpoint_tolerance_v=audit.get("setpoint_tolerance_v"),
+    timing = audit.get("timing") or {}
+    return dict(period_tolerance_s=timing.get("period_tolerance_s"),
+                acquisition_plan=audit.get("criteria"), setpoint_tolerance_v=audit.get("setpoint_tolerance_v"),
                 staircase_plan=plan.get("criteria"), staircase_statistics=staircase.get("statistics"),
                 iq_criteria=iq.get("criteria"), iq_samples=iq.get("samples"),
                 iq_format=[fmt.get(k) for k in ("datatype", "channels", "capture", "channel", "segment_start")],

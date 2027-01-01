@@ -1,0 +1,25 @@
+{
+  "title": "ADC 中点转换采集时序复核",
+  "checks": [
+    {
+      "id": "CLOCK-PLAN", "name": "中点复测计划", "tool": "staircase_plan",
+      "args": ["../../ee-analog-precision/assets/staircase-clock.json"],
+      "evidence": "合成双向阶梯，12 位转换码 2048",
+      "source": "示例假设同侧概率 0.99，目标检出率 90%",
+      "metrics": [{"path": "selected.samples_per_step", "unit": "次/阶", "label": "计划次数"}]
+    },
+    {
+      "id": "CLOCK-READ", "name": "等待与间隔核查", "tool": "staircase", "input_from": "CLOCK-PLAN",
+      "args": ["../../ee-analog-precision/assets/staircase-clock.csv", "--setpoint-tolerance-v", "0.00005",
+               "--period-tolerance-s", "0.000005", "--max-step-v", "0.0005",
+               "--input-error-v", "0.00002", "--max-hysteresis-v", "0.0005"],
+      "input_indices": [0],
+      "evidence": "合成记录，提前采样与间隔异常各一处",
+      "source": "示例要求等待至少 2 ms，周期 100 ± 5 µs，方向差不超过 0.5 mV",
+      "metrics": [
+        {"path": "plan_audit.timing.max_period_error_s", "unit": "s", "label": "最大周期偏差"},
+        {"path": "plan_audit.timing.elapsed_s", "unit": "s", "label": "首阶起点至末次采样"}
+      ]
+    }
+  ]
+}

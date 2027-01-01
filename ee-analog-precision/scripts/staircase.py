@@ -38,7 +38,74 @@ def vote_threshold(size, alpha):
     return hits
 
 
-def audit_steps(sweeps, audit):
+def audit_clock(records, audit):
+    tolerance = audit.pop("period_tolerance_s")
+    if tolerance is None:
+        audit["timing"] = None
+        return set()
+    cfg = audit["criteria"]
+    rate = voltage(str(cfg["conversion_rate_hz"]))
+    settle = voltage(str(cfg["settle_s"]))
+    tolerance = voltage(tolerance)
+    if not 0 <= tolerance*rate < 1:
+        raise ValueError("Period tolerance must be nonnegative and smaller than one period")
+    target = Decimal(1)/rate
+    summary = dict(period_s=float(target), period_tolerance_s=float(tolerance),
+                   min_wait_s=None, max_period_error_s=None, elapsed_s=None,
+                   intervals=0, rejected_steps=0)
+    audit["timing"] = summary
+    if not records:
+        audit["issues"].append(dict(reason="missing_timestamps"))
+        return None
+    rejected = set()
+    first, previous = None, None
+    waits = []
+    worst = None
+    for key, (start, times) in records.items():
+        direction, v = key
+        if first is None:
+            first = start
+        if previous is not None and start <= previous:
+            raise ValueError("A new step must start after the previous sample")
+        if times[0] < start:
+            raise ValueError("Sample precedes its step")
+        previous = times[-1]
+        wait = times[0]-start
+        waits.append(wait)
+        info = dict(direction=direction, input_v=float(v), step_s=float(start))
+        if wait < settle:
+            audit["issues"].append(dict(info, reason="short_settle", wait_s=float(wait)))
+            rejected.add(key)
+        if len(times) < 2:
+            audit["issues"].append(dict(info, reason="no_interval"))
+            rejected.add(key)
+            continue
+        count = 0
+        peak = None
+        for left, right in zip(times, times[1:]):
+            delta = right-left
+            if delta <= 0:
+                raise ValueError("Sample times must strictly increase")
+            error = abs(delta*rate-1)
+            summary["intervals"] += 1
+            if error > tolerance*rate:
+                count += 1
+            if peak is None or error > peak[0]:
+                peak = error, left, right
+        if worst is None or peak[0] > worst:
+            worst = peak[0]
+        if count:
+            audit["issues"].append(dict(info, reason="period", bad_intervals=count,
+                                         worst_pair_s=[float(t) for t in peak[1:]],
+                                         interval_s=float(peak[2]-peak[1])))
+            rejected.add(key)
+    summary.update(min_wait_s=float(min(waits)), elapsed_s=float(previous-first),
+                   max_period_error_s=float(worst/rate) if worst is not None else None,
+                   rejected_steps=len(rejected))
+    return rejected
+
+
+def audit_steps(sweeps, audit, rejected):
     targets = [voltage(str(v)) for v in audit["criteria"]["levels_v"]]
     tolerance = voltage(audit["setpoint_tolerance_v"])
     if tolerance < 0 or any(b-a <= 2*tolerance for a,b in zip(targets, targets[1:])):
@@ -60,7 +127,8 @@ def audit_steps(sweeps, audit):
         for i in indices:
             rows = matches.get(i, [])
             if len(rows) == 1 and len(rows[0][1]) == count:
-                valid.append(rows[0])
+                if rejected is not None and (direction, rows[0][0]) not in rejected:
+                    valid.append(rows[0])
                 continue
             reason = "missing" if not rows else "ambiguous" if len(rows)>1 else "sample_count"
             issues.append(dict(direction=direction, setpoint_v=float(targets[i]), reason=reason,
@@ -71,10 +139,15 @@ def audit_steps(sweeps, audit):
 
 def levels(path, low, high, minimum, confidence=None, transitions=1, stats=None, audit=None):
     sweeps = {"up": [], "down": []}
+    records = {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         rows = csv.DictReader(stream)
-        if rows.fieldnames != ["direction", "input_v", "code"]:
-            raise ValueError("Expected direction,input_v,code")
+        basic = ["direction", "input_v", "code"]
+        timed = rows.fieldnames == basic+["step_s", "sample_s"]
+        if timed and (audit is None or audit["period_tolerance_s"] is None):
+            raise ValueError("Timestamped data requires --plan and --period-tolerance-s")
+        if not timed and rows.fieldnames != basic:
+            raise ValueError("Expected direction,input_v,code with optional step_s,sample_s")
         for row in rows:
             direction = row["direction"]
             v, code = voltage(row["input_v"]), int(row["code"])
@@ -88,10 +161,16 @@ def levels(path, low, high, minimum, confidence=None, transitions=1, stats=None,
                     raise ValueError(f"Out-of-order input at line {rows.line_num}")
                 steps.append((v, []))
             steps[-1][1].append(code)
+            if timed:
+                start, sample = voltage(row["step_s"]), voltage(row["sample_s"])
+                original, times = records.setdefault((direction,v), (start, []))
+                if original != start:
+                    raise ValueError(f"Inconsistent step timestamp at line {rows.line_num}")
+                times.append(sample)
     if not any(sweeps.values()):
         raise ValueError("No ADC records")
     if audit is not None:
-        audit_steps(sweeps, audit)
+        audit_steps(sweeps, audit, audit_clock(records, audit))
         tests = audit["comparisons"]
     else:
         tests = 2*transitions*sum(map(len, sweeps.values()))
@@ -203,6 +282,8 @@ def analyze(args, audit=None):
 
 def bind_plan(args):
     if args.plan is None:
+        if args.period_tolerance_s is not None:
+            raise ValueError("--period-tolerance-s requires --plan")
         if args.setpoint_tolerance_v is not None or args.bits is None or args.min_samples is None:
             raise ValueError("Supply --bits and --min-samples, or --plan and --setpoint-tolerance-v")
         return None
@@ -227,7 +308,7 @@ def bind_plan(args):
     return dict(criteria=cfg, comparisons=design["comparisons"], accepted_steps={}, issues=[],
                 samples_per_step=design["selected"]["samples_per_step"],
                 required_votes=design["selected"]["required_votes"],
-                setpoint_tolerance_v=args.setpoint_tolerance_v)
+                setpoint_tolerance_v=args.setpoint_tolerance_v, period_tolerance_s=args.period_tolerance_s)
 
 
 def main():
@@ -235,6 +316,7 @@ def main():
     p.add_argument("file", type=Path)
     p.add_argument("--plan", type=Path, help="Fixed staircase plan configuration or planner JSON result")
     p.add_argument("--setpoint-tolerance-v", help="Maximum allowed difference between measured and programmed voltage")
+    p.add_argument("--period-tolerance-s", help="Require timestamps and check absolute period error in seconds")
     p.add_argument("--bits", type=int)
     p.add_argument("--signed", action="store_true")
     p.add_argument("--transitions", type=int, nargs=2, metavar=("FIRST", "LAST"))

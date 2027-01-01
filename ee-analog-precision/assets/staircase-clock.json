@@ -1,0 +1,6 @@
+{
+  "bits": 12, "signed": false, "transitions": [2048, 2048],
+  "levels_v": [1.6498, 1.6502],
+  "confidence": 0.95, "side_probability": 0.99, "target_power": 0.9,
+  "min_samples": 3, "max_samples": 100, "settle_s": 0.002, "conversion_rate_hz": 10000
+}
