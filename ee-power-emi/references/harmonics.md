@@ -127,3 +127,29 @@ A、B 工况的 IM3 都在 20 kHz 附近。若只复测原峰，可能漏掉 C �
 --retest-padding-hz 指定预测区间两侧各扩展多少 Hz。根据下一次扫描的频率定位误差和预期漂移填写，示例的 1000 Hz 仅供演示。固定频率取已测区间交集，谐波和互调按缺测工况的基频范围计算。下界截到零，实际扫频前还需核对仪器频率覆盖、步进、RBW 和驻留时间。零宽区间表示定点核对。
 
 工具把同一工况内相接或重叠的区间合并，targets_json 保留每条轨迹的原始预测和系数。没有候选的轨迹列为 no_candidate，频率栏留空，应回到宽带搜索并核对配对。计划使用逐条候选，不依赖联合求解，也不自动控制仪器。省略 --retest-csv 时仍可查看 JSON 中的 retest。
+
+## 从复扫频谱回填候选峰
+
+用相同的工况编号、候选阶次和扩展宽度重建复扫计划。以下示例的人工门限、频率误差和扫频步进仅用于合成数据。执行时请使用新的草稿文件名。
+
+```sh
+python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonics-sweep.csv \
+  --max-order 10 --mix-order 3 --retest-padding-hz 1000 \
+  --max-step-hz 250 --threshold-dbuv 35 --error-hz 500 --draft draft.csv
+python3 scripts/harmonics.py draft.csv --max-order 10 --mix-order 3 \
+  --joint-mix Sum Beat IM3 --retest-padding-hz 1000
+```
+
+频谱 CSV 表头为 state,hz,level_dbuv。同一工况的频率必须严格递增，按实际测量面统一校正为 dBµV。可在不同复扫窗口之间跳频。先核对检波器、驻留时间、RBW、背景及仪器噪底，再设置最大允许步进、峰值门限和峰频绝对误差。门限用于找峰，不是合规限值。扩展宽度应覆盖测频误差和预期漂移，窗口边缘外也应各留一个邻点。
+
+脚本检查窗口两端和区间内的采样间隔，保留达到门限、严格高于左右邻点的局部峰。观测误差区间必须与未扩展的预测区间相交。示例中 20 kHz 附近没有达到门限的峰，另一个候选窗口出现 30 kHz 峰。三个回填频率为 30 kHz、490 kHz 和 1.53 MHz。
+
+| 标记 | 处理 |
+|---|---|
+| missing_span、coarse_step、no_samples | 补齐覆盖或加密扫描 |
+| unbracketed、flat_peak | 增加边缘采样或细扫平顶区 |
+| no_peak、no_candidate | 核对噪底、目标轨迹及频率假设 |
+| multiple_peaks、shared_peak | 检查多个竞争峰或不同轨迹共用峰的情况 |
+| invalid_lower_bound | 检查测频误差是否大于或等于峰频 |
+
+任一相关窗口未覆盖时，即使其他窗口找到峰也保留复核状态。同一合并窗口的采样问题会影响该窗口内的所有目标。--draft 仅把无上述问题的唯一匹配追加到原表副本。复核时检查原始波形、背景和联合拟合结果。草稿不覆盖原文件，也不会把未检出记为零。退出码 0 表示没有待复核项，1 表示仍有待复核项，2 表示输入或输出错误。
