@@ -611,6 +611,16 @@ def markdown(report):
             for name, option in list(sweep["candidates"].items())[:8]:
                 if option["failed_cases"]:
                     details += f'<br>{cell(name)} 超限工况 ' + "、".join(map(cell, option["failed_cases"][:5]))
+        if spec.get("tool") == "rail" and "time_ac_rms_mv" in row.get("data",{}):
+            rail = row["data"]
+            details += f'<br>样点等权交流 RMS {rail["ac_rms_mv"]:.7g} mV'
+            if rail["gaps"]:
+                gap = max(rail["gaps"],key=lambda g:g["duration_s"])
+                details += (f'<br>采样间隔超限 {len(rail["gaps"])} 处，时间积分暂停，'
+                            f'最长缺口 {gap["start_s"]:.7g} 至 {gap["end_s"]:.7g} s')
+            else:
+                details += (f'<br>分段线性交流 RMS {rail["time_ac_rms_mv"]:.7g} mV，'
+                            f'积分时长 {rail["span_s"]:.7g} s')
         if spec.get("tool") == "spi" and row.get("data",{}).get("criteria"):
             spi = row["data"]
             details += (f'<br>SPI 模式 {spi["criteria"]["mode"]}，检查 {spi["checked"]} 个数据位，'

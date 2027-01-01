@@ -246,7 +246,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 - [差模插入损耗](ee-power-emi/references/insertion.md) 对照 50 Ω 夹具和变换器、LISN 复阻抗。在示例的 513 kHz 附近，同一滤波器从衰减 24.23 dB 变为放大 3.92 dB。
 - [输入滤波器阻抗交互](ee-power-emi/references/interaction.md) 比较源侧与变换器的复阻抗，定位最小间隔和最大端口扰动增益。示例 RC 阻尼将峰值增益从 14.67 dB 降至 0.75 dB。
 - [环路扫频与 ngspice 网表](ee-power-emi/references/loop.md) 提取所有增益与相位交越，区分多次交越、扫频不足和已观察到的裕量不足。
-- [示波器 CSV](ee-power-emi/references/rail.md) 分开报告瞬态跌落、过冲、最后一次入带后的保持时长和稳态纹波。
+- [示波器 CSV](ee-power-emi/references/rail.md) 分开报告瞬态跌落、过冲、最后一次入带后的保持时长和稳态纹波。[非均匀采样示例](ee-sim-verify/assets/rail-ripple.json) 并列样点等权与时间积分交流 RMS，检查采样断档。
 - [传导干扰分离](ee-power-emi/references/modes.md) 用两路同步 LISN 波形区分共模和差模，支持逐频点增益与相位校正。
 - [EMI 接收机 CSV](ee-power-emi/references/prescan.md) 可核对[接收机过载状态](ee-sim-verify/assets/receiver-status.json)、检波器、RBW、驻留时间、开关机背景和[内部衰减复扫](ee-sim-verify/assets/attenuation-project.json)，可导出[双扫差值图](ee-power-emi/assets/attenuation.svg)，按校准表和分段限值计算逐点裕量，生成[开关机对照图](ee-power-emi/assets/ambient.svg)和复测清单，可导出给 ee-sim-verify 复核。
 

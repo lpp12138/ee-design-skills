@@ -1,0 +1,16 @@
+{
+  "title": "非均匀采样纹波验收（合成波形）",
+  "checks": [{
+    "id": "RIPPLE-01",
+    "name": "3.3 V 三角纹波",
+    "tool": "rail",
+    "args": ["../../ee-power-emi/assets/rail-irregular.csv", "--target-v", "3.3",
+             "--max-gap-s", "3e-6", "--max-time-ac-rms-mv", "3.5", "--max-pkpk-mv", "12"],
+    "source": "演示限值，最大间隔 3 µs，分段线性交流 RMS 3.5 mV，峰峰值 12 mV",
+    "evidence": "4 µs 内一个合成周期，上升段加密采样",
+    "metrics": [
+      {"path": "time_ac_rms_mv", "label": "时间积分交流 RMS", "unit": "mV", "max": 3.5},
+      {"path": "pkpk_mv", "label": "峰峰值", "unit": "mV", "max": 12}
+    ]
+  }]
+}
