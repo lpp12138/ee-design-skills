@@ -86,7 +86,7 @@ uv run scripts/tdr.py assets/dc-gap.s1p --start-ns 0 --stop-ns 4 \
 
 ## 分段估算反射位置
 
-若参考面到异常处经过不同介质或不同层，按所选端口的传播顺序填写[路径表](../assets/tdr-path.csv)。segment 是不重复的段名，length_mm 是沿走线量得的长度，vf_min 和 vf_max 是该段速度因子上下界，满足 0 < 下界 ≤ 上界 ≤ 1。反向观察时从另一端重新排列并核对参考面。均匀线也可以沿用 --vf。两种模式互斥。
+若参考面到异常处经过不同介质或不同层，按所选端口的传播顺序填写[路径表](../assets/tdr-path.csv)。segment 是不重复的段名，length_mm 是沿走线量得的长度，vf_min 和 vf_max 是该段速度因子上下界，满足 0 < 下界 ≤ 上界 ≤ 1。反向观察时保留原表，使用 --reverse-path 并核对参考面。均匀线也可以沿用 --vf。两种模式互斥。
 
 ```sh
 uv run scripts/tdr.py assets/step.s1p --start-ns 0 --stop-ns 4 \
@@ -100,3 +100,11 @@ uv run scripts/tdr.py assets/step.s1p --start-ns 0 --stop-ns 4 \
 - JSON 的 worst.location、minimum.location、maximum.location 及各超限区间的 start_location 和 stop_location 给出范围与候选段。boundary 表示涉及多个段。gate_clipped 表示时间门截断，该位置只代表门边采样点。
 - 若范围越过参考面或路径终点，越界的一侧返回空值，flags 标明 before_reference 或 past_end。CSV 的 distance_min_mm 和 distance_max_mm 采用相同规则。分段路径的 SVG 仅画时间轴。
 - 位置估算不改变阻抗判定。若同时提供 --dc-range，位置基于直流中点曲线。估计范围只覆盖给定速度和时间零点误差，不含带宽、色散、窗函数和采样造成的偏移。跨版报告会比较路径内容，路径变化时停止计算改善量。
+
+### 从两端定位同一处不连续
+
+固定路径表起点和走线方向。例如从连接器 A 到 B 建表，测 A 端时使用 --port 1，测 B 端时使用 --port 2 --reverse-path。实际端口号按测试接线填写。--reverse-path 只改变路径的遍历顺序，不切换 S 参数。使用两份独立 S1P 时两次均为 --port 1。两端都要校准到表中端点。
+
+- mm、min_mm、max_mm 仍从当前测量端算起。path_mm、path_min_mm、path_max_mm 始终从 CSV 第一段的起点算起，CSV 中也附加这三列。若总长为 L，反向测得距离范围 [a,b]，则对应路径坐标 [L−b,L−a]。超出路径时只保留有依据的边界。
+- 先对齐反射特征。阻抗异常占据一段长度时，正向进入该段的边沿通常对应反向离开该段的边沿。不要默认两侧最大偏差点就是同一个结构。若区间不重合，检查参考面、路径方向、色散和时间分辨率。
+- 在 ee-rf 目录执行 `python3 -m unittest test_tdr.TdrTests.test_same_reflector_seen_from_both_ports`。测试构造两侧速度因子为 0.55 和 0.70 的双端口，比较同一个正反射阶跃的半高交点。该验证覆盖理想反射与坐标换算，不代表实际仪器的位置精度。

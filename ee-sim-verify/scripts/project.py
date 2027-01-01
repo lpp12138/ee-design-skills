@@ -615,6 +615,9 @@ def markdown(report):
                     details += "<br>最大偏差位置范围超出参考面或路径边界"
                 else:
                     details += f'<br>最大偏差位置 {loc["min_mm"]:.6g} 至 {loc["max_mm"]:.6g} mm'
+                if data["distance_model"].get("reverse_path") and not loc["flags"]:
+                    details += (f'<br>从路径表起点计 {loc["path_min_mm"]:.6g} 至 '
+                                f'{loc["path_max_mm"]:.6g} mm')
                 if names:
                     details += f'，候选段 {names}'
                 if "dc_sensitivity" in data:

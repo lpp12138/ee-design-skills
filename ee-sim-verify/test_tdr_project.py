@@ -102,3 +102,11 @@ class TdrProjectTests(unittest.TestCase):
         row = json.loads((self.tmp/"diff.json").read_text())["results"][0]
         self.assertEqual(row["changes"], ["distance_model"])
         self.assertNotIn("value_delta", row["metrics"][0])
+
+    def test_reference_direction_in_report(self):
+        checks = [dict(id="T", tool="tdr", args=[str(RF/"step.s1p"), "--start-ns","0",
+                       "--stop-ns","4","--path-csv",str(RF/"tdr-path.csv"),"--reverse-path",
+                       "--tolerance-ohm","40","--zero-error-ps","20"])]
+        row = self.run_checks(checks, 0)["T"]
+        self.assertTrue(row["data"]["distance_model"]["reverse_path"])
+        self.assertIn("从路径表起点计 288.562 至 298.812 mm", self.report)

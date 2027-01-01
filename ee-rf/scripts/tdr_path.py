@@ -9,7 +9,10 @@ HALF_C = 149.896229  # mm/ns, one-way distance per round-trip ns at VF=1
 
 
 class PathModel:
-    def __init__(self, file, vf, zero_error_ps):
+    def __init__(self, file, vf, zero_error_ps, reverse=False):
+        self.reverse = reverse
+        if reverse and file is None:
+            raise ValueError("--reverse-path requires --path-csv")
         if not 0 <= zero_error_ps < math.inf:
             raise ValueError("Expected finite nonnegative reference-plane error in ps")
         self.error = zero_error_ps / 1000
@@ -25,7 +28,8 @@ class PathModel:
             return
         names = set()
         with file.open(encoding="utf-8-sig", newline="") as stream:
-            for row in csv.DictReader(stream):
+            rows = csv.DictReader(stream)
+            for row in (reversed(list(rows)) if reverse else rows):
                 name = (row.get("segment") or "").strip()
                 if not name or name in names:
                     raise ValueError("Expected unique nonempty path segment names")
@@ -55,6 +59,11 @@ class PathModel:
             return None
         return float(np.interp(t, axis, self.mm))
 
+    def coordinate(self, distance):
+        if distance is None or not self.reverse:
+            return distance
+        return float(self.mm[-1]-distance)
+
     def locate(self, ns):
         low = self.distance(ns-self.error, self.slow)
         high = self.distance(ns+self.error, self.fast)
@@ -67,14 +76,24 @@ class PathModel:
         if high is None and "past_end" not in flags:
             flags.append("past_end")
         status = ("partial" if flags else "boundary" if len(possible) > 1 else "located")
-        return dict(mm=self.distance(ns, self.typical), min_mm=low, max_mm=high,
-                    segments=possible, flags=flags, status=status)
+        pos = self.distance(ns, self.typical)
+        row = dict(mm=pos, min_mm=low, max_mm=high,
+                   segments=possible, flags=flags, status=status)
+        if self.segments:
+            row.update(path_mm=self.coordinate(pos),
+                       path_min_mm=self.coordinate(high if self.reverse else low),
+                       path_max_mm=self.coordinate(low if self.reverse else high))
+        return row
 
     def columns(self, times):
         def project(t, axis):
             if self.vf is None:
                 return np.interp(t, axis, self.mm, left=np.nan, right=np.nan)
             return np.where(t < 0, np.nan, t*HALF_C*self.vf)
-        return [[None if np.isnan(x) else float(x) for x in values] for values in (
+        result = [[None if np.isnan(x) else float(x) for x in values] for values in (
             project(times, self.typical), project(times-self.error, self.slow),
             project(times+self.error, self.fast))]
+        if self.segments:
+            order = (0, 2, 1) if self.reverse else (0, 1, 2)
+            result.extend([[self.coordinate(v) for v in result[i]] for i in order])
+        return result

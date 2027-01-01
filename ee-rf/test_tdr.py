@@ -210,3 +210,50 @@ class TdrTests(unittest.TestCase):
         self.measure("--path-csv", path, "--vf", ".6", code=2)
         self.measure("--zero-error-ps", "1", code=2)
         self.measure("--zero-error-ps", "-1", "--vf", ".6", code=2)
+
+    def test_reverse_reference_bounds_and_csv(self):
+        r = self.measure("--path-csv", ROOT/"assets/tdr-path.csv", "--zero-error-ps", "20",
+                         "--reverse-path", "--csv", "reverse.csv", "--tolerance-ohm", "5", code=1)
+        w = r["worst"]["location"]
+        self.assertEqual(w["segments"], ["tail"])
+        self.assertAlmostEqual(w["mm"], r["worst"]["ns"] * 149.896229 * .62)
+        for loc in [w, r["excursions"][0]["start_location"], r["excursions"][0]["stop_location"]]:
+            self.assertAlmostEqual(loc["path_min_mm"], 395-loc["max_mm"])
+            self.assertAlmostEqual(loc["path_max_mm"], 395-loc["min_mm"])
+        with (self.base/"reverse.csv").open() as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(rows[0]["path_max_mm"], "")
+        self.assertAlmostEqual(float(rows[0]["path_mm"]), 395)
+        row = max(rows, key=lambda x: float(x["apparent_ohm"]))
+        self.assertAlmostEqual(float(row["path_min_mm"]), w["path_min_mm"])
+        self.assertAlmostEqual(float(row["path_max_mm"]), w["path_max_mm"])
+
+    def test_reverse_requires_path(self):
+        self.measure("--vf", ".6", "--reverse-path", code=2)
+        self.measure("--reverse-path", code=2)
+
+    def test_same_reflector_seen_from_both_ports(self):
+        import math
+        # A positive discontinuity at the junction of two matched sections.
+        # Its half-height crossing uses the trapezoidal step integration.
+        pair = self.base/"junction.s2p"
+        path = self.base/"line.csv"
+        dt = 10/129
+        left, right = 14, 21
+        a, b = left*dt*.55*149.896229, right*dt*.7*149.896229
+        path.write_text(f"segment,length_mm,vf_min,vf_max\na,{a},.55,.55\nb,{b},.7,.7\n")
+        lines = ["# MHz S MA R 50"]
+        for i in range(65):
+            phase = -360*i/129
+            mid = phase*(left+right)/2
+            lines.append(f"{100*i} .2 {phase*left} .8 {mid} .8 {mid} .2 {phase*right}")
+        pair.write_text("\n".join(lines))
+        for port, flags in [("1", []), ("2", ["--reverse-path"])]:
+            r = self.measure("--port", port, "--window", "rect", "--path-csv", path,
+                             "--zero-error-ps", "1", "--tolerance-ohm", str(50*1.1/.9-50),
+                             *flags, source=pair, code=1)
+            loc = r["excursions"][0]["start_location"]
+            self.assertTrue(math.isclose(loc["path_mm"], a, abs_tol=1e-7))
+            self.assertEqual(set(loc["segments"]), {"a","b"})
+            self.assertLess(loc["path_min_mm"], a)
+            self.assertGreater(loc["path_max_mm"], a)

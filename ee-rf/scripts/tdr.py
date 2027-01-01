@@ -141,8 +141,8 @@ def analyze(a):
     if a.tolerance_ohm is not None and not 0 <= a.tolerance_ohm < np.inf:
         raise ValueError("Expected finite nonnegative tolerance")
     path_model = None
-    if a.path_csv or a.zero_error_ps is not None:
-        path_model = PathModel(a.path_csv, a.vf, a.zero_error_ps or 0.)
+    if a.path_csv or a.zero_error_ps is not None or a.reverse_path:
+        path_model = PathModel(a.path_csv, a.vf, a.zero_error_ps or 0., a.reverse_path)
     marked = sorted(interpolated(a.file, frequencies))
     if marked:
         # Every transform sample depends on the complete spectrum.
@@ -185,6 +185,8 @@ def analyze(a):
     if path_model:
         report["distance_model"] = dict(segments=path_model.segments, vf=a.vf,
                                         zero_error_ps=a.zero_error_ps or 0.)
+        if a.reverse_path:
+            report["distance_model"]["reverse_path"] = True
         for key in ("minimum", "maximum", "worst"):
             sample = report[key]
             sample["location"] = path_model.locate(sample["ns"])
@@ -213,6 +215,8 @@ def analyze(a):
                     columns = [x, y, z, distance if distance is not None else [""]*len(x)]
                     if path_model:
                         header.extend(["distance_min_mm", "distance_max_mm"])
+                        if a.path_csv:
+                            header.extend(["path_mm", "path_min_mm", "path_max_mm"])
                         columns[3:] = path_model.columns(x)
                     if envelope is not None:
                         header.extend(["dc_min_ohm", "dc_max_ohm"])
@@ -243,6 +247,8 @@ def main():
     mapping = p.add_mutually_exclusive_group()
     mapping.add_argument("--vf", type=float, help="Propagation velocity / c")
     mapping.add_argument("--path-csv", type=Path, help="Ordered segments with length and VF bounds")
+    p.add_argument("--reverse-path", action="store_true",
+                   help="Observe from the last segment while retaining coordinates from the CSV origin")
     p.add_argument("--zero-error-ps", type=float, help="Absolute round-trip time-zero error bound")
     p.add_argument("--csv", type=Path)
     p.add_argument("--svg", type=Path)
