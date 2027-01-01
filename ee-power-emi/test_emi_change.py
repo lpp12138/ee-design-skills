@@ -1,3 +1,4 @@
+import csv
 import json
 import math
 from pathlib import Path
@@ -85,3 +86,51 @@ class ChangeTests(unittest.TestCase):
         self.compare(code=2, same=True)
         del self.cfg["uncertainty"]
         self.compare(code=2)
+
+    def retest(self, args, target, required, expected):
+        verify = ROOT.parent/"ee-sim-verify"
+        plan = json.loads((verify/"assets/emi-change-project.json").read_text())
+        check = plan["checks"][0]
+        check["args"] = ["before.csv", "after.csv", "profile.json", "--min-reduction-db", str(target), *args]
+        check["sweep"] = {"required_hz": required}
+        (self.tmp/"plan.json").write_text(json.dumps(plan))
+        def run(tool, source, dest, code):
+            result = subprocess.run([sys.executable, verify/"scripts"/tool, source, "--out", dest],
+                                    text=True, capture_output=True, cwd=self.tmp)
+            self.assertEqual(result.returncode, code, result.stderr or result.stdout)
+            return json.loads(result.stdout)
+        run("project.py", "plan.json", "report", 3)
+        summary = run("retest.py", "report.json", "requests.csv", expected)
+        with (self.tmp/"requests.csv").open() as stream:
+            rows = list(csv.DictReader(stream))
+        return summary, [(float(r["hz"]), r["stage"], r["reason"], r["file"]) for r in rows]
+
+    def test_one_sided_and_two_sided_retest(self):
+        self.before = self.before.replace("90,29\n", "")
+        self.after = self.after.replace("30,31\n", "")
+        self.compare(target=-5, code=3)
+        summary, rows = self.retest(SHARED, -5, [60e6, 65e6], 0)
+        self.assertEqual(summary["requests"], 4)
+        self.assertEqual(rows, [(30e6, "after", "align", "after.csv"),
+                                (65e6, "before", "required", "before.csv"),
+                                (65e6, "after", "required", "after.csv"),
+                                (90e6, "before", "align", "before.csv")])
+
+    def test_budget_gap_needs_review_only(self):
+        self.cfg["uncertainty"]["components"][1]["standard_db"][1][0] = 110e6
+        self.compare(target=-5, code=3)
+        summary, rows = self.retest(SHARED, -5, [120e6], 3)
+        self.assertFalse(rows)
+        issue = summary["change_issues"]["EMI-CHANGE"][0]["issues"][0]
+        self.assertIn("missing_budget", issue["after"])
+
+    def test_mismatch_and_invalid_receiver(self):
+        self.cfg = json.loads((ASSETS/"receiver.json").read_text())
+        self.cfg["uncertainty"] = dict(k=2, components=[dict(id="rx", source="reading", standard_db=.4)])
+        self.before = (ASSETS/"receiver.csv").read_text()
+        self.after = self.before.replace("150000,43,PK,9000,12", "150000,36,PK,9000,13")
+        self.compare(["--independent"], code=3)
+        summary, rows = self.retest(["--independent"], 0, [150000], 3)
+        self.assertEqual(summary["change_issues"]["EMI-CHANGE"][0]["issues"][0]["reason"], "settings")
+        self.assertNotIn(150000, {r[0] for r in rows})
+        self.assertIn((154000, "after", "receiver_settings", "after.csv"), rows)

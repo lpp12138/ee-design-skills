@@ -150,6 +150,9 @@ def additions(rows, step=None, origin=0, ceiling=math.inf):
     rejected = {point["hz"] for point in unrated if point.get("receiver_issues")}
     # A recorded point awaiting a calibration table needs no new acquisition.
     anchors.update(point["hz"] for point in unrated)
+    paired_hz = {p["hz"] for row in rows if row["spec"].get("tool") == "emi_change"
+                 for p in row["data"]["issues"]}
+    anchors.update(paired_hz)
     ambient = {p["hz"] for row in rows if row["spec"].get("tool") == "prescan"
                for p in row["data"].get("ambient", {}).get("issues", [])}
     repeated = {p["hz"] for row in rows if row["spec"].get("tool") == "prescan"
@@ -235,6 +238,8 @@ def additions(rows, step=None, origin=0, ceiling=math.inf):
             yield f, "peer_failure"
         elif f in edges:
             yield f, "band_edge"
+        elif f in paired_hz:
+            yield f, "align"
         elif f in rejected:
             yield f, "receiver_settings"
         elif f in ambient:
@@ -285,6 +290,27 @@ def describe_grid(grid):
                 stop_hz=None if stop==math.inf else float(stop))
 
 
+def change_plan(data):
+    requests, review = {}, []
+    for issue in data["issues"]:
+        tasks = {}
+        manual = issue.get("reason") == "settings"
+        for stage in ("before", "after"):
+            detail = issue[stage]
+            if detail == "absent":
+                tasks[stage] = "align"
+            elif detail and not issue.get("reason"):
+                invalid = detail.get("receiver_issues", [])
+                if invalid:
+                    tasks[stage] = "receiver_status" if "status" in invalid else "receiver_settings"
+                if not invalid or detail.get("missing"):
+                    manual = True
+        requests[issue["hz"]] = tasks
+        if manual:
+            review.append(issue)
+    return requests, review
+
+
 def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
     primary = (step,origin,ceiling)
     instruments = [primary,peer or primary]
@@ -296,7 +322,7 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(["check_id", "report", "stage", "file", "hz", "reason", "source_path"])
     counts, unresolved, calibration_issues = {}, {}, {}
-    uncertainty_issues = {}
+    uncertainty_issues, change_issues = {}, {}
     for key in keys:
         rows = [report[key] for report in reports if key in report]
         if any(r["spec"]["tool"] == "iq_sweep" for r in rows):
@@ -340,7 +366,15 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
             for present, row in zip(seen, rows):
                 present.update(p["hz"] for p in row["data"]["unrated"] if not p.get("receiver_issues"))
         paired = []
-        for row in rows:
+        for path, row in zip(paths, rows):
+            changes = {}
+            if row["spec"]["tool"] == "emi_change":
+                data = row["data"]
+                changes, review = change_plan(data)
+                if review or data["uncertain_hz"]:
+                    unresolved[key] = "review_emi_change"
+                    change_issues.setdefault(key, []).append(dict(
+                        report=str(path), issues=review, uncertain_hz=data["uncertain_hz"]))
             background = row["data"].get("ambient", {}) if row["spec"]["tool"] == "prescan" else {}
             repeat = row["data"].get("attenuation", {}) if row["spec"]["tool"] == "prescan" else {}
             floors = {stage:(set(meta["valid_hz"]),{p["hz"]:p["reason"] for p in meta["issues"]})
@@ -353,7 +387,7 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
             paired.append((set(background.get("valid_hz", [])),
                            {p["hz"]: p["reason"] for p in background.get("issues", [])},
                            set(repeat.get("valid_hz", [])),
-                           {p["hz"]: p["reason"] for p in repeat.get("issues", [])},floors,insufficient,flagged))
+                           {p["hz"]: p["reason"] for p in repeat.get("issues", [])},floors,insufficient,flagged,changes))
         counts[key] = 0
         for f, reason in additions(rows,*planning):
             if f is None:
@@ -362,13 +396,17 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
                 unresolved[key] = reason
                 continue
             for path, inputs, present, instrument, metadata in zip(paths, stages, seen, instruments, paired):
-                off, issues, valid, shifts, floors, insufficient, flagged = metadata
+                off, issues, valid, shifts, floors, insufficient, flagged, changes = metadata
                 pitch,first,last = instrument
                 invalid_floor = any(f in bad for _,bad in floors.values())
                 low_floor_margin = shifts.get(f) == "attenuation_floor" and (not invalid_floor or f in insufficient)
                 for stage, (file, source, interpolated) in inputs.items():
                     why = reason
-                    if stage in floors:
+                    if f in changes:
+                        if stage not in changes[f]:
+                            continue
+                        why = changes[f][stage]
+                    elif stage in floors:
                         known,bad = floors[stage]
                         if f in bad:
                             why = bad[f]
@@ -406,6 +444,8 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
         summary["instrument"] = describe_grid(primary)
     if peer:
         summary.update(peer_instrument=describe_grid(peer),common_instrument=describe_grid(common))
+    if change_issues:
+        summary["change_issues"] = change_issues
     if uncertainty_issues:
         summary["uncertainty_issues"] = uncertainty_issues
     if calibration_issues:

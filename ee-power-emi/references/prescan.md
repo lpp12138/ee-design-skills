@@ -267,3 +267,12 @@ python3 ee-power-emi/scripts/emi_change.py \
 两次独立部分的标准不确定度分别为 u₀ 和 u₁，差值的扩展不确定度为 k × √(u₀² + u₁²)。下界达到目标即满足，上界低于目标即未满足，其余待定。目标 0 dB 要求不恶化。示例在 60 MHz 降低 7 ± 1.13 dB，但改板后能否留足 3 dB 仍待确认。90 MHz 升高 3 dB，导致命令退出 1。30 和 75 MHz 的区间跨过目标。
 
 退出码只评估改善目标。0 表示全部满足，1 表示存在明确未满足点，2 表示输入错误，3 表示仍缺证据。另看 `after_reserve` 并用 prescan.py 单独核查绝对预留。两次均未测的频点需通过项目的 sweep 约束检查。
+
+### 按改板前后分别补采
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/emi-change-project.json --out /tmp/emi-change
+python3 ee-sim-verify/scripts/retest.py /tmp/emi-change.json --out /tmp/emi-requests.csv
+```
+
+复测表的 stage 指向 before 或 after。单侧缺测只补该侧，计划要求且两侧均未采集的点分别列出。接收机状态或设置违反配置时只重测有异常的记录。若两次设置各自有效但互不一致，先在 change_issues 中核对原始设置，再决定重测哪一侧。预算缺失和降幅区间跨界也需人工复核。示例第二条命令退出 3，复测表只有表头，30 和 75 MHz 仍需复核。
