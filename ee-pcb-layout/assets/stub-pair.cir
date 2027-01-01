@@ -1,0 +1,21 @@
+Differential shunt stubs, 0.170 and 0.240 mm, effective permittivity 4.41
+Vp in_p 0 ac 1
+Vm in_m 0 ac 1 180
+Rp in_p p 50
+Rm in_m m 50
+Rloadp p 0 50
+Rloadm m 0 50
+Tp p 0 tip_p 0 z0=50 td={0.170*2.1/299.792458*1e-9}
+Tm m 0 tip_m 0 z0=50 td={0.240*2.1/299.792458*1e-9}
+Ropenp tip_p 0 1T
+Ropenm tip_m 0 1T
+.control
+set numdgt=15
+set wr_singlescale
+ac lin 291 1G 30G
+let scd = v(p)+v(m)
+let sdd = v(p)-v(m)
+wrdata stub-pair.dat scd sdd
+quit
+.endc
+.end

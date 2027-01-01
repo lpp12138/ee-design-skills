@@ -261,3 +261,23 @@ uv run scripts/backdrill.py assets/backdrill-pair.kicad_pcb assets/stubs.json as
 两孔原长分别为 L₁ 和 L₂，共同名义深度在相减时抵消。允许两孔的层深和控深误差各自取相反极值，预测上界 worst_pair_delta_mm = |L₁ − L₂| + 2 × (层深公差 + 控深公差)。未扣除可能相关的共模误差。示例中 C 刀给出 0.110 mm，余量为 0.010 mm。改变共用深度不能消除差值超限。即使 grid_count 非零，也应检查 pair_margin_mm，负值会淘汰该刀具。深度窗口同时无解时 reason 优先显示深度问题。
 
 同一块板的两孔测量差绝对值为 d，两个不确定度半宽之和为 u，保守差值区间为 [max(0, d − u), d + u]。样例为 [0.060, 0.080] mm。下界超过门限记为 over，上界不超过门限记为 within，其他情况记为 uncertain。单边漏测记为 missing，不能跨板拼接。项目报告中分别读取 sections.pair_violations 和 sections.pair_pending，单孔统计仍独立保留。长度差不能直接换算为差分通道的时延偏差或模式转换，电气判定需单独验证。
+
+## 从配对切片估计模式转换
+
+先运行上一节的配对检查，将标准输出保存为 pair.json。在 ee-pcb-layout 目录执行以下命令。--nets 先正后负，要求同一块样板、同一对网络只有一组完整记录。输出路径必须尚不存在。
+
+```sh
+uv run scripts/backdrill.py assets/backdrill-pair.kicad_pcb assets/stubs.json assets/backdrill-pair.json \
+  --radial assets/backdrill-process.json --sections assets/backdrill-pair.csv --sample A01 > pair.json
+python3 scripts/stub_pair.py pair.json --sample A01 --nets DP DM --er 4.41 --stub-ohm 50 \
+  --start-hz 1e9 --stop-hz 30e9 --points 291 --max-scd-db -30 --touchstone pair.s4p
+uv run ../ee-sim-verify/scripts/skew.py pair.s4p --ports 1 2 3 4 --bound-ps 10 --max-scd-db -30
+```
+
+每条腿在参考面上并联一根无损开路支节。设电长度 θ = 2π f L √ε / c，归一化导纳 y = j (50 Ω / Zstub) tan θ。单腿传输 T = 2 / (2 + y)，反射为 T − 1。计算时分子分母同乘 cos θ，避免直接计算正切的极点。四个单端端口按近正、近负、远正、远负排列，参考阻抗为 50 Ω。按 [Keysight 混合模定义](https://www.keysight.com/us/en/assets/7018-01864/application-notes-archived/5989-8863.pdf#page=4)，在两腿互不耦合的假设下，SDD21 = (T+ + T−) / 2，SCD21 = (T+ − T−) / 2。
+
+示例用合成切片数据。两腿中心长度 0.170 和 0.240 mm，中心模型的最大 SCD21 为 −32.245 dB。正腿取下界、负腿取上界时为 −31.084 dB。默认导出中心模型，使用 --export-case low_high 可导出后一组。程序逐一计算 center、low_low、low_high、high_low、high_high，按五组扫描中最大的 SCD21 与项目门限比较。项目工具名为 stub_pair。原报告的超限或待确认状态会保留。显示下限为 −300 dB。
+
+用 ngspice -n -b assets/stub-pair.cir 可独立复算中心模型。请在临时目录运行并指定网表绝对路径，避免覆盖当前目录的 stub-pair.dat。数据列依次为频率、SCD21 实部和虚部、SDD21 实部和虚部。网表施加幅度为 1 的反相激励，匹配源端和负载，输出电压之和与差对应上述复数传输。
+
+五组样本不能保证覆盖区间内部的谐振峰，频率网格也可能漏掉峰值。工具没有提取反焊盘、主通路、互耦或回流路径。输入阻抗、有效介电常数、频率和限值均为示例假设。请用实际几何场仿真或去嵌四端口测量复核。

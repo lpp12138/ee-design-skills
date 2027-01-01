@@ -19,7 +19,7 @@ from sweep import assess
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLS = {
-    "skew": "ee-sim-verify",
+    "skew": "ee-sim-verify", "stub_pair": "ee-pcb-layout",
     "check": "ee-sim-verify", "match": "ee-rf", "cascade": "ee-rf", "deembed": "ee-rf", "tdr": "ee-rf", "pattern": "ee-rf", "delay": "ee-pcb-layout",
     "return_path": "ee-pcb-layout", "stitch": "ee-pcb-layout", "stubs": "ee-pcb-layout", "backdrill": "ee-pcb-layout", "i2c": "ee-pcb-layout",
     "coupon": "ee-pcb-layout",

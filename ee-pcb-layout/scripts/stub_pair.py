@@ -1,0 +1,119 @@
+"""Model two independent open shunt stubs from a backdrill section report."""
+import argparse
+import itertools
+import json
+import math
+from pathlib import Path
+
+C = 299.792458  # mm/ns
+
+
+def number(x):
+    if type(x) not in (int, float) or not math.isfinite(x):
+        raise ValueError("Expected a finite number")
+    return x
+
+
+def lengths(report, sample, nets):
+    sections = report["sections"]
+    matches = [p for p in sections["pairs"] if p["sample"] == sample
+               and {t["net"] for t in p["targets"]} == set(nets)]
+    if len(set(nets)) != 2 or len(matches) != 1 or "lines" not in matches[0]:
+        raise ValueError("Need one complete, unambiguous measured pair for this sample and nets")
+    pair = matches[0]
+    legs = []
+    for net in nets:
+        target, = [t for t in pair["targets"] if t["net"] == net]
+        row, = [r for r in sections["rows"] if r["sample"] == sample and r["side"] == pair["side"]
+                and r["net"] == net and r["at_mm"] == target["at_mm"]]
+        if row["line"] not in pair["lines"]:
+            raise ValueError("Section line identity mismatch")
+        center, error = number(row["residual_mm"]), number(row["uncertainty_mm"])
+        if not 0 <= error <= center:
+            raise ValueError("Need nonnegative residual length across the measurement interval")
+        legs.append((center, center-error, center+error))
+    return legs
+
+
+def leg(angle, ratio):
+    # Write the shunt admittance expression without tan() at a quarter wave.
+    c = 2*math.cos(angle)
+    y = 1j*ratio*math.sin(angle)
+    return c/(c+y), -y/(c+y)
+
+
+def db(value):
+    return 20*math.log10(max(abs(value), 1e-15))
+
+
+def sweep(a, pair, stream=None):
+    delay = [length*math.sqrt(a.er)*1e-9/C for length in pair]
+    worst, minimum, peak = -math.inf, math.inf, None
+    for i in range(a.points):
+        f = a.start_hz + (a.stop_hz-a.start_hz)*(i/(a.points-1))
+        if i == a.points-1:
+            f = a.stop_hz
+        (p, rp), (m, rm) = [leg(2*math.pi*f*t, 50/a.stub_ohm) for t in delay]
+        cd, dd = db((p-m)/2), db((p+m)/2)
+        if cd > worst:
+            worst, peak = cd, f
+        minimum = min(minimum, dd)
+        if stream:
+            for j, row in enumerate(((rp, 0, p, 0), (0, rm, 0, m), (p, 0, rp, 0), (0, m, 0, rm))):
+                stream.write((f"{f:.17g} " if j == 0 else "  ") +
+                             " ".join(f"{v.real:.17g} {v.imag:.17g}" for v in row) + "\n")
+    return dict(lengths_mm=pair, max_scd_db=worst, worst_hz=peak, min_sdd21_db=minimum)
+
+
+def analyze(a):
+    if not (1 <= number(a.er) and number(a.stub_ohm) > 0 and 2 <= a.points <= 100000
+            and 0 <= number(a.start_hz) < number(a.stop_hz)
+            and -300 <= number(a.max_scd_db) <= 0):
+        raise ValueError("Check dielectric, impedance, sweep and conversion limit")
+    if (a.stop_hz-a.start_hz)/(a.points-1) <= math.ulp(a.stop_hz):
+        raise ValueError("Frequency step too small")
+    report = json.loads(a.report.read_text(encoding="utf-8-sig"))
+    legs = lengths(report, a.sample, a.nets)
+    cases = {"center": [leg[0] for leg in legs]}
+    for left, right in itertools.product((1, 2), repeat=2):
+        name = ("low" if left == 1 else "high") + "_" + ("low" if right == 1 else "high")
+        cases[name] = [legs[0][left], legs[1][right]]
+    results = {key: sweep(a, pair) for key, pair in cases.items()}
+    worst = max(results, key=lambda k: results[k]["max_scd_db"])
+    value = results[worst]["max_scd_db"]
+    source = report["sampled_status"]
+    if source not in ("within", "over", "unconfirmed"):
+        raise ValueError("Invalid source report status")
+    incomplete = source == "unconfirmed" or bool(report.get("incomplete"))
+    outside = value > a.max_scd_db or source == "over"
+    if a.touchstone:
+        if a.touchstone.suffix.lower() != ".s4p":
+            raise ValueError("Expected .s4p output")
+        with a.touchstone.open("x", encoding="ascii") as stream:
+            stream.write(f"! Ideal independent shunt stubs, {a.export_case}, near+ near- far+ far-\n# Hz S RI R 50\n")
+            sweep(a, cases[a.export_case], stream)
+    return dict(sample=a.sample, nets=a.nets, source_status=source, cases=results,
+                er=a.er, stub_ohm=a.stub_ohm, points=a.points, start_hz=a.start_hz, stop_hz=a.stop_hz,
+                max_scd_db=value, worst_case=worst, limit_db=a.max_scd_db,
+                export_case=a.export_case if a.touchstone else None, incomplete=incomplete,
+                sampled_status="over" if outside else "unconfirmed" if incomplete else "within")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("report", type=Path)
+    parser.add_argument("--sample", required=True)
+    parser.add_argument("--nets", nargs=2, required=True, metavar=("PLUS", "MINUS"))
+    for arg in ("er", "stub-ohm", "start-hz", "stop-hz", "max-scd-db"):
+        parser.add_argument("--"+arg, type=float, required=True)
+    parser.add_argument("--points", type=int, required=True)
+    parser.add_argument("--touchstone", type=Path)
+    parser.add_argument("--export-case", choices=("center", "low_low", "low_high", "high_low", "high_high"),
+                        default="center")
+    args = parser.parse_args()
+    try:
+        data = analyze(args)
+        print(json.dumps(data, indent=2, allow_nan=False, ensure_ascii=False))
+    except (ValueError, TypeError, KeyError, IndexError, ArithmeticError, OSError) as exc:
+        parser.error(str(exc))
+    raise SystemExit({"within": 0, "over": 1, "unconfirmed": 3}[data["sampled_status"]])
