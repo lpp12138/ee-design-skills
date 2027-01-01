@@ -1,0 +1,8 @@
+{
+  "barrel_outer_max_mm": 0.34,
+  "tool_diameter_mm": 0.50,
+  "diameter_tolerance_mm": 0.02,
+  "barrel_offset_mm": 0.04,
+  "copper_offset_mm": 0.05,
+  "clearance_mm": 0.10
+}

@@ -120,10 +120,10 @@ def pad_outline(pad):
     return dict(result, model="outline", corner_mm=corner)
 
 
-def touches(site, xy):
+def site_distance(site, xy):
     x,y = site["center_mm"]
     if site.get("model") != "outline":
-        return math.dist(xy,(x,y)) <= site["radius_mm"]+1e-9
+        return math.dist(xy,(x,y)) - site["radius_mm"]
     # KiCad stores pad orientation in board coordinates. Undo it once.
     theta = math.radians(site["angle_deg"])
     c,s = math.cos(theta),math.sin(theta)
@@ -132,7 +132,11 @@ def touches(site, xy):
     r = site["corner_mm"]
     u = max(0.,abs(c*dx-s*dy)-width/2+r)
     v = max(0.,abs(s*dx+c*dy)-height/2+r)
-    return math.hypot(u,v) <= r+1e-9
+    return math.hypot(u,v) - r
+
+
+def touches(site, xy):
+    return site_distance(site, xy) <= 1e-9
 
 
 def junction_sites(board, names, layer, selected):

@@ -129,4 +129,27 @@ uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/back
 - 对同组所有孔取交集，要求最浅实际深度至少 1 nm。按从零起算的 step_mm 取整，选最接近交集中点的档位，平局选较浅者。输入毫米数最多六位小数。
 - 样例 DP 在 (15, 10) 从底面到 In1.Cu 为 1.4 mm。误差合计 0.075 mm，要求保留 0.10～0.30 mm，得到 1.175～1.225 mm。0.01 mm 步进下有五档，候选 1.20 mm 对应保留 0.125～0.275 mm。用试板切片验证两端余量，再检查实测通道响应。
 
-退出 0 仅表示所选组的深度有解。退出 1 时查看 empty_window（连续区间无解）或 off_grid（区间没有可用档位）。退出 2 表示输入或选孔无法确认。项目计划中用 backdrill 工具传入上述三个路径，另设 stubs 检查原板。示例 baseline_status 仍为 over。此处不检查刀径、横向偏移、其他铜形和钻后电性能。
+退出 0 仅表示所选组的深度有解。退出 1 时查看 empty_window（连续区间无解）或 off_grid（区间没有可用档位）。退出 2 表示输入或选孔无法确认。项目计划中用 backdrill 工具传入上述三个路径，另设 stubs 检查原板。示例 baseline_status 仍为 over。默认只检查深度。可继续检查径向余量，钻后电性能仍需另行验证。
+
+## 检查背钻刀径和邻铜
+
+[Cadence 背钻设计指南第 10 页](https://www.cadence.com/content/dam/cadence-www/global/en_US/documents/tools/pcb-design-analysis/pcb-west-2016-40-managing-backdrill-cp.pdf#page=10) 提醒设计者检查信号层及平面层的额外避空。小刀偏心时可能留下孔壁，大刀偏心时又可能损伤相邻连接。在 ee-pcb-layout 目录运行以下示例。
+
+```sh
+uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/backdrill.json --radial assets/backdrill-radial.json
+```
+
+请向板厂取得以下尺寸，单位均为 mm。同一次调用中所有目标共用这些最坏值。径向偏移取平面内最大距离，若只给了独立 X、Y 上界，先取两者平方和的平方根。避免重复计算已包含在成品尺寸中的误差。
+
+| 输入 | 定义 | 示例 |
+|---|---|---|
+| barrel_outer_max_mm | 需去除孔壁的最大外径，不能直接用成品孔内径代替 | 0.34 |
+| tool_diameter_mm | 有效切削直径 | 0.50 |
+| diameter_tolerance_mm | 直径双向误差上界 | 0.02 |
+| barrel_offset_mm | 背钻中心相对原孔中心的最大偏移 | 0.04 |
+| copper_offset_mm | 背钻相对保留铜形的最大偏移，计入铜边误差 | 0.05 |
+| clearance_mm | 最坏工况下仍要保留的净距 | 0.10 |
+
+示例的去铜余量 removal_margin_mm = (0.50 − 0.02 − 0.34) / 2 − 0.04 = 0.03。避铜半径 keepout_radius_mm = (0.50 + 0.02) / 2 + 0.05 + 0.10 = 0.41。最近的障碍是底层同网过孔，中心距 2、焊盘半径 0.35，故余量为 1.24。负余量见 conflicts。若去铜不足，先评估改善对位或更换刀具，再复查邻铜余量。
+
+工具保守地检查入钻面至禁止切入层之前的全部层，包括可能未钻到的层。只豁免目标过孔自身。检查直线、圆弧（外加 0.001 mm 离散余量）、圆形过孔、常规焊盘和已保存的填充区。先重新铺铜并保存，工具无法识别过期填充。自定义焊盘、缺失填充和未建模的铜图形等见 unresolved。存在已知超限时退出 1 并保留 incomplete 标记，仅有待核实项时退出 3。未覆盖阻焊、钻尖三维轮廓、板边及装配用途，仍需用板厂实际钻具和生产层 CAM 数据复核。

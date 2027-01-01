@@ -105,6 +105,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("board", "stack", "plan"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--radial", type=Path, help="Optional diameter and XY allowances JSON")
     args = parser.parse_args()
     try:
         board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
@@ -112,8 +113,11 @@ if __name__ == "__main__":
             raise ValueError("Expected kicad_pcb")
         result = analyze(board, json.loads(args.stack.read_text(encoding="utf-8-sig")),
                          json.loads(args.plan.read_text(encoding="utf-8-sig"), parse_float=Decimal))
+        if args.radial:
+            from backdrill_radial import screen
+            screen(board, result, json.loads(args.radial.read_text(encoding="utf-8-sig"), parse_float=Decimal), nm)
         print(json.dumps(result, indent=2, allow_nan=False, ensure_ascii=False))
     except (ValueError, OSError, KeyError, TypeError, IndexError, ArithmeticError, AssertionError,
             AttributeError, sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:
         parser.error(str(exc))
-    raise SystemExit(int(bool(result["infeasible_groups"])))
+    raise SystemExit({"within": 0, "over": 1, "unconfirmed": 3}[result["sampled_status"]])
