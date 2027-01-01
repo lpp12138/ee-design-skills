@@ -248,3 +248,16 @@ uv run scripts/backdrill.py assets/stubs.kicad_pcb assets/stubs.json assets/back
 - 合成样例原方案首选 T3。记录使用 T2，候选值为 1.20 mm，记录值为 1.22 mm。按记录值预测剩余 0.105～0.255 mm，切片对照和理想陷波都使用这个范围。预测下界为负时代表可能切入保护层，不能解读为实测负长度。
 
 工具根据提供的记录计算，无法验证记录是否与机台实际执行一致。生产追溯仍要保存板版本、批号、刀具清单版本和原始测量记录。
+
+## 检查差分对的残桩长度差
+
+若项目对两条线的剩余孔壁长度差有单独要求，在同一入钻面、同一设定深度的组中填写 max_pair_delta_mm。组内必须恰有两个不同网络的孔端。由设计者核实配对关系，工具不根据网络名推断正负端。以下合成板图只有两条换层走线，用于演示配对计算。示例门限 0.12 mm 只用于教学。
+
+```sh
+uv run scripts/backdrill.py assets/backdrill-pair.kicad_pcb assets/stubs.json assets/backdrill-pair.json \
+  --radial assets/backdrill-process.json --sections assets/backdrill-pair.csv --sample A01
+```
+
+两孔原长分别为 L₁ 和 L₂，共同名义深度在相减时抵消。允许两孔的层深和控深误差各自取相反极值，预测上界 worst_pair_delta_mm = |L₁ − L₂| + 2 × (层深公差 + 控深公差)。未扣除可能相关的共模误差。示例中 C 刀给出 0.110 mm，余量为 0.010 mm。改变共用深度不能消除差值超限。即使 grid_count 非零，也应检查 pair_margin_mm，负值会淘汰该刀具。深度窗口同时无解时 reason 优先显示深度问题。
+
+同一块板的两孔测量差绝对值为 d，两个不确定度半宽之和为 u，保守差值区间为 [max(0, d − u), d + u]。样例为 [0.060, 0.080] mm。下界超过门限记为 over，上界不超过门限记为 within，其他情况记为 uncertain。单边漏测记为 missing，不能跨板拼接。项目报告中分别读取 sections.pair_violations 和 sections.pair_pending，单孔统计仍独立保留。长度差不能直接换算为差分通道的时延偏差或模式转换，电气判定需单独验证。

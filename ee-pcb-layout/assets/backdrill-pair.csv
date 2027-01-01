@@ -1,0 +1,3 @@
+sample,net,x_mm,y_mm,side,must_not_cut,residual_mm,uncertainty_mm
+A01,DP,15,10,bottom,In1.Cu,0.170,0.005
+A01,DM,15,11,bottom,In1.Cu,0.240,0.005

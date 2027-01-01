@@ -63,7 +63,7 @@ def analyze(board, stack, plan, baseline=None):
         raise ValueError("Provide at least one depth group")
     seen, output = set(), []
     for group in groups:
-        if set(group) != {"side", "targets"}:
+        if set(group) - {"max_pair_delta_mm"} != {"side", "targets"}:
             raise ValueError("Expected side and targets")
         side, targets = group["side"], group["targets"]
         if side not in ("top", "bottom") or not isinstance(targets, list) or not targets:
@@ -85,7 +85,13 @@ def analyze(board, stack, plan, baseline=None):
             length = abs(z[stub["to_layer"]] - z[stub["from_layer"]])
             rows.append(dict(net=key[0], at_mm=matches[0]["at_mm"], must_not_cut=stub["from_layer"],
                              original_mm=length/SCALE))
-        output.append(dict(side=side, targets=rows))
+        selected = dict(side=side, targets=rows)
+        if "max_pair_delta_mm" in group:
+            limit = nm(group["max_pair_delta_mm"])
+            if limit < 0 or len(rows) != 2 or rows[0]["net"] == rows[1]["net"]:
+                raise ValueError("Pair limit requires two distinct nets and a nonnegative length")
+            selected["max_pair_delta_mm"] = limit/SCALE
+        output.append(selected)
     result = dict(groups=output, baseline_status=baseline["sampled_status"],
                   baseline_violations=baseline["violations"], scope="selected_depth_windows_only")
     depths(result, plan, write=True)
@@ -108,6 +114,15 @@ def depths(result, plan, write=False):
             length = nm(row["original_mm"])
             bounds.append(dict(low=length+error-maximum, high=length-error-minimum))
         candidate = window(bounds, step, drill)
+        if "max_pair_delta_mm" in group:
+            a, b = group["targets"]
+            # Common nominal depth cancels. Allow independent extremes at both sites.
+            delta = abs(nm(a["original_mm"]) - nm(b["original_mm"])) + 2*error
+            slack = nm(group["max_pair_delta_mm"]) - delta
+            candidate.update(worst_pair_delta_mm=delta/SCALE, pair_margin_mm=slack/SCALE)
+            if slack < 0 and candidate["status"] == "feasible":
+                candidate.update(status="infeasible", reason="pair_delta", candidate_mm=None)
+                candidate.pop("margin_mm")
         windows.append(candidate)
         if write:
             for key in ("reason", "margin_mm"):
@@ -163,6 +178,8 @@ def audit_run(result, record, samples):
             raise ValueError("Missing, duplicate or changed recorded group")
         lo, hi = nm(group["lower_mm"]), nm(group["upper_mm"])
         reasons = []
+        if group.get("pair_margin_mm", 0) < 0:
+            reasons.append("pair_delta")
         if depth < lo:
             reasons.append("too_shallow")
         if depth > hi:

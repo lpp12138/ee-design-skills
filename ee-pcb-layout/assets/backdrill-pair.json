@@ -1,0 +1,13 @@
+{
+  "layer_tolerance_mm": 0.025,
+  "drill_tolerance_mm": 0.05,
+  "min_residual_mm": 0.10,
+  "max_residual_mm": 0.30,
+  "step_mm": 0.01,
+  "groups": [
+    {"side": "bottom", "max_pair_delta_mm": 0.12, "targets": [
+      {"net": "DP", "at_mm": [15, 10], "must_not_cut": "In1.Cu"},
+      {"net": "DM", "at_mm": [15, 11], "must_not_cut": "In1.Cu"}
+    ]}
+  ]
+}

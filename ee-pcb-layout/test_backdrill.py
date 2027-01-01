@@ -379,3 +379,62 @@ class DepthTests(unittest.TestCase):
         self.check(2, record=record)
         self.check(2, radial=tools, record=record, samples=["A01"],
                    sections=(ROOT/"assets/backdrill-sections.csv").read_text())
+
+    def pair_fixture(self):
+        self.plan = json.loads((ROOT/"assets/backdrill-pair.json").read_text())
+        self.group = self.plan["groups"][0]
+        return dict(board=(ROOT/"assets/backdrill-pair.kicad_pcb").read_text(),
+                    radial=json.loads((ROOT/"assets/backdrill-process.json").read_text()),
+                    sections=(ROOT/"assets/backdrill-pair.csv").read_text(), samples=["A01"])
+
+    def test_pair_depth_filters_and_boundary(self):
+        args = self.pair_fixture()
+        self.group["max_pair_delta_mm"] = .11
+        data = self.check(**args)
+        self.assertEqual(data["recommended_tool"], "C")
+        self.assertEqual(data["groups"][0]["pair_margin_mm"], 0)
+        self.assertEqual(data["sections"]["pairs"][0]["delta_interval_mm"], [.06, .08])
+        self.group["max_pair_delta_mm"] = .109999
+        data = self.check(1, **args)
+        self.assertIsNone(data["recommended_tool"])
+        self.assertEqual(data["evaluated_tool"], "A")
+        self.assertEqual(data["groups"][0]["reason"], "empty_window")
+        self.assertLess(data["groups"][0]["pair_margin_mm"], 0)
+        self.assertEqual(data["tools"][2]["depth_windows"][0]["reason"], "pair_delta")
+        self.assertEqual(data["joint_options"], 0)
+        self.assertEqual(data["sections"]["status"], "within")
+
+    def test_pair_tool_substitution_and_run(self):
+        args = self.pair_fixture()
+        tool = args["radial"]["tools"][0]
+        tool["drill_tolerance_mm"] = .05
+        data = self.check(**args)
+        self.assertEqual(data["recommended_tool"], "C")
+        self.assertEqual(data["tools"][0]["depth_windows"][0]["reason"], "pair_delta")
+        record = dict(tool="A", samples=["A01"], groups=[dict(side="bottom", depth_mm=1.2,
+                                                             targets=self.group["targets"])])
+        data = self.check(1, record=record, **args)
+        self.assertEqual(data["groups"][0]["recorded"]["failures"], ["pair_delta"])
+
+    def test_pair_sample_interval_and_identity(self):
+        args = self.pair_fixture()
+        src = args["sections"].replace("0.170", "0.150")
+        for upper, code, status in [("0.260", 0, "within"), ("0.280", 3, "uncertain"),
+                                    ("0.280001", 1, "over")]:
+            args["sections"] = src.replace("0.240", upper)
+            data = self.check(code, **args)
+            self.assertEqual(data["sections"]["violations"], 0)
+            self.assertEqual(data["sections"]["pairs"][0]["status"], status)
+            self.assertEqual(data["sections"]["pair_violations"], int(code == 1))
+        args.update(sections=src.replace("A01,DM", "A02,DM"), samples=["A01", "A02"])
+        data = self.check(3, **args)
+        self.assertEqual(data["sections"]["pair_pending"], 2)
+        self.assertEqual([p["status"] for p in data["sections"]["pairs"]], ["missing", "missing"])
+
+    def test_pair_config_rejects_bad_groups(self):
+        args = self.pair_fixture()
+        self.group["max_pair_delta_mm"] = -1
+        self.check(2, **args)
+        self.group["max_pair_delta_mm"] = .1
+        self.group["targets"].pop()
+        self.check(2, **args)

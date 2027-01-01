@@ -17,6 +17,30 @@ def classify(low, high, minimum, maximum):
     return "within"
 
 
+def pairs(groups, samples, records, nm, location):
+    checks = []
+    for group in groups:
+        if "max_pair_delta_mm" not in group:
+            continue
+        sites = [(location(t), group["side"]) for t in group["targets"]]
+        limit = nm(group["max_pair_delta_mm"])
+        for sample in samples:
+            a, b = (records.get((sample, site)) for site in sites)
+            pair = dict(sample=sample, side=group["side"], max_pair_delta_mm=limit/1e6,
+                        targets=[dict(net=t["net"], at_mm=t["at_mm"]) for t in group["targets"]])
+            if a is None or b is None:
+                pair.update(status="missing")
+            else:
+                delta = abs(nm(a["residual_mm"]) - nm(b["residual_mm"]))
+                error = nm(a["uncertainty_mm"]) + nm(b["uncertainty_mm"])
+                low, high = max(0, delta-error), delta+error
+                pair.update(lines=[a["line"], b["line"]], delta_mm=delta/1e6,
+                            delta_interval_mm=[low/1e6, high/1e6], margin_mm=(limit-high)/1e6,
+                            status="over" if low > limit else "uncertain" if high > limit else "within")
+            checks.append(pair)
+    return checks
+
+
 def review(result, plan, path, samples, nm, location):
     if not samples or len(set(samples)) != len(samples) or any(not s or s != s.strip() for s in samples):
         raise ValueError("Declare unique sample IDs with --sample for each expected board")
@@ -61,14 +85,21 @@ def review(result, plan, path, samples, nm, location):
     deviations = sum(r.get("model_comparison") in ("short", "long") for r in rows)
     review_needed = sum(r["status"] == "within" and r.get("model_comparison") in ("short", "long")
                         for r in rows)
+    checks = pairs(result["groups"], samples, records, nm, location)
+    pair_failures = sum(c["status"] == "over" for c in checks)
+    pair_pending = sum(c["status"] in ("missing", "uncertain") for c in checks)
+    outside = failures or pair_failures
+    unresolved = pending or pair_pending
     result["design_status"] = result["sampled_status"]
     result["sections"] = dict(rows=rows, limits_mm=[minimum/1e6, maximum/1e6],
                               expected=len(rows), measured=len(records), missing=len(rows)-len(records),
                               violations=failures, pending=pending, model_deviations=deviations, model_review=review_needed,
-                              status="over" if failures else "unconfirmed" if pending else "within")
+                              status="over" if outside else "unconfirmed" if unresolved else "within")
+    if checks:
+        result["sections"].update(pairs=checks, pair_violations=pair_failures, pair_pending=pair_pending)
     result["scope"] += "_with_sections"
-    result["incomplete"] = result.get("incomplete", False) or bool(pending or review_needed)
-    if failures:
+    result["incomplete"] = result.get("incomplete", False) or bool(unresolved or review_needed)
+    if outside:
         result["sampled_status"] = "over"
     elif result["incomplete"] and result["sampled_status"] == "within":
         result["sampled_status"] = "unconfirmed"
