@@ -1,0 +1,29 @@
+{
+  "title": "放大器 B 版（合成数据）",
+  "checks": [
+    {
+      "id": "RF-COMP",
+      "name": "放大器稳定性",
+      "tool": "stability",
+      "args": [
+        "../../ee-rf/assets/amplifier-revision.s2p",
+        "--source-max",
+        "1",
+        "--load-max",
+        "1"
+      ],
+      "input_indices": [
+        0
+      ],
+      "source": "全部被动端接，双向 μ 大于 1",
+      "evidence": "合成 S2P B，50 Ω，四个频点",
+      "metrics": [
+        {
+          "path": "violations",
+          "label": "主判据失败点数",
+          "max": 0
+        }
+      ]
+    }
+  ]
+}

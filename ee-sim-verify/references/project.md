@@ -403,3 +403,24 @@ python3 ee-sim-verify/scripts/retest.py reports/iq.json --iq --out reports/iq-re
 - 先核对中心频率、采样率、目标 IRR、镜像比误差以及 calibration_sha256。plan、source_path 和 calibration_path 沿用报告中的原始路径，相对路径以项目计划目录为基准。没有旧记录时 source_path 为空。SigMF 另保留数据文件、通道、采集段、首个样点和长度，原始样点编号从零开始。
 - 同一频率有多项质量问题时用 + 连接。rail_samples+residual 表示触及量程端点且拟合残差过大，应先查增益、削顶和实际频偏。uncertainty 需要检查误差界限与测量链，仅重复采集未必能缩小不确定度。
 - 项目额外必测点与最大频率间隔生成 required 和 gap 请求。计算间隔时计入将要补测的频点，避免重复安排。若自动加密恰好落在中心频率，改为两侧各取一点。显式要求零频偏、奈奎斯特边界或带外时需先修订计划。复测时将新频偏和文件写回 targets，再运行项目验证覆盖情况。
+
+### 逐频对比放大器稳定性
+
+从仓库根目录运行下列命令，均预期返回 1。示例沿用相同的频点、参考阻抗、端接条件和判据，交换合成数据中两个频点的 S 参数，演示失败总数不变时怎样定位变化。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/stability-a.json --out reports/rf-a
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/stability-b.json --out reports/rf-b
+python3 ee-sim-verify/scripts/compare.py reports/rf-a.json reports/rf-b.json --out reports/rf-change
+```
+
+两版主判据各有一个未通过点，整项仍为持续超限。A 版在 100 MHz 未通过，B 版在 900 MHz 未通过。对比报告的 `stability.criteria` 按下表分开列出新版新增、两版持续及新版不再属于此类的频点。
+
+| 字段 | 检查范围 |
+|---|---|
+| overall | 主判据，包含无条件稳定性和额外 μ 要求 |
+| unconditional | 无条件判据未通过 |
+| mu_floor | 无条件判据通过但未达到额外 μ 下限 |
+| bounded | 指定源和负载反射范围内的端接检查 |
+
+各类的 `regressed_hz`、`persistent_hz`、`resolved_hz` 只描述该类。若无条件判据恢复而 μ 仍不足，该点继续出现在 overall 的持续失败列表。改动频率网格、配置或出现不完整记录时，不计算逐频转换。`removed_hz` 和 `added_hz` 记录两版频点集合差，各类 `unmeasured_hz` 列出新版未复测的旧失败频率。补测时按原参考面、偏置和温度复核。Markdown 每类最多显示五个频点，完整列表见 JSON。

@@ -122,6 +122,48 @@ def upstream_stage(parent):
                 coverage=parent.get("coverage"))
 
 
+def stability_diff(old, new, changed):
+    """Keep grid omissions separate from changes at comparable frequencies."""
+    def points(row):
+        rows = row.get("data",{}).get("points",[])
+        result = {}
+        for p in rows:
+            hz = p["hz"]
+            if type(hz) not in (int,float) or not math.isfinite(hz) or hz<0 or hz in result:
+                raise ValueError("Invalid or duplicate stability frequency")
+            result[hz] = p
+        return result
+
+    a,b = points(old),points(new)
+    if a.keys()!=b.keys() and "frequency_grid" not in changed:
+        changed.append("frequency_grid")
+    if not a or not b:
+        if "stability_points" not in changed:
+            changed.append("stability_points")
+        return None
+    comparable = not changed and not (old["incomplete"] or new["incomplete"])
+    audit = dict(removed_hz=sorted(a.keys()-b.keys()), added_hz=sorted(b.keys()-a.keys()),
+                 comparable=comparable,criteria={})
+    predicates = {"overall":lambda p:not p["passed"],
+                  "unconditional":lambda p:not p["unconditional"],
+                  "mu_floor":lambda p:p["unconditional"] and not p["passed"]}
+    modes = {"bounded" in p for rows in (a,b) for p in rows.values()}
+    if len(modes)>1:
+        audit["comparable"] = False
+        changed.append("bounded_points")
+    if all("bounded" in p for p in a.values()):
+        predicates["bounded"] = lambda p:not p["bounded"]["passed"]
+    for key,failed in predicates.items():
+        first = {hz for hz,p in a.items() if failed(p)}
+        detail = dict(unmeasured_hz=sorted(first-b.keys()))
+        if audit["comparable"]:
+            last = {hz for hz,p in b.items() if failed(p)}
+            detail.update(regressed_hz=sorted(last-first),resolved_hz=sorted(first-last),
+                          persistent_hz=sorted(first&last))
+        audit["criteria"][key] = detail
+    return audit
+
+
 def compare_one(key, old, new, before, after, *, not_run=False):
     def summary(row):
         if row is None:
@@ -161,6 +203,8 @@ def compare_one(key, old, new, before, after, *, not_run=False):
                 changed.append(f"{list(path)} {field}")
         item = dict(path=path, label=last["label"], before=first, after=last)
         entry["metrics"].append(item)
+    if left["tool"] == right["tool"] == "stability":
+        entry["stability"] = stability_diff(old,new,changed)
     if changed:
         entry["change"] = "changed"
         return entry
@@ -219,6 +263,16 @@ def markdown(report):
     for row in report["results"]:
         details = ["频点或插值范围变化" if v == "frequency_grid" else v for v in row["changes"]]
         details.extend(measurement(m) for m in row.get("observations", []))
+        audit = row.get("stability")
+        if audit:
+            for criterion,group in audit["criteria"].items():
+                label = {"overall":"主判据","unconditional":"无条件判据","mu_floor":"额外 μ 裕量","bounded":"受限端接"}[criterion]
+                for key,desc in (("unmeasured_hz","旧失败点未复测"),("regressed_hz","新增未通过"),
+                                 ("resolved_hz","不再属于此类"),("persistent_hz","持续未通过")):
+                    hz = group.get(key,[])
+                    if hz:
+                        preview = "、".join(str(f) for f in hz[:5])
+                        details.append(f'{label} {desc} {len(hz)} 点（{preview}{"…" if len(hz)>5 else ""} Hz）')
         for m in row["metrics"]:
             if "value_delta" not in m:
                 continue
