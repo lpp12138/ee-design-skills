@@ -1,0 +1,8 @@
+{
+  "impedance_ohm": 50,
+  "voltage": "rms",
+  "window": "hann",
+  "segment_samples": 60,
+  "overlap_samples": 30,
+  "sigmf": {"volts_per_unit": 0.00001}
+}

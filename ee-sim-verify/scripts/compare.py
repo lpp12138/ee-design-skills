@@ -39,7 +39,10 @@ def definition(row):
     profile = row.get("data", {}).get("profile") if spec.get("tool") == "prescan" else None
     spectrum = row.get("data", {}) if spec.get("tool") == "spectrum" else {}
     iq = row.get("data", {}) if spec.get("tool") == "iq" else {}
-    return dict(iq_criteria=iq.get("criteria"), iq_samples=iq.get("samples"), spectrum_criteria=spectrum.get("criteria"), spectrum_mode=spectrum.get("input_mode"),
+    fmt = iq.get("sigmf", {})
+    return dict(iq_criteria=iq.get("criteria"), iq_samples=iq.get("samples"),
+                iq_format=[fmt.get(k) for k in ("datatype", "channels", "capture", "channel", "segment_start")],
+                spectrum_criteria=spectrum.get("criteria"), spectrum_mode=spectrum.get("input_mode"),
                 spectrum_bins=spectrum.get("bins_hz"), prescan_profile=profile, coupon_criteria=criteria, standard_models=data.get("models", {}), calibration_criteria=data.get("criteria"),
                 calibration_references=data.get("references"), reference_ohm=data.get("z0_ohm"),
                 tool=spec.get("tool"), source=spec.get("source"), args=args,

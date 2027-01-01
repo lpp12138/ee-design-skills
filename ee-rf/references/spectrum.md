@@ -56,3 +56,34 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/iq-project.json --
 频格间距为 Fs/N。等效噪声带宽为 Fs × Σw²/(Σw)²。偶数 N 的奈奎斯特频格跨越频谱首尾，因此导出 N+1 行，首尾各半格，密度相同。奇数 N 导出 N 行。报告对照加窗并按窗能量归一化的时域功率与导出积分功率。raw_power_dbm 是整条记录的未加窗平均值，突发信号或非平稳数据可能与加窗结果不同。复核时保留门控条件、帧长和重叠率，改变帧长检查窄带峰与邻道积分是否收敛。
 
 示例使用 120 个样点、6 MS/s、60 点周期 Hann 窗和 30 点重叠，共 3 帧，频格间距 100 kHz，等效噪声带宽 150 kHz。相对中心 2.4 GHz 的三音分别是 +200 kHz 的 0 dBm、−2 MHz 的 −40 dBm 和 +2 MHz 的 −30 dBm。积分得到下邻道 40 dB、上邻道 30 dB。99% 占用带宽约 294.65 kHz，受本次选窗及频格宽度影响。该例只检查计算，不代表实际调制波形或仪器动态范围。
+
+## 读取 SigMF 二进制录制
+
+参照 [SigMF 官方规范的 Dataset、Global 与 Captures 定义](https://sigmf.org/) 核对采样格式、采样率和中心频率。将同名 .sigmf-meta 和 .sigmf-data 放在一起，传入元数据路径。工具按 I、Q 顺序读取复数分量。多通道按每个采样时刻的通道顺序交错。每段的中心频率取自该段的 core:frequency，采样率取自全局 core:sample_rate。配置中再次给出这两个值时必须与元数据一致。
+
+### 用三音样例复跑
+
+从 ee-rf 目录执行。生成器只向新目录写入由 [CSV 样例](../assets/iq.csv) 量化的 16 位小端样点与元数据。最后一条预期退出 1。
+
+```sh
+python3 scripts/iq_example.py tx-demo
+uv run scripts/iq.py tx-demo/tx.sigmf-meta assets/iq-sigmf.json --csv tx-demo/bins.csv
+python3 scripts/spectrum.py tx-demo/bins.csv assets/spectrum.json
+```
+
+[标定配置](../assets/iq-sigmf.json) 采用 10 µV/码，示例主信道约 0 dBm，下邻道 ACLR 约 40.0015 dB，上邻道约 29.9980 dB。量化后与原始电压 CSV 略有差异。项目计划沿用 iq → spectrum，替换 iq 的两个输入路径即可。
+
+### 选取实际数据
+
+在配置的 sigmf 对象中填写以下字段。每一行的单位都指向原始存储值，不按位宽自动归一化。
+
+| 字段 | 约定 |
+| --- | --- |
+| capture、channel | 从 0 开始的采集段和通道编号，存在多个选项时必须显式指定 |
+| start、count | 相对于所选段起点跳过的复数样点数及读取的样点数。默认从段首读到下一段之前。选择范围需能分出完整 FFT 帧 |
+| volts_per_unit | 必填正值。每个原始存储单位对应的伏特数。若浮点分量已按 V 标定则填 1 |
+| zero_code | I、Q 共用的零电压原始数值。无符号样点必须显式给出，其他格式默认 0 |
+
+电压换算采用 (原始值 − zero_code) × volts_per_unit。按仪器增益和参考面核对校准值，不能从整数位宽推断满量程电压。浮点录制也可能已经归一化。检查 sigmf.rail_samples，任一整数分量等于其存储类型的最小或最大值就计入一次。触及端点提示可能削顶，独立分析返回 3 并保留频谱供排查。项目会将待复核状态传给下游，即使观测到超限也会同时保留证据不足。单独导出的密度 CSV 不含这个状态。浮点数据或有效位数低于存储位宽的 ADC 仍需另查量程。
+
+支持 SigMF 1.x 的 ci8、cu8、ci16、cu16、ci32、cu32、cf32、cf64，超过 8 位的类型须含 _le 或 _be 后缀。仅处理从零开始、明确分段、无额外头尾字节的标准数据对。暂不处理实数采样、压缩归档、自定义数据文件、非零 core:offset 或必需扩展。若提供 core:sha512，将先读取完整数据文件核对摘要。工具检查读取所需字段，完整规范校验可另用 SigMF 实现执行。

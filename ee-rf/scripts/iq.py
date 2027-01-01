@@ -38,7 +38,15 @@ def capture(path):
 
 
 def estimate(path, cfg):
-    if not isinstance(cfg, dict) or set(cfg) != {"center_hz", "sample_rate_hz", "impedance_ohm",
+    sigmf = None
+    if not isinstance(cfg, dict):
+        raise ValueError("Expected IQ configuration")
+    if "sigmf" in cfg:
+        from iq_sigmf import read
+        data, start, cfg, sigmf = read(path, cfg)
+    else:
+        data, start = capture(path)
+    if set(cfg)-{"sigmf"} != {"center_hz", "sample_rate_hz", "impedance_ohm",
             "voltage", "window", "segment_samples", "overlap_samples"}:
         raise ValueError("Check IQ configuration fields")
     fc, fs, z = (positive(cfg[k]) for k in ("center_hz", "sample_rate_hz", "impedance_ohm"))
@@ -47,7 +55,6 @@ def estimate(path, cfg):
         raise ValueError("Check center, segment length and overlap")
     if cfg["voltage"] not in ("rms", "peak") or cfg["window"] not in ("rect", "hann"):
         raise ValueError("Specify rms or peak voltage and rect or hann window")
-    data, start = capture(path)
     hop = n-overlap
     if len(data) < n or (len(data)-n) % hop:
         raise ValueError("Capture must contain complete frames without a discarded tail")
@@ -83,6 +90,10 @@ def estimate(path, cfg):
                   peak_hz=peak, raw_power_dbm=10*math.log10(raw), power_dbm=10*math.log10(total),
                   weighted_power_mw=weighted, exported_power_mw=exported,
                   relative_power_error=abs(exported-weighted)/weighted, sampled_status="within")
+    if sigmf:
+        report["sigmf"] = sigmf
+        if sigmf["rail_samples"]:
+            report.update(sampled_status="partial", incomplete=True)
     return report, rows
 
 
@@ -98,7 +109,10 @@ def main():
             report, rows = estimate(args.trace, cfg)
         text = json.dumps(report, indent=2, allow_nan=False)
         if args.csv:
-            if args.csv.resolve() in (args.trace.resolve(), args.config.resolve()):
+            inputs = [args.trace, args.config]
+            if "sigmf" in report:
+                inputs.append(Path(report["sigmf"]["dataset"]))
+            if any(args.csv.resolve() == p.resolve() for p in inputs):
                 raise ValueError("Choose a separate PSD output")
             with tempfile.TemporaryDirectory(dir=args.csv.parent) as tmp:
                 staged = Path(tmp)/"spectrum.csv"
@@ -108,7 +122,8 @@ def main():
                     writer.writerows(rows)
                 staged.replace(args.csv)
         print(text)
-    except (ValueError, TypeError, KeyError, OSError, ArithmeticError, csv.Error) as exc:
+        return 3 if report.get("incomplete") else 0
+    except (ValueError, TypeError, KeyError, OSError, AttributeError, ArithmeticError, csv.Error) as exc:
         parser.error(str(exc))
 
 

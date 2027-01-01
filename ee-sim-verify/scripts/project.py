@@ -131,7 +131,7 @@ def classify(tool, data, code, metrics):
     else:
         status = data["sampled_status"]
     expected = {"within": 0, "unrated": 0, "below": 1, "over": 1, "under": 1,
-                "partial": 3 if tool in ("choke", "norton", "coupon", "spectrum") else 2, "unconfirmed": 3}
+                "partial": 3 if tool in ("choke", "norton", "coupon", "spectrum", "iq") else 2, "unconfirmed": 3}
     if expected[status] != code:
         raise ValueError(f"Inconsistent result: {status}, exit {code}")
     rated = [m for m in metrics if m["rated"]]
@@ -387,6 +387,9 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
         data = json.loads(result.stdout)
         if tool == "spectrum" and "input_from" in item:
             data.update(file=ref, source_path=previous[ref]["data"]["source_path"])
+            if previous[ref]["incomplete"]:
+                data["incomplete"] = True
+                record["incomplete_iq"] = ref
         record["data"] = data
         if tool in ("feed", "match_loss") and "input_from" in item:
             parent = previous[ref]
@@ -484,6 +487,10 @@ def markdown(report):
             details = f'输入 {spec["input_from"]}<br>' + details
         if row.get("missing_coverage_from"):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
+        if row.get("incomplete_iq"):
+            details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
+        if spec.get("tool") == "iq" and row.get("data", {}).get("sigmf", {}).get("rail_samples"):
+            details += f'<br>整数码触及量程端点 {row["data"]["sigmf"]["rail_samples"]} 个样点'
         if spec.get("tool") == "spectrum" and row.get("incomplete") and "data" in row:
             span = row["data"]["occupied"]
             if any(r["zero_power"] for r in [row["data"]["main"], *row["data"]["adjacent"].values()]):
