@@ -502,6 +502,18 @@ python3 ee-sim-verify/scripts/segments.py reports/missing.csv --max-points 201 -
 4. 全部匹配返回 0。未知批次、段号或来源错误、同批重复或乱序、额外频率返回 1。文件格式、容差或分段参数错误返回 2。仅有漏点或计划为空时返回 3。一次最多展开一百万个计划点。先核对 issues，再决定是否执行漏点清单。单独的多测、乱序或重复可能不会产生补测请求。
 5. 回读检查只验证频率与可用的来源字段。补测后仍须用实际测得的复数 S 参数运行工程计划，复核稳定性、校准和工作条件。
 
+#### 自动归并多轮补测
+
+使用上节输出的 missing-segments.csv 和 [合成补测回读](../assets/segment-supplement.csv)，从仓库根目录执行。预期返回 0。
+
+```sh
+python3 ee-sim-verify/scripts/audit_segments.py reports/dual-segments.csv ee-sim-verify/assets/segment-readback.csv --tolerance-hz 0.1 --supplement reports/missing-segments.csv ee-sim-verify/assets/segment-supplement.csv > reports/recovered.json
+```
+
+- 保留原计划和原回读，按时间顺序重复追加 `--supplement 补测分段表 补测回读`。每轮回读使用该轮的批号与段号。补测计划只能包含当前尚未匹配的目标频率。检查编号、报告路径、输入角色、文件、原因和来源路径须与原请求一致，频率容差只应用于回读值。已完成点重复提交或来源不符会拒绝该轮，返回 2。
+- 示例中补测第 1 批第 1 段读到 1499999999.95 Hz，与目标相差 −0.05 Hz，归入原第 2 批第 1 段。JSON 的 supplements 逐轮记录输入路径、恢复的点与剩余数量，restored 保留原批号和段号、重测批号和段号、原始行号及频差。
+- 若仍有缺失，可加 `--retry 新文件.csv` 只导出归并后的剩余请求。原始和补测期间的记录异常都会保留，不能仅凭 matched 的总数判定通过。核验期间不修改任何原始测量文件，不合并复数 S 参数。
+
 ### 逐频对比放大器稳定性
 
 从仓库根目录运行下列命令，均预期返回 1。示例沿用相同的频点、参考阻抗、端接条件和判据，交换合成数据中两个频点的 S 参数，演示失败总数不变时怎样定位变化。

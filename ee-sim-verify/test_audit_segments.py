@@ -82,3 +82,44 @@ class ReadbackTests(unittest.TestCase):
         plan.write_text(text.replace("300000000","300000001"))
         self.verify(self.observed,2,"--retry","retry.csv")
         self.assertFalse((self.base/"retry.csv").exists())
+
+    def test_automatic_recovery_preserves_original_identity(self):
+        self.verify(self.observed,3,"--tolerance-hz","0.1","--retry","retry.csv")
+        self.segment("retry.csv","next.csv")
+        extra = ROOT/"assets/segment-supplement.csv"
+        args = ("--tolerance-hz","0.1","--supplement","next.csv",extra)
+        result = self.verify(self.observed,0,*args)
+        self.assertEqual((result["matched"],result["missing"]),(6,[]))
+        hit, = result["supplements"][0]["restored"]
+        self.assertEqual((hit["batch"],hit["retry_batch"],hit["delta_hz"]),(2,1,"-0.05"))
+        self.assertEqual(result["batches"][1]["worst"],hit)
+        self.assertEqual(result["batches"][1]["matched"],3)
+        self.verify(self.observed,2,*args,"--supplement","next.csv",extra)
+        p = self.base/"next.csv"
+        p.write_text(p.read_text().replace("b/amp.s2p","a/amp.s2p"))
+        self.verify(self.observed,2,*args,"--retry","invalid.csv")
+        self.assertFalse((self.base/"invalid.csv").exists())
+
+    def test_partial_rounds_and_segment_renumbering(self):
+        capture = self.observed.replace("2,2,2100000000\n","")
+        opts = ["--tolerance-hz","0.1"]
+        self.verify(capture,3,*opts,"--retry","missing.csv")
+        self.segment("missing.csv","first.csv")
+        (self.base/"partial.csv").write_text("batch,segment,hz\n1,1,2100000000\n")
+        opts += ["--supplement","first.csv","partial.csv"]
+        report = self.verify(capture,3,*opts,"--retry","remaining.csv")
+        self.assertEqual(report["missing"],[dict(batch=2,segment=1,hz="1500000000")])
+        self.assertEqual(report["supplements"][0]["restored"][0]["segment"],2)
+        self.segment("remaining.csv","second.csv")
+        result = self.verify(capture,0,*opts,"--supplement","second.csv",ROOT/"assets/segment-supplement.csv")
+        self.assertEqual([s["missing"] for s in result["supplements"]],[1,0])
+
+    def test_issues_survive_supplement(self):
+        raw = self.observed+"3,1,2100000000\n"
+        self.verify(raw,1,"--tolerance-hz","0.1","--retry","missing.csv")
+        self.segment("missing.csv","next.csv")
+        (self.base/"dup.csv").write_text("batch,hz\n1,1500000000\n1,1500000000\n")
+        result = self.verify(raw,1,"--tolerance-hz","0.1","--supplement","next.csv","dup.csv")
+        self.assertEqual(result["matched"],6)
+        self.assertEqual([i["reason"] for i in result["issues"]],["unknown_batch","duplicate"])
+        self.assertEqual(result["issues"][1]["supplement"],1)

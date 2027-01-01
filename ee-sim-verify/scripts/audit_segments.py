@@ -54,7 +54,7 @@ def read_plan(path):
     return batches
 
 
-def audit(plan,capture,tol):
+def audit(plan,capture,tol,accepted=None):
     batches = read_plan(plan)
     issues,missing,records = [],[],{}
     for line,row in rows(capture,("batch","hz"),("segment","report","stage","source_path","check_id")):
@@ -106,6 +106,8 @@ def audit(plan,capture,tol):
             delta = hz-target
             if worst is None or abs(delta)>abs(worst["delta_hz"]):
                 worst = dict(record,expected_hz=target,segment=number,delta_hz=delta)
+            if accepted is not None:
+                accepted.append(dict(record,expected_hz=target,segment=number,delta_hz=delta))
             hits += 1
             i += 1
         missing.extend(dict(batch=batch,hz=f,segment=s) for f,s in expected[i:])
@@ -115,17 +117,56 @@ def audit(plan,capture,tol):
                 "incomplete" if missing or not results else "within")
 
 
+def supplement(result, pairs, tol):
+    """Only previously missing targets with identical request provenance can be filled."""
+    def identity(batch, hz):
+        return (*[batch[k] for k in GROUP],hz)
+
+    pending = {identity(result["batches"][p["batch"]-1],p["hz"]):p for p in result["missing"]}
+    result["supplements"] = []
+    for run,(plan,capture) in enumerate(pairs,1):
+        accepted = []
+        extra = audit(plan,capture,tol,accepted)
+        def key(point):
+            batch = extra["batches"][point["batch"]-1]
+            return identity(batch,point.get("expected_hz",point["hz"]))
+
+        if not extra["batches"] or any(key(p) not in pending for p in accepted+extra["missing"]):
+            raise ValueError(f"Supplement {run} must target only outstanding requests with matching provenance")
+        result["issues"].extend(dict(issue,supplement=run) for issue in extra["issues"])
+        restored = []
+        for hit in accepted:
+            original = pending.pop(key(hit))
+            batch = result["batches"][original["batch"]-1]
+            record = dict(hit,supplement=run,retry_batch=hit["batch"],retry_segment=hit["segment"],
+                          batch=original["batch"],segment=original["segment"])
+            restored.append(record)
+            if batch["worst"] is None or abs(record["delta_hz"])>abs(batch["worst"]["delta_hz"]):
+                batch["worst"] = record
+            batch["matched"] += 1
+            result["matched"] += 1
+        result["supplements"].append(dict(plan=str(plan),capture=str(capture),restored=restored,
+                                          missing=len(pending),issues=len(extra["issues"])))
+    result["missing"] = list(pending.values())
+    result["status"] = "outside" if result["issues"] else "incomplete" if pending else "within"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("plan",type=Path)
     parser.add_argument("capture",type=Path)
     parser.add_argument("--tolerance-hz",default="0")
+    parser.add_argument("--supplement",nargs=2,type=Path,action="append",metavar=("PLAN","CAPTURE"),
+                        help="Apply a resegmented missing-point plan and its readback, in order")
     parser.add_argument("--retry",type=Path,help="Create a new retest CSV listing only missing points")
     args = parser.parse_args()
     try:
         with localcontext() as ctx:
             ctx.prec = 128
-            result = audit(args.plan,args.capture,frequency(args.tolerance_hz))
+            tol = frequency(args.tolerance_hz)
+            result = audit(args.plan,args.capture,tol)
+            if args.supplement:
+                supplement(result,args.supplement,tol)
         if args.retry:
             with args.retry.open("x",encoding="utf-8",newline="") as stream:
                 writer = csv.DictWriter(stream,fieldnames=(*GROUP,"hz"),lineterminator="\n")
