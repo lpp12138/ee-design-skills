@@ -139,3 +139,60 @@ class TIATests(unittest.TestCase):
             text = Path(tmp,"check.md").read_text()
             self.assertIn("最高噪声工况 low_bias",text)
             self.assertIn("最小带宽工况 high_bias",text)
+
+    def test_pulse_window_rejects_ac_pass(self):
+        self.cfg = json.loads((ROOT/"assets/tia-pulse.json").read_text())
+        result = self.run_case()
+        self.assertEqual(result["installed"]["failed"], ["capture_pct","recovery_pct"])
+        self.assertEqual(result["recommended"]["cap_pf"], 2.4)
+        self.cfg["installed_pf"] = 2.4
+        self.run_case(0)
+
+    def test_pulse_matches_transient_interior_extrema(self):
+        self.cfg = json.loads((ROOT/"assets/tia-pulse.json").read_text())
+        case = self.run_case()["installed"]["cases"][0]
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["ngspice","-n","-b",ROOT/"assets/tia-pulse.cir"],
+                           cwd=tmp, capture_output=True, check=True)
+            data = [list(map(float,line.split())) for line in Path(tmp,"pulse.dat").read_text().splitlines()]
+        for key,start,target in [("capture",100,case["target_mv"]),("recovery",1600,0)]:
+            err, at = max(((v*1000-target,t*1e9-start) for t,v in data if 750<=t*1e9-start<=1400),
+                          key=lambda item: abs(item[0]))
+            self.assertAlmostEqual(case[key]["error_mv"],err,delta=.001)
+            self.assertAlmostEqual(case[key]["at_ns"],at,delta=.4)
+
+    def test_short_pulse_recovery_includes_post_edge_peak(self):
+        self.cfg = json.loads((ROOT/"assets/tia-pulse.json").read_text())
+        self.cfg["pulse"].update(width_ns=50,capture_ns=[50,50],recovery_ns=[0,2000])
+        for case in self.run_case()["installed"]["cases"]:
+            self.assertGreater(case["recovery"]["at_ns"],0)
+            self.assertGreater(case["recovery_pct"],100-case["capture_pct"])
+
+    def test_pulse_invalid_inputs(self):
+        for key,value in [("width_ns",0),("capture_ns",[0,1501]),("recovery_ns",[2,1]),
+                          ("capture_ns",[]),("max_capture_pct",-1),("delta_ua",True)]:
+            self.cfg = json.loads((ROOT/"assets/tia-pulse.json").read_text())
+            self.cfg["pulse"][key] = value
+            self.run_case(2)
+
+    def test_critical_damping_and_neighbors(self):
+        sys.path.insert(0,str(ROOT/"scripts"))
+        try:
+            from tia_pulse import pulse_result
+        finally:
+            sys.path.pop(0)
+        spec = dict(delta_ua=1,width_ns=1,capture_ns=[1,1],recovery_ns=[0,8])
+        for d in (2-1e-10,2.,2+1e-10):
+            result = pulse_result(spec,1e-9,d,1000)
+            self.assertAlmostEqual(result["capture_pct"],200/math.e)
+            self.assertAlmostEqual(result["recovery"]["at_ns"],1/(math.e-1))
+
+    def test_pulse_project_reports_both_time_origins(self):
+        verify = ROOT.parent/"ee-sim-verify"
+        with tempfile.TemporaryDirectory() as tmp:
+            p = subprocess.run([sys.executable,verify/"scripts/project.py",verify/"assets/tia-pulse.json",
+                                "--out","check"],cwd=tmp,capture_output=True,text=True)
+            self.assertEqual(p.returncode,1,p.stderr or p.stdout)
+            text = Path(tmp,"check.md").read_text()
+            self.assertIn("上升沿后采样最差误差 8.4179%",text)
+            self.assertIn("下降沿后恢复最差误差 8.3605%",text)

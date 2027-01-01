@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 
 from noise import KB, checked
+from tia_pulse import pulse_result
 
 Q = 1.602176634e-19
 
@@ -87,11 +88,16 @@ def evaluate(cfg, diode, cf, sensor=None):
     if sensor:
         power["shunt"] = 4*KB*temp*conductance*z2
     rms = math.sqrt(math.fsum(power.values()))*1e6
-    return dict(sensor=sensor, dc_noise_gain=b, dc_transimpedance_ohm=rf*dc,
+    result = dict(sensor=sensor, dc_noise_gain=b, dc_transimpedance_ohm=rf*dc,
                 diode_pf=diode,total_cf_pf=cf,crossover_hz=w/math.tau,
                 phase_deg=180+math.degrees(phase),bandwidth_hz=bw,peak_hz=f0*peak,
                 peak_db=peak_db,noise_uv=rms,dominant=max(power,key=power.get),
                 contributions_uv={k:math.sqrt(v)*1e6 for k,v in power.items()})
+
+
+    if "pulse" in cfg:
+        result.update(pulse_result(cfg["pulse"], scale, d, rf*dc))
+    return result
 
 
 def analyze(cfg):
@@ -125,11 +131,14 @@ def analyze(cfg):
         cases = [evaluate(cfg,c,cf,sensor) for (c,sensor),cf in itertools.product(loads,corners)]
         failed = []
         worst = {}
-        for metric,limit,sign in (("phase_deg","min_phase_deg",1),("peak_db","max_peak_db",-1),
-                                  ("bandwidth_hz","min_bandwidth_hz",1),("noise_uv","max_noise_uv",-1)):
+        limits = [("phase_deg","min_phase_deg",1),("peak_db","max_peak_db",-1),
+                                  ("bandwidth_hz","min_bandwidth_hz",1),("noise_uv","max_noise_uv",-1)]
+        if "pulse" in cfg:
+            limits.extend([("capture_pct","max_capture_pct",-1),("recovery_pct","max_recovery_pct",-1)])
+        for metric,limit,sign in limits:
             index = min(range(len(cases)),key=lambda i:sign*cases[i][metric])
             value = cases[index][metric]
-            margin = sign*(value-checked(cfg[limit]))
+            margin = sign*(value-checked(cfg["pulse"][limit] if metric.endswith("_pct") else cfg[limit]))
             worst[metric] = dict(value=value,case_index=index,margin=margin)
             if cases[index]["sensor"]:
                 worst[metric]["sensor"] = cases[index]["sensor"]["name"]
@@ -150,6 +159,6 @@ if __name__=="__main__":
     try:
         result = analyze(json.loads(args.config.read_text()))
         print(json.dumps(result,indent=2,allow_nan=False))
-    except (OSError,TypeError,ValueError,ArithmeticError,KeyError) as exc:
+    except (OSError,TypeError,ValueError,ArithmeticError,IndexError,KeyError) as exc:
         p.error(str(exc))
     raise SystemExit(int(result["sampled_status"]=="over"))

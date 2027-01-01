@@ -1,0 +1,47 @@
+{
+  "title": "光电二极管跨阻读出",
+  "checks": [
+    {
+      "id": "TIA-01",
+      "tool": "tia",
+      "name": "单脉冲采样与恢复",
+      "args": [
+        "../../ee-analog-precision/assets/tia-pulse.json"
+      ],
+      "source": "示例预算，非真实器件限值",
+      "evidence": "1 µA 增量，脉宽 1500 ns，两沿后各 750 至 1400 ns",
+      "metrics": [
+        {
+          "path": "installed.worst.phase_deg.value",
+          "label": "相位裕量",
+          "unit": "°",
+          "min": 55
+        },
+        {
+          "path": "installed.worst.bandwidth_hz.value",
+          "label": "带宽",
+          "unit": "Hz",
+          "min": 600000
+        },
+        {
+          "path": "installed.worst.noise_uv.value",
+          "label": "输出噪声",
+          "unit": "µV RMS",
+          "max": 70
+        },
+        {
+          "path": "installed.worst.capture_pct.value",
+          "label": "采样误差",
+          "unit": "%",
+          "max": 6.5
+        },
+        {
+          "path": "installed.worst.recovery_pct.value",
+          "label": "恢复残余",
+          "unit": "%",
+          "max": 6.5
+        }
+      ]
+    }
+  ]
+}

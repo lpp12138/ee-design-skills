@@ -211,7 +211,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 ## 分析仪器导出的数据
 
 - [多路 SAR 切换](ee-analog-precision/references/mux.md) 对比交替采样、丢首样和延长采集窗的误差与有效采样率，定位启动后中间轮次超限，估算预热时间并用 ngspice 复核。
-- [光电二极管跨阻放大器](ee-analog-precision/references/tia.md) 按偏置配对结电容、并联电阻和暗电流，扫描反馈寄生，按相位裕量、峰值、带宽和输出噪声选反馈电容。示例的最差带宽与最差相位裕量出现在不同负载点。
+- [光电二极管跨阻放大器](ee-analog-precision/references/tia.md) 按偏置配对结电容、并联电阻和暗电流，扫描反馈寄生，按相位裕量、峰值、带宽和输出噪声选反馈电容。[短光脉冲示例](ee-analog-precision/assets/tia-pulse.json) 另检查采样与恢复窗口内的振铃峰值。
 - [跟随器双反馈](ee-analog-precision/references/dual_feedback.md) 通过低频远端取样校正隔离电阻上的压降，逐项检查多次交越、负载过冲和慢恢复。
 - [运放容性负载与隔离电阻](ee-analog-precision/references/isolation.md) 对比反馈取样点、相位裕量、输出与负载过冲、建立时间及压降。示例的 33 Ω 通过 1 nF 测试，在 470 pF 下过冲超限。
 - [示波器时钟边沿分析](ee-analog-precision/references/edges.md) 从电压波形或时间戳提取频偏、TIE、周期误差和相邻周期差。125 MHz 示例中，去掉频偏后 TIE 从 21.72 降至 1.44 ps RMS。

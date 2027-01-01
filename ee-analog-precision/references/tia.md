@@ -102,3 +102,18 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/tia-shunt.json --o
 ```
 
 在 low_bias、总反馈电容 2.24 pF 时，100 kΩ 并联电阻贡献 29.23 µV RMS，10 Hz 至 500 kHz 总噪声为 67.711 µV RMS。[独立网表](../assets/tia-shunt.cir) 在 ngspice 47 中得到 67.714 µV RMS。若预算为 65 µV RMS，忽略并联电阻会误判通过。最小带宽出现在 high_bias、总反馈电容 2.66 pF，约 703 kHz。
+
+## 短光脉冲在采样时是否已经稳定
+
+[TI TIDUEL3A 第 3 节](https://www.ti.com/lit/ug/tiduel3a/tiduel3a.pdf#page=13) 展示了不同脉宽下的实测波形。下面用合成参数检查一个从稳态出发的矩形光电流脉冲。运行两条命令均预期返回 1，表示当前电容超限。
+
+```sh
+python3 ee-analog-precision/scripts/tia.py ee-analog-precision/assets/tia-pulse.json
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/tia-pulse.json --out pulse-check
+```
+
+- `pulse.delta_ua` 是流入求和节点的正增量，`width_ns` 为脉宽。以负的直流跨阻乘以增量得到目标输出变化量。`photo_ua` 仍用于稳态噪声计算。
+- `capture_ns` 的两个端点从电流上升沿算起，须在脉宽内。误差为实际输出变化量减去目标变化量。`recovery_ns` 从下降沿算起，误差为相对初始基线的残余。两个窗口可分别退化成单个时刻。
+- `max_capture_pct` 和 `max_recovery_pct` 均以目标幅度的绝对值为分母。脚本把二阶响应的位移和速度传递到下降沿，再分别求窗口端点及首个内部极值。欠阻尼时后续极值幅度递减，临界或过阻尼时最多一个内部极值。
+
+在两沿后 750 至 1400 ns 的窗口内，2.2 pF 方案虽通过频域和噪声筛查，最差采样误差和恢复残余仍分别达到 8.42% 和 8.36%。[ngspice 瞬态网表](../assets/tia-pulse.cir) 可复核 low_bias、总反馈电容 2.24 pF 下的这两个峰值。将外接电容改为 2.4 pF，所列工况均通过 6.5% 示例限值。该模型仅用于线性小信号筛查，未覆盖重复脉冲累积、压摆率、过载恢复、ADC 采样反冲及光源有限边沿。

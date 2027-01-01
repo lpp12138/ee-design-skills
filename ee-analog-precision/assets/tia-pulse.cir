@@ -1,0 +1,18 @@
+TIA, 1 uA pulse starts at 100 ns and ends at 1600 ns
+Iphoto 0 inv pulse(0 1u 100n 1p 1p 1.5u 10u)
+Ctotal inv 0 45p
+Rsh inv 0 100k
+Rf inv out 100k
+Cf inv out 2.24p
+Gamp 0 state 0 inv 1
+Rdc state 0 100k
+Cint state 0 7.957747154594767n
+Eout out 0 state 0 1
+.control
+set numdgt=15
+set wr_singlescale
+tran 0.2n 3.1u
+wrdata pulse.dat v(out)
+quit
+.endc
+.end

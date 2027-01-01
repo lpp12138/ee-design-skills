@@ -506,6 +506,13 @@ def markdown(report):
             details += (f'<br>最高噪声工况 {cell(noise["sensor"]["name"])}，'
                         f'并联电阻贡献 {noise["contributions_uv"]["shunt"]:.5g} µV RMS'
                         f'<br>最小带宽工况 {cell(installed["worst"]["bandwidth_hz"]["sensor"])}')
+        if spec.get("tool") == "tia" and row.get("data", {}).get("criteria", {}).get("pulse"):
+            installed = row["data"]["installed"]
+            for key, label in (("capture","上升沿后采样"), ("recovery","下降沿后恢复")):
+                case = installed["cases"][installed["worst"][key+"_pct"]["case_index"]]
+                peak = case[key]
+                details += (f'<br>{label}最差误差 {peak["abs_pct"]:.5g}% @ {peak["at_ns"]:.6g} ns'
+                            f'，偏差 {peak["error_mv"]:+.5g} mV，总反馈电容 {case["total_cf_pf"]:.5g} pF')
         if spec.get("tool") == "hotplug" and row.get("data", {}).get("criteria"):
             inputs = row["data"]["criteria"]
             for name, case in inputs.get("cases", {"输入": inputs}).items():
