@@ -518,6 +518,12 @@ def markdown(report):
                         f'，受限范围未通过 {bound["violations"]} 点，不替代无条件判据')
             if bound["failed_hz"]:
                 details += f'，首处 {frequency_label(bound["failed_hz"][0])} Hz'
+            joint = bound["joint"]
+            if joint["status"] == "strict":
+                details += (f'<br>两端回波损耗共同下降的临界值 {joint["margin_db"]:+.6g} dB'
+                            f'（{frequency_label(joint["at_hz"])} Hz），变化必须严格小于该值')
+            else:
+                details += '<br>两端同步放宽至被动上限未触及临界点，零反射端保持匹配'
             for key, label in (("source_boundary","源端"),("load_boundary","负载端")):
                 edge = bound[key]
                 details += f'<br>固定对端范围时，{label}'

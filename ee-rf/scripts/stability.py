@@ -105,6 +105,42 @@ def bounded(s, source, load):
     return result
 
 
+def joint_boundary(s, source, load, current):
+    """First common return-loss degradation, with each radius capped at unity."""
+    def radius(r, db):
+        if not r or db == 0:
+            return r
+        return 10**min(0., math.log10(r)+db/20)
+
+    def evaluate(db):
+        rs,rl = radius(source,db),radius(load,db)
+        return rs,rl,bounded(s,rs,rl)
+
+    if current["passed"]:
+        # At the upper endpoint every originally nonzero radius is one.
+        lo = 0.
+        hi = max((-20*math.log10(r) for r in (source,load) if r),default=0.)+1
+        if evaluate(hi)[2]["passed"]:
+            return dict(status="no_crossing", margin_db=None)
+    else:
+        hi = 0.
+        lo = -1.
+        while not evaluate(lo)[2]["passed"]:
+            lo *= 2
+    # Nested disks give a monotone feasibility test. Keep both endpoints.
+    for _ in range(64):
+        mid = (lo+hi)/2
+        if hi-lo <= 1e-13 or mid == lo or mid == hi:
+            break
+        if evaluate(mid)[2]["passed"]:
+            lo = mid
+        else:
+            hi = mid
+    rs,rl,result = evaluate(hi)
+    return dict(status="strict", margin_db=hi, last_pass_db=lo,
+                source_abs=rs,load_abs=rl,singular_pair=result["singular_pair"])
+
+
 def analyze(args):
     (network,), z0 = load([args.file], [])
     lo = network.f[0] if args.lo is None else args.lo
@@ -122,6 +158,7 @@ def analyze(args):
             row = sample(f,s,args.min_mu)
             if args.source_max is not None:
                 row["bounded"] = bounded(s,*radii)
+                row["bounded"]["joint"] = joint_boundary(s,*radii,row["bounded"])
             rows.append(row)
     if not rows:
         raise ValueError("No samples in band")
@@ -133,7 +170,11 @@ def analyze(args):
                 failed_hz=failed, sampled_status="over" if failed else "within", points=rows)
     if args.source_max is not None:
         unsafe = [r["hz"] for r in rows if not r["bounded"]["passed"]]
-        report["bounded"] = dict(source_max=args.source_max,load_max=args.load_max,
+        limits = [dict(r["bounded"]["joint"],at_hz=r["hz"]) for r in rows
+                  if r["bounded"]["joint"]["margin_db"] is not None]
+        joint = min(limits,key=lambda x:x["margin_db"],
+                    default=dict(status="no_crossing",margin_db=None,at_hz=None))
+        report["bounded"] = dict(joint=joint,source_max=args.source_max,load_max=args.load_max,
                                  source_boundary=limiting_boundary(rows,"source_boundary"),
                                  load_boundary=limiting_boundary(rows,"load_boundary"),
                                  failed_hz=unsafe, violations=len(unsafe))

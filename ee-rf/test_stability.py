@@ -119,6 +119,7 @@ class StabilityTests(unittest.TestCase):
             report = Path(tmp,"rf.md").read_text()
             self.assertIn("受限范围未通过 0 点",report)
             self.assertIn("0.956695 dB",report)
+            self.assertIn("+0.551217 dB",report)
             self.assertIn("负载端全部被动反射范围",report)
 
     def test_one_port_boundary_and_strict_crossing(self):
@@ -157,3 +158,47 @@ class StabilityTests(unittest.TestCase):
         self.assertEqual(other["status"],"strict")
         self.assertEqual(other["critical_abs"],1)
         self.assertEqual(other["critical_rl_db"],0)
+
+    def test_joint_boundary_matches_real_quadratic(self):
+        sweep = self.run_tool("--source-max",".8","--load-max",".9",code=1)
+        edge = sweep["bounded"]["joint"]
+        # Positive real S parameters. At the first crossing both phases are
+        # zero by the triangle inequality: 1 = .67*t + .252*t^2.
+        scale = 2/(.67+math.sqrt(.67**2+4*.252))
+        self.assertAlmostEqual(edge["margin_db"],20*math.log10(scale),places=12)
+        self.assertAlmostEqual(edge["source_abs"],.8*scale)
+        self.assertAlmostEqual(edge["load_abs"],.9*scale)
+        self.assertLess(edge["last_pass_db"],edge["margin_db"])
+        self.assertEqual(edge["at_hz"],1e8)
+        self.assertLess(edge["singular_pair"]["residual_abs"],1e-12)
+
+    def test_joint_passive_cap_and_matched_port(self):
+        data = "1 2 0 4 0 0 0 0 0\n"
+        for load in ("0",".9"):
+            edge = self.run_tool("--source-max",".1","--load-max",load,data=data,code=1)["bounded"]["joint"]
+            self.assertAlmostEqual(edge["margin_db"],20*math.log10(5))
+            self.assertAlmostEqual(edge["source_abs"],.5)
+            self.assertEqual(edge["load_abs"],0 if load=="0" else 1)
+        for source,load in [("0","0"),("0","1")]:
+            edge = self.run_tool("--source-max",source,"--load-max",load,data=data,code=1)["bounded"]["joint"]
+            self.assertEqual(edge["status"],"no_crossing")
+            self.assertIsNone(edge["margin_db"])
+
+    def test_joint_negative_and_zero_margins(self):
+        data = "1 0 0 2 0 .5 0 0 0\n2 0 0 4 0 1 0 0 0\n"
+        r = self.run_tool("--source-max","1","--load-max","1",data=data,code=1)
+        self.assertEqual(r["points"][0]["bounded"]["joint"]["margin_db"],0)
+        edge = r["bounded"]["joint"]
+        self.assertEqual(edge["at_hz"],2e6)
+        self.assertAlmostEqual(edge["margin_db"],-20*math.log10(2))
+        self.assertAlmostEqual(edge["source_abs"],.5)
+        self.assertAlmostEqual(edge["load_abs"],.5)
+
+    def test_joint_complex_feedback(self):
+        data = "1 .35 .3 4 -2 .2 .13 -.25 .35\n"
+        edge = self.run_tool("--source-max",".8","--load-max",".95",data=data,code=1)["bounded"]["joint"]
+        pair = edge["singular_pair"]
+        gs,gl = complex(*pair["source_ri"]),complex(*pair["load_ri"])
+        self.assertAlmostEqual(abs(gs),edge["source_abs"])
+        self.assertAlmostEqual(abs(gl),edge["load_abs"])
+        self.assertLess(abs((1-(.35+.3j)*gs)*(1-(-.25+.35j)*gl)-(4-2j)*(.2+.13j)*gs*gl),1e-12)
