@@ -364,6 +364,55 @@ class CoupledTests(unittest.TestCase):
         spec["feed"]["tail_mm"] = -1
         self.run_case(2, sweep=spec)
 
+    def test_victim_pads_and_reflection(self):
+        board = (ROOT/"assets/coupled-route.kicad_pcb").read_text()
+        self.cfg = json.loads((ROOT/"assets/coupled-pads.json").read_text())
+        spec = json.loads((ROOT/"assets/coupled-route.json").read_text())
+        report = self.run_case(board=board, sweep=spec, out=True)
+        case = report["cases"][2]
+        self.assertAlmostEqual(report["run"]["victim_route"]["near_mm"], 3.4*2**.5)
+        self.assertAlmostEqual(case["receiver_v"], .49175, delta=.001)
+        self.assertAlmostEqual(case["boundary_fext_mv"], -33.31, delta=.25)
+        self.assertAlmostEqual(case["fext_peak_mv"], -44.39, delta=.25)
+        folder = self.path/"sim"/case["id"]
+        with (folder/"wave.csv").open() as f:
+            samples = list(csv.DictReader(f))
+        for name in ("next", "fext"):
+            for prefix in ("", "boundary_"):
+                peak = max((float(s[prefix+name+"_mv"]) for s in samples), key=abs)
+                self.assertEqual(peak, case[prefix+name+("_mv" if prefix else "_peak_mv")])
+        self.assertEqual(len(ElementTree.parse(folder/"wave.svg").findall(".//{*}polyline")), 6)
+        self.cfg.update(step_ps=.25)
+        finer = self.run_case(board=board, sweep=spec)["cases"][2]
+        self.assertAlmostEqual(finer["fext_peak_mv"], case["fext_peak_mv"], delta=.25)
+
+    def test_matched_victim_pads_delay_and_peak_gate(self):
+        self.cfg = json.loads((ROOT/"assets/coupled-pads.json").read_text())
+        self.cfg.update(fext_limit_mv=30, next_limit_mv=60)
+        loaded = self.run_case()
+        self.assertLess(abs(loaded["boundary"]["fext"]["peak_mv"]), 30)
+        self.assertGreater(abs(loaded["fext"]["peak_mv"]), 30)
+        self.cfg.update(victim_far_ohm=50)
+        matched = self.run_case(0)
+        for port in ("next", "fext"):
+            self.assertAlmostEqual(matched[port]["peak_mv"], matched["boundary"][port]["peak_mv"], delta=.1)
+            self.assertEqual(matched[port]["excursions"], [])
+        self.cfg.update(fext_limit_mv=20)
+        hit = self.run_case()
+        entry = hit["fext"]["excursions"][0]["start_ps"]
+        del self.cfg["victim_route"]
+        boundary = self.run_case()
+        self.assertAlmostEqual(entry-boundary["fext"]["excursions"][0]["start_ps"], 28.85, delta=.1)
+
+    def test_wrong_victim_pads(self):
+        self.cfg = json.loads((ROOT/"assets/coupled-pads.json").read_text())
+        for patch in (dict(near=["TP4","1"], far=["TP3","1"]), dict(near=["TP1","1"]),
+                      dict(z0_ohm=0), dict(ps_per_mm=-1), dict(far="TP4")):
+            old = self.cfg["victim_route"]
+            self.cfg["victim_route"] = dict(old, **patch)
+            self.run_case(2)
+            self.cfg["victim_route"] = old
+
     def test_invalid_feed_rejected(self):
         spec = json.loads((ROOT/"assets/coupled-placement.json").read_text())
         for patch in [dict(installed_mm=13), dict(positions_mm=[-1]), dict(positions_mm=[0,0]),

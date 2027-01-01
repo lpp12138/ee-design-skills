@@ -83,9 +83,12 @@ def plot(path, report, rows):
         data = report[key]
         limit = data["limit_mv"]
         peak = data["peak_mv"]
-        scale = 80/max(limit, abs(peak))
+        boundary = report.get("boundary", {}).get(key)
+        scale = 80/max(limit, abs(peak), abs(boundary["peak_mv"]) if boundary else 0)
         mid = top+145
-        label(36, top+16, key.upper()+"  /  mV", 18, color, bold=True)
+        label(36, top+16, key.upper()+(" pad" if boundary else "")+"  /  mV", 18, color, bold=True)
+        if boundary:
+            label(36, top+36, f'Gray dashed = boundary {boundary["peak_mv"]:+.5g} mV', 13, mute)
         label(207, top+16, f'{peak:+.5g} mV at {data["peak_ps"]:.5g} ps', 16, bold=True)
         label(552, top+16, f'Limit ±{limit:g} mV', 16, mute)
         status = "Within limit"
@@ -111,6 +114,10 @@ def plot(path, report, rows):
                 line(92, y, 1064, y, red, "6 5")
             else:
                 line(92, y, 1064, y, "#9bb1c3")
+        if boundary:
+            index = column+2+int("pin_min_v" in report)
+            points = " ".join(f"{x(t):.2f},{mid-v*scale:.2f}" for v, t in envelope(rows, index, x))
+            out.append(f'<polyline points="{points}" fill="none" stroke="#647789" stroke-width="2" stroke-dasharray="6 4"/>')
         points = " ".join(f"{x(t):.2f},{mid-v*scale:.2f}" for v, t in envelope(rows, column, x))
         out.append(f'<polyline points="{points}" fill="none" stroke="{color}" stroke-width="2.4"/>')
         out.append(f'<circle cx="{x(data["peak_ps"]):.2f}" cy="{mid-peak*scale:.2f}" r="4" fill="{color}"/>')

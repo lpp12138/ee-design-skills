@@ -168,8 +168,12 @@ def check_board(directory, name):
         feed = saved["routed_feed"]
         metrics = {k: feed[k] for k in ("installed_mm", "post_to_near_mm", "coupled_mm", "tail_mm")}
         base = next(r for r in saved["cases"] if r["id"] == saved["baseline_case"])
-        metrics.update(tail_ps=base["tail_ps"], receiver_v=base["receiver_v"])
-        ok = (saved == before and base["sample_node"] == "rx" and abs(base["tail_ps"]-20.4) < 1e-7
+        pads = solve("coupled", PCB/"assets/coupled-pads.json", *options[1:])
+        hit = next(r for r in pads["cases"] if r["id"] == pads["baseline_case"])
+        metrics.update(tail_ps=base["tail_ps"], receiver_v=base["receiver_v"],
+                       quiet_far_ps=pads["run"]["victim_route"]["far_ps"], pad_fext_mv=hit["fext_peak_mv"])
+        ok = (saved == before and base["sample_node"] == "rx"
+              and abs(metrics["quiet_far_ps"]-28.84996) < .0001 and abs(hit["fext_peak_mv"]+44.39) < .3 and abs(base["tail_ps"]-20.4) < 1e-7
               and abs(base["receiver_v"]-.49161) < .001 and abs(feed["installed_mm"]-6.828427125) < 1e-7
               and abs(feed["post_to_near_mm"]-3.4) < 1e-7 and abs(feed["coupled_mm"]-13.2) < 1e-7
               and abs(feed["tail_mm"]-3.4) < 1e-7 and saved["baseline_case"] == "case-003")

@@ -197,6 +197,8 @@ def sweep(cfg, run, spec, folder, simulate, save):
             if position:
                 item.update(pin_min_v=report["pin_min_v"], pin_max_v=report["pin_max_v"])
             for port in ("next", "fext"):
+                if "boundary" in report:
+                    item["boundary_"+port+"_mv"] = report["boundary"][port]["peak_mv"]
                 for metric in ("peak_mv", "margin_mv", "total_over_ps", "over_at_end"):
                     item[port+"_"+metric] = report[port][metric]
             margins = {k: item[k+"_margin_mv"] for k in ("next", "fext", "signal")}

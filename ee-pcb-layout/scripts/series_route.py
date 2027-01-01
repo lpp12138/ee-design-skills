@@ -26,6 +26,13 @@ def paths(board, cfg):
     if (any(len(p)!=2 or not all(isinstance(v,str) and v for v in p) for p in pins)
             or len(set(pins))!=4 or pins[1][0]!=pins[2][0]):
         raise ValueError("Provide four distinct [reference, pad] pairs around one resistor")
+    result, pads = point_paths(board, (("lead",pins[:2]),("post",pins[2:])))
+    if pads[pins[1]][0][0] is not pads[pins[2]][0][0]:
+        raise Incomplete("Resistor pads belong to different footprints")
+    return result, footprint_text(pads[pins[1]][0][0],"value")
+
+
+def point_paths(board, pairs):
     names = {n[1]:n[2] for n in children(board,"net") if len(n)>=3}
     stack = [l[1] for l in field(board,"layers") if str(l[1]).endswith(".Cu")]
 
@@ -39,7 +46,7 @@ def paths(board, cfg):
         for pad in children(fp,"pad"):
             pads.setdefault((ref,str(pad[1])),[]).append((fp,pad))
     result = {}
-    for name,ends in (("lead",pins[:2]),("post",pins[2:])):
+    for name,ends in pairs:
         if any(len(pads.get(p,[]))!=1 for p in ends):
             raise Incomplete(f"{name}: missing or duplicate pad {ends}")
         network = net(pads[ends[0]][0][1])
@@ -82,9 +89,7 @@ def paths(board, cfg):
             raise Incomplete(f"{network}: {exc}") from exc
         result[name] = dict(net=network,ends=ends,layer_mm=lengths,via_count=vias,
                             length_mm=sum(lengths.values()),**spec)
-    if pads[pins[1]][0][0] is not pads[pins[2]][0][0]:
-        raise Incomplete("Resistor pads belong to different footprints")
-    return result, footprint_text(pads[pins[1]][0][0],"value")
+    return result, pads
 
 
 def flight(path, model):

@@ -124,23 +124,31 @@ def simulate(cfg, run, edge="rise", driver=None):
     step = min(positive(cfg["step_ps"]), duration/32, even/32, odd/32)
     before, after = feed_delays(driver)
     tail = (driver or {}).get("tail_ps", 0)
-    for delay in (before, after, tail):
+    quiet = run.get("victim_route", {})
+    near, far = quiet.get("near_ps", 0), quiet.get("far_ps", 0)
+    for delay in (before, after, tail, near, far):
         if delay:
             step = min(step, delay/16)
-    if stop < duration+2*(max(even, odd)+before+after+tail) or (duration+stop)/step > 500000:
+    if stop < duration+2*(max(even, odd)+before+after+tail+near+far) or (duration+stop)/step > 500000:
         raise ValueError("Observe at least an edge plus a round trip and at most 500000 steps")
     pin_probe = " v(pin)" if driver and "position_mm" in driver else ""
     receiver = "rx" if tail else "af"
     tail_line = f'Ttail af 0 rx 0 Z0={driver["feed_z0_ohm"]} TD={tail*1e-12}' if tail else ""
     tail_probe = " v(rx)" if tail else ""
+    bn, bf = ("vn" if near else "bn"), ("vf" if far else "bf")
+    near_line = f'Tnear bn 0 vn 0 Z0={quiet["z0_ohm"]} TD={near*1e-12}' if near else ""
+    far_line = f'Tfar bf 0 vf 0 Z0={quiet["z0_ohm"]} TD={far*1e-12}' if far else ""
+    boundaries = (" v(bn)" if near else "")+(" v(bf)" if far else "")
     lead = duration
     deck = f"""Symmetric lossless even and odd mode lines
 Vstep drive 0 PWL(0 {initial} {lead*1e-12} {initial} {(lead+duration)*1e-12} {final})
 {drive_network(cfg, driver)}
 {tail_line}
 Rload {receiver} 0 {positive(cfg["aggressor_far_ohm"])}
-Rnear bn 0 {positive(cfg["victim_near_ohm"])}
-Rfar bf 0 {positive(cfg["victim_far_ohm"])}
+{near_line}
+{far_line}
+Rnear {bn} 0 {positive(cfg["victim_near_ohm"])}
+Rfar {bf} 0 {positive(cfg["victim_far_ohm"])}
 {convert("n")}
 {convert("f")}
 Teven en 0 ef 0 Z0={positive(cfg["even_ohm"])} TD={even*1e-12}
@@ -149,11 +157,15 @@ Todd on 0 of 0 Z0={positive(cfg["odd_ohm"])} TD={odd*1e-12}
 set numdgt=16
 set wr_singlescale
 tran {step*1e-12} {(lead+stop)*1e-12} 0 {step*1e-12}
-wrdata wave.dat v(an) v(af) v(bn) v(bf){pin_probe}{tail_probe}
+wrdata wave.dat v(an) v(af) v({bn}) v({bf}){pin_probe}{boundaries}{tail_probe}
 quit
 .endc
 .end
 """
+    if boundaries:
+        # Multiple ideal lines can recursively schedule reflection breakpoints.
+        # Bound the integration step explicitly and test convergence by halving it.
+        deck = "\n".join(line+" REL=3" if line.startswith("T") else line for line in deck.split("\n"))
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp)
         (path/"pair.cir").write_text(deck)
@@ -164,8 +176,13 @@ quit
         rows = []
         for line in (path/"wave.dat").read_text().splitlines():
             t, an, af, bn, bf, *extra = map(float, line.split())
-            if len(extra) != int(bool(pin_probe))+int(bool(tail_probe)):
+            if len(extra) != sum(map(bool, (pin_probe, near, far, tail_probe))):
                 raise ValueError("Unexpected transient columns")
+            if quiet:
+                offset = int(bool(pin_probe))
+                inlet = extra.pop(offset) if near else bn
+                outlet = extra.pop(offset) if far else bf
+                extra[offset:offset] = [inlet*1000, outlet*1000]
             row = (t*1e12-lead, an, af, bn*1000, bf*1000, *extra)
             if not all(map(math.isfinite, row)) or (rows and not 0 < row[0]-rows[-1][0] <= step*1.01):
                 raise ValueError("Invalid transient data")
@@ -183,6 +200,12 @@ quit
     if pin_probe:
         report["pin_min_v"] = min(row[5] for row in rows)
         report["pin_max_v"] = max(row[5] for row in rows)
+    if quiet:
+        report["boundary"] = {}
+        for key, column in (("next", 5), ("fext", 6)):
+            column += int(bool(pin_probe))
+            peak = max(rows, key=lambda r: abs(r[column]))
+            report["boundary"][key] = dict(peak_mv=peak[column], peak_ps=peak[0])
     for key, column in (("next", 3), ("fext", 4)):
         limit = positive(cfg[key+"_limit_mv"])
         peak = max(rows, key=lambda r: abs(r[column]))
@@ -216,6 +239,8 @@ def save(folder, result, circuit, wave):
         columns = ["time_ps","aggressor_near_v","aggressor_far_v","next_mv","fext_mv"]
         if "pin_min_v" in result:
             columns.append("driver_pin_v")
+        if "boundary" in result:
+            columns.extend(["boundary_next_mv", "boundary_fext_mv"])
         if result["sample_node"] == "rx":
             columns.append("receiver_v")
         writer.writerow(columns)
@@ -235,6 +260,9 @@ if __name__ == "__main__":
         if str(board[0]) != "kicad_pcb" or not isinstance(cfg["model_source"], str) or not cfg["model_source"].strip():
             raise ValueError("Expected a KiCad board and documented model source")
         run = select(board, cfg)
+        if "victim_route" in cfg:
+            from coupled_route import victim_route
+            run["victim_route"] = victim_route(board, run, cfg["victim_route"])
         if args.sweep:
             from coupled_sweep import sweep
             spec = json.loads(args.sweep.read_text())
