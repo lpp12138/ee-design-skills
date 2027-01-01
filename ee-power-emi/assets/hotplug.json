@@ -1,0 +1,12 @@
+{
+  "source_v": 12,
+  "rise_us": 1,
+  "line_uh": 2,
+  "line_ohm": 0.08,
+  "input_uf": 10,
+  "input_esr_ohm": 0.01,
+  "damper": {"uf": 47, "esr_ohm": 0.03, "ohm": 0.39},
+  "limits": {"pin_v": 18, "inrush_a": 30, "pulse_mj": 4, "peak_w": 200},
+  "stop_us": 300,
+  "step_ns": 50
+}

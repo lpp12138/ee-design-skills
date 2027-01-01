@@ -32,7 +32,7 @@ P电容 ≈ Σ ESR(fₖ) Iₖ²
 
 上式按不同频率的正交分量求和，同频分量先按相位合成。单个正弦的峰峰值除以 2√2 才是有效值。若两条不同频率的支路电流分别为 0.2 A、0.1 A 有效值，合计约 0.224 A，0.47 Ω 电阻平均耗散 23.5 mW。漏掉开关谐波、突发包络或宽带噪声会低估热耗。
 
-按实际板温和散热铜面积核对电阻连续功率降额。上电充电、热插拔和周期性启动另按 [Vishay 脉冲负载检查表](https://www.vishay.com/docs/48516/_ms9702509-2401-vishaychecklistpulseload.pdf) 比较脉宽、峰值、能量及重复间隔。电容按系列手册核对纹波频率与温度修正。若厂家未给出允许纹波电流，参考 [Murata 自热测量说明](https://www.murata.com/en-global/support/faqs/capacitor/ceramiccapacitor/char/0001) 在实板上测温，明确标注估算电流上限的依据。
+按实际板温和散热铜面积核对电阻连续功率降额。空载直流接入时按[热插拔瞬态](hotplug.md)对照有无阻尼支路的峰值与脉冲能量。上电充电、热插拔和周期性启动另按 [Vishay 脉冲负载检查表](https://www.vishay.com/docs/48516/_ms9702509-2401-vishaychecklistpulseload.pdf) 比较脉宽、峰值、能量及重复间隔。电容按系列手册核对纹波频率与温度修正。若厂家未给出允许纹波电流，参考 [Murata 自热测量说明](https://www.murata.com/en-global/support/faqs/capacitor/ceramiccapacitor/char/0001) 在实板上测温，明确标注估算电流上限的依据。
 
 ## 角点与复测
 

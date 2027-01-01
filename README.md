@@ -188,6 +188,10 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/project.json --onl
 python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out reports/change
 ```
 
+## 比较直流输入热插拔瞬态
+
+[12 V 线束接入示例](ee-power-emi/references/hotplug.md) 用 ngspice 核对阻尼支路的代价。输入过压峰值从 20.72 V 降到 13.39 V，正向浪涌从 23.08 A 升到 28.53 A，阻尼电阻单次吸收约 2.90 mJ。
+
 ## 对照 PDN 阻抗和负载脉冲
 
 [错峰加载与卸载](ee-power-emi/references/burst.md) 扫描多路脉冲的相对启动时刻，比较指定抖动范围内的最小裕量。示例中同时加载时 ADC 跌落 9.31 mV，晚 200 ns 加载时跌落 11.70 mV。

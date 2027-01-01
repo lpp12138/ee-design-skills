@@ -1,0 +1,18 @@
+{
+  "title": "12 V 线束接入瞬态（示例）",
+  "checks": [{
+    "id": "VIN-01",
+    "tool": "hotplug",
+    "name": "带阻尼支路的输入端",
+    "args": ["../../ee-power-emi/assets/hotplug.json"],
+    "evidence": "空载、零初始电压、单次接入，ngspice 双步长仿真",
+    "source": "示例工程预算，未对应具体器件",
+    "metrics": [
+      {"path": "baseline.pin_v", "label": "原输入峰值", "unit": "V"},
+      {"path": "damped.pin_v", "label": "阻尼后峰值", "unit": "V", "max": 18},
+      {"path": "damped.inrush_a", "label": "浪涌峰值", "unit": "A", "max": 30},
+      {"path": "damped.peak_w", "label": "电阻峰值功率", "unit": "W", "max": 200},
+      {"path": "damped.pulse_mj", "label": "电阻单次能量", "unit": "mJ", "max": 4}
+    ]
+  }]
+}

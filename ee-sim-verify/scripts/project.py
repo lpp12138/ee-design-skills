@@ -77,6 +77,7 @@ TOOLS = {
     "transfer": "ee-power-emi",
     "shunt": "ee-power-emi",
     "decap": "ee-power-emi",
+    "hotplug": "ee-power-emi",
     "pdn": "ee-power-emi", "pulse": "ee-power-emi", "prescan": "ee-power-emi", "modes": "ee-power-emi", "rail": "ee-power-emi",
     "ringing": "ee-power-emi",
     "probe_delay": "ee-power-emi",
