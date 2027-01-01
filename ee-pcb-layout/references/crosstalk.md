@@ -399,4 +399,29 @@ uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/coupled-route.kicad
 
 加入此配置后，端接电阻位于焊盘。预算、越界持续时间和选型使用焊盘电压。示例预期退出 1。各工况 wave.csv 中 next_mv、fext_mv 为焊盘读数，boundary_next_mv、boundary_fext_mv 为原边界读数。单次报告的 boundary 字段保留边界峰值和时刻。未配置 victim_route 时仍在边界处端接和判定。
 
-受扰线需为同层等宽、无分支的直线段链，两端应落在指定 SMD 焊盘中心。多条理想传输线可能反复触发断点，工具在有受扰延伸段时为 T 元件设置 REL=3，显式限制瞬态最大步长。请减半步长复跑临界工况，若判定变化则保留待复核状态。模型未包含封装、输入电容和延伸段之间的额外耦合。
+受扰线需为同层等宽、无分支的直线段链，两端应落在指定 SMD 焊盘中心。多条理想传输线可能反复触发断点，工具在有受扰延伸段时为 T 元件设置 REL=3，显式限制瞬态最大步长。请减半步长复跑临界工况，若判定变化则保留待复核状态。此示例未包含封装、输入电容和延伸段之间的额外耦合。输入电容可按下节配置。
+
+### 接收器电容和探头负载
+
+[示例模型](../assets/coupled-load.json)用 `input_pf` 指定原板三个端口的对地电容。receiver 是干扰线接收端，victim_near 和 victim_far 是受扰线两端。若已经把走线延伸到焊盘，电容就接在焊盘端。否则接在耦合边界。缺省端口电容为零。核查输入模型和提取参考面，避免重复加入焊盘或封装电容。
+
+使用 [探头配置](../assets/coupled-probe.json)单独描述测量时额外并入的电阻和电容。每个测点必须给出正的 ohm 和非负的 pf。可以同时配置多个探头。接入的探头电容与原板负载相加。若分两次测量，应分别使用两个配置复跑。
+
+```sh
+uv run ee-pcb-layout/scripts/coupled.py ee-pcb-layout/assets/coupled-route.kicad_pcb \
+  ee-pcb-layout/assets/coupled-load.json --sweep ee-pcb-layout/assets/coupled-route.json \
+  --probe ee-pcb-layout/assets/coupled-probe.json --out pair-probe
+```
+
+以 case-003 为例。TP4.1 上原有 2 pF，增加 8 pF、1 MΩ 的并联探头后，总电容变为 10 pF。这里改变的是测点所接的电路负载。探头自身带宽和示波器采样链路尚未建模。
+
+| 远端读数 | 未接探头 | 接入探头 |
+|---|---:|---:|
+| FEXT 有符号峰值 | −41.46 mV | −15.68 mV |
+| 相对 20 mV 限值的裕量 | −21.46 mV | +4.32 mV |
+
+本次扫描的四个原板工况都超限，接探头后都显示通过。工具保留原板的选型和退出码 1。另一个可能结果是探头拖慢接收端边沿，引入新的采样窗口失效。
+
+- 根目录保存未接探头的结果，probed 子目录按同一编号保存加载探头后的网表、波形和判定。单次阶跃也可以使用 --probe，工况编号为 step。
+- 根报告的 probe_comparison.masked 列出从不合格变为合格的工况，introduced 列出从合格变为不合格的工况。某一检查的结论变化时，即使整体工况始终不合格，也可在 probe-comparison.csv 的 changed 列查到。delta_mv 为接探头后的裕量减去原板裕量。
+- 该并联 RC 模型只用于估算加载影响。长接地线、电感、频变输入阻抗及前端带宽都可能影响实测波形。板上测量可参考 [Tektronix 探头基础第 5 章](https://download.tek.com/document/02_ABCs-of-Probes-Primer.pdf#page=35)，已有四端口数据时可用[频域接收器模型](../../ee-rf/references/receiver_margin.md)交叉检查。

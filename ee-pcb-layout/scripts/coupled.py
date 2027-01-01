@@ -12,6 +12,7 @@ import subprocess
 import tempfile
 
 import sexpdata
+from coupled_load import compare, loads, write_comparison
 from coupled_wave import excursions, plot
 from crosstalk import analyze
 from kicad_routes import children, field
@@ -149,6 +150,7 @@ Rload {receiver} 0 {positive(cfg["aggressor_far_ohm"])}
 {far_line}
 Rnear {bn} 0 {positive(cfg["victim_near_ohm"])}
 Rfar {bf} 0 {positive(cfg["victim_far_ohm"])}
+{loads(cfg, receiver, bn, bf)}
 {convert("n")}
 {convert("f")}
 Teven en 0 ef 0 Z0={positive(cfg["even_ohm"])} TD={even*1e-12}
@@ -192,6 +194,10 @@ quit
     model = {k: cfg[k] for k in ("even_ohm", "odd_ohm", "even_ps_per_mm", "odd_ps_per_mm",
                                   "drive_v", edge+"_ps", "source_ohm", "aggressor_far_ohm",
                                   "victim_near_ohm", "victim_far_ohm")}
+    if "input_pf" in cfg:
+        model["input_pf"] = cfg["input_pf"]
+    if "_bench_probes" in cfg:
+        model["probes"] = cfg["_bench_probes"]
     if driver is not None:
         del model["source_ohm"]
         model.update(driver)
@@ -223,7 +229,7 @@ def encode(result):
 
 def save(folder, result, circuit, wave):
     output = encode(result)
-    folder.mkdir()
+    folder.mkdir(exist_ok=True)
     plot(folder/"wave.svg", result, wave)
     (folder/"pair.cir").write_text(circuit)
     (folder/"report.json").write_text(output+"\n")
@@ -247,10 +253,32 @@ def save(folder, result, circuit, wave):
         writer.writerows(wave)
 
 
+def analyze_case(cfg, run, spec, evidence, folder):
+    if folder:
+        folder.mkdir(exist_ok=True)
+    if spec is not None:
+        from coupled_sweep import sweep
+        result = sweep(cfg, run, spec, folder, simulate, save)
+        if evidence:
+            result["routed_feed"] = evidence
+        if "input_pf" in cfg:
+            result["input_pf"] = cfg["input_pf"]
+        if "_bench_probes" in cfg:
+            result["probes"] = cfg["_bench_probes"]
+        if folder:
+            (folder/"report.json").write_text(encode(result)+"\n")
+    else:
+        result, circuit, wave = simulate(cfg, run)
+        if folder:
+            save(folder, result, circuit, wave)
+    return result
+
+
 if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("board", type=Path)
     p.add_argument("config", type=Path)
+    p.add_argument("--probe", type=Path, help="Compare shunt probes against the unprobed design")
     p.add_argument("--sweep", type=Path, help="Source resistance and rise-time grid with signal constraint")
     p.add_argument("--out", type=Path, help="New directory for the netlist, report and waveform")
     args = p.parse_args()
@@ -263,31 +291,35 @@ if __name__ == "__main__":
         if "victim_route" in cfg:
             from coupled_route import victim_route
             run["victim_route"] = victim_route(board, run, cfg["victim_route"])
-        if args.sweep:
-            from coupled_sweep import sweep
-            spec = json.loads(args.sweep.read_text())
-            evidence = None
-            if isinstance(spec, dict) and isinstance(spec.get("feed"), dict) and "route" in spec["feed"]:
-                from coupled_route import resolve
-                spec, evidence = resolve(board, run, spec, cfg)
-            if args.out and args.out.exists():
-                raise ValueError("Use a new output directory")
-            with tempfile.TemporaryDirectory(dir=args.out.parent if args.out else None) as tmp:
-                folder = Path(tmp) if args.out else None
-                result = sweep(cfg, run, spec, folder, simulate, save)
-                if evidence:
-                    result["routed_feed"] = evidence
-                output = encode(result)
+        if "_bench_probes" in cfg:
+            raise ValueError("Specify probe data using --probe")
+        spec = json.loads(args.sweep.read_text()) if args.sweep else None
+        evidence = None
+        if args.sweep and not isinstance(spec, dict):
+            raise ValueError("Expected a sweep object")
+        if spec and isinstance(spec.get("feed"), dict) and "route" in spec["feed"]:
+            from coupled_route import resolve
+            spec, evidence = resolve(board, run, spec, cfg)
+        if args.out and args.out.exists():
+            raise ValueError("Use a new output directory")
+        with tempfile.TemporaryDirectory(dir=args.out.parent if args.out else None) as tmp:
+            folder = Path(tmp) if args.out else None
+            result = analyze_case(cfg, run, spec, evidence, folder)
+            if args.probe:
+                probes = json.loads(args.probe.read_text())
+                if not isinstance(probes, dict) or not probes:
+                    raise ValueError("Expected at least one probe")
+                paired = analyze_case(dict(cfg, _bench_probes=probes), run, spec, evidence,
+                                      folder/"probed" if folder else None)
+                result["probe_comparison"] = compare(result, paired, probes)
                 if folder:
-                    (folder/"report.json").write_text(output+"\n")
-                    if args.out.exists():
-                        raise ValueError("Use a new output directory")
-                    folder.rename(args.out)
-        else:
-            result, circuit, wave = simulate(cfg, run)
+                    write_comparison(folder/"probe-comparison.csv", result["probe_comparison"])
             output = encode(result)
-            if args.out:
-                save(args.out, result, circuit, wave)
+            if folder:
+                (folder/"report.json").write_text(output+"\n")
+                if args.out.exists():
+                    raise ValueError("Use a new output directory")
+                folder.rename(args.out)
         print(output)
     except (ValueError, OSError, KeyError, IndexError, ArithmeticError, TypeError, subprocess.TimeoutExpired,
             sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:

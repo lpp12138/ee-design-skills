@@ -64,7 +64,12 @@ def plot(path, report, rows):
         out.append(f'<path d="M{a} {b} L{c} {d}" stroke="{color}" stroke-dasharray="{dash}"/>')
 
     run = report["run"]
-    label(36, 42, "Coupled line step response", 25, bold=True)
+    title = "Coupled line step response"
+    if "probes" in report["model"]:
+        title += "  /  probe attached"
+    elif "input_pf" in report["model"]:
+        title += "  /  no probe"
+    label(36, 42, title, 23 if "/" in title else 25, bold=True)
     names = " → ".join(str(run[k])[:28] for k in ("aggressor", "victim"))
     label(1084, 41, names, 16, mute, "end")
     label(36, 74, f'{run["layer"][:20]}    /    {run["length_mm"]:.5g} mm parallel    /    '

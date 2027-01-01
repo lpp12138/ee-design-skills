@@ -1,5 +1,6 @@
 import csv
 import json
+import math
 from pathlib import Path
 import subprocess
 import tempfile
@@ -20,10 +21,13 @@ class CoupledTests(unittest.TestCase):
         self.path = Path(folder.name)
         self.cfg = json.loads((ROOT/"assets/coupled.json").read_text())
 
-    def run_case(self, expected=1, board=BOARD, out=False, sweep=None):
+    def run_case(self, expected=1, board=BOARD, out=False, sweep=None, probe=None):
         (self.path/"board.kicad_pcb").write_text(board)
         (self.path/"config.json").write_text(json.dumps(self.cfg))
         cmd = ["uv", "run", ROOT/"scripts/coupled.py", "board.kicad_pcb", "config.json"]
+        if probe is not None:
+            (self.path/"probe.json").write_text(json.dumps(probe))
+            cmd.extend(["--probe", "probe.json"])
         if sweep is not None:
             (self.path/"grid.json").write_text(json.dumps(sweep))
             cmd.extend(["--sweep", "grid.json"])
@@ -412,6 +416,54 @@ class CoupledTests(unittest.TestCase):
             self.cfg["victim_route"] = dict(old, **patch)
             self.run_case(2)
             self.cfg["victim_route"] = old
+
+    def test_probe_can_hide_fext_without_changing_selection(self):
+        board = (ROOT/"assets/coupled-route.kicad_pcb").read_text()
+        self.cfg = json.loads((ROOT/"assets/coupled-load.json").read_text())
+        spec = json.loads((ROOT/"assets/coupled-route.json").read_text())
+        probe = json.loads((ROOT/"assets/coupled-probe.json").read_text())
+        report = self.run_case(board=board, sweep=spec, probe=probe, out=True)
+        self.assertEqual(report["sampled_status"], "over")
+        self.assertIsNone(report["selected_series_ohm"])
+        comparison = report["probe_comparison"]
+        self.assertEqual(comparison["masked"], [c["id"] for c in report["cases"]])
+        self.assertEqual(comparison["probed_status"], "within")
+        self.assertEqual(comparison["introduced"], [])
+        far = comparison["cases"][2]["fext"]
+        self.assertAlmostEqual(far["bare_peak_mv"], -41.46, delta=.25)
+        self.assertAlmostEqual(far["probed_peak_mv"], -15.68, delta=.25)
+        folder = self.path/"sim"
+        with (folder/"probe-comparison.csv").open() as f:
+            rows = list(csv.DictReader(f))
+        self.assertEqual(len(rows), 12)
+        self.assertEqual([r["check"] for r in rows if r["changed"] == "True"], ["fext"]*4)
+        self.assertNotIn("Cprobe", (folder/"case-003/pair.cir").read_text())
+        deck = (folder/"probed/case-003/pair.cir").read_text()
+        for component in ("Cin_receiver rx", "Cin_victim_near vn", "Cin_victim_far vf",
+                          "Cprobe_victim_far vf", "Rprobe_victim_far vf"):
+            self.assertIn(component, deck)
+
+    def test_matched_ramp_rc_and_probe_can_introduce_failure(self):
+        self.cfg.update(even_ohm=50, odd_ohm=50, even_ps_per_mm=6, input_pf={"receiver": 2})
+        spec = dict(source_ohm=[50], rise_ps=[60], aggressor_sample_ps=139.2, aggressor_min_v=.18)
+        report = self.run_case(0, sweep=spec, probe={"receiver": dict(pf=5, ohm=1000000)})
+        # Matched source. Delay 79.2 ps, tau = (50 || 50) ohm * 2 pF = 50 ps.
+        target = .5*(1-50/60*(1-math.exp(-60/50)))
+        self.assertAlmostEqual(report["cases"][0]["receiver_v"], target, delta=.0001)
+        self.assertEqual(report["selected_ohm"], 50)
+        self.assertEqual(report["probe_comparison"]["introduced"], ["case-001"])
+        self.assertTrue(report["probe_comparison"]["cases"][0]["signal"]["changed"])
+
+    def test_single_step_probe_and_invalid_inputs(self):
+        probe = {"victim_near": dict(pf=0, ohm=1000)}
+        self.assertEqual(self.run_case(probe=probe)["probe_comparison"]["cases"][0]["id"], "step")
+        for bad in ({}, {"other": probe["victim_near"]}, {"receiver": dict(pf=1, ohm=0)},
+                    {"victim_far": dict(pf=-1, ohm=50)}, {"receiver": dict(pf=True, ohm=50)}):
+            self.run_case(2, probe=bad, out=True)
+            self.assertFalse((self.path/"sim").exists())
+        for invalid in ({"receiver": -1}, {"victim_far": "1p"}, {"unused": 3}):
+            self.cfg["input_pf"] = invalid
+            self.run_case(2)
 
     def test_invalid_feed_rejected(self):
         spec = json.loads((ROOT/"assets/coupled-placement.json").read_text())
