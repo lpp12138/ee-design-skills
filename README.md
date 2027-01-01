@@ -78,6 +78,8 @@ uv run ee-sim-verify/scripts/check.py spice ee-sim-verify/assets/pdn.cir
 
 [数据建立时间示例](ee-pcb-layout/references/i2c.md#测量数据建立时间) 的时钟周期和脉宽均合格，SDA 建立时间却只有 75 ns，比 Fm 要求少 25 ns。[保持时间示例](ee-pcb-layout/references/i2c.md#测量数据保持时间) 演示如何定位 SCL 尚未降到低门限时就已变化的 SDA。
 
+[组合读取示例](ee-pcb-layout/references/i2c.md#从采样波形解码组合读取) 从双通道波形解出 0x50 写入 0x12、重复 START 和读回 0x5A，分别核对地址应答、写入应答和读末位 NACK。
+
 ## 从 KiCad 走线估算多负载压降
 
 [走线稳态自热](ee-pcb-layout/references/thermal.md) 迭代计算铜温、电阻和分流。示例中 TP3 的压降从 12.638 mV 升到 12.894 mV，超过 12.8 mV 的示例预算。热阻为假设值。可通过 [稳态测量校准](ee-pcb-layout/references/thermal-fit.md) 从 CSV 拟合热阻，用独立工况检查温度误差，再将结果直接用于压降求解。

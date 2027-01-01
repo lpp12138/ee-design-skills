@@ -499,6 +499,17 @@ def markdown(report):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
+        if spec.get("tool") == "i2c" and row.get("data", {}).get("decode"):
+            decoded = row["data"]["decode"]
+            details += (f'<br>完整事务 {decoded["transaction_count"]} 个，解码中断 {decoded["interruptions"]} 次'
+                        f'<br>NACK 地址 {decoded["address_nacks"]} 次，写数据 {decoded["write_nacks"]} 次，'
+                        f'读数据 {decoded["read_nacks"]} 次')
+            for transfer in decoded["transactions"][:3]:
+                parts = transfer["segments"]
+                summary = [f'0x{x["address"]:02X} {"读" if x["direction"] == "read" else "写"} '
+                           f'{len(x["data"])} B' + ("" if x["address_ack"] else " 地址 NACK")
+                           for x in parts[:8]]
+                details += "<br>" + " → ".join(summary) + (" …" if len(parts) > 8 else "")
         if spec.get("tool") == "i2c" and row.get("data", {}).get("data_setup"):
             setup = row["data"]["data_setup"]
             details += (f'<br>SDA 建立时间测量 {setup["count"]} 次，'

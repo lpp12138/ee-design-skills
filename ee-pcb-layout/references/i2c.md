@@ -65,7 +65,7 @@ python3 scripts/i2c.py assets/i2c.json --scope assets/i2c.csv --vdd 3.3
 - design 下的 nominal_min_ohm 和 nominal_max_ohm 为考虑容差后的**标称并联等效阻值**窗口。feasible 表示存在满足所列约束的阻值，status 表示所选装配的结果。若窗口为空，检查灌电流与上升时间是否冲突。超出表列电容时也会标为不可行，具体例外需另行评估。
 - [网表](../assets/i2c.cir) 固定为 SDA 示例的两个 4935 Ω 与 140 pF。修改 JSON 不会改动网表。预测与仿真均为 292.7 ns，二者共享理想 RC 假设。
 - [CSV](../assets/i2c.csv) 使用递增秒数 time_s 和两列电压 scl_v、sda_v。--vdd 填入捕获时的实际供电。每个完整边沿按门限两侧样本线性插值，worst_ns 和 fastest_ns 分别记录最慢和最快时间，at_s 和 fastest_at_s 定位对应边沿的起始门限。示例 SDA 上升最慢 350 ns。优先核实探头、负载清单和电阻实装值。
-- 两门限之间没有内部样本时计入 coarse_count，截断或折返计入 incomplete_count。缺少完整边沿或有上述情况时保留 incomplete 标志。max_gap_ns 为已解析边沿内最大的采样间隔，仅一个内部样本仍可能有显著插值误差。默认只检查边沿。需要 SCL 时序时另加 --clock。加 --data-setup 可筛查建立时间。用 --data-hold-ns 检查外部保持下限。起停条件和协议内容仍需单独验证。
+- 两门限之间没有内部样本时计入 coarse_count，截断或折返计入 incomplete_count。缺少完整边沿或有上述情况时保留 incomplete 标志。max_gap_ns 为已解析边沿内最大的采样间隔，仅一个内部样本仍可能有显著插值误差。默认只检查边沿。需要 SCL 时序时另加 --clock。加 --data-setup 可筛查建立时间。用 --data-hold-ns 检查外部保持下限。用 --decode 查看 7 位事务，起停时序和实际设备语义仍需单独验证。
 - 退出码 0 表示所选检查范围内满足要求，1 表示已发现超限，2 表示输入或执行错误，3 表示未发现超限但采样证据不足。省略 --scope 和 --vdd 时只评估设计参数。
 
 ## 检查时钟脉宽与最快周期
@@ -138,3 +138,26 @@ python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/i2c-hold.json --ou
 - --data-hold-ns 指定非负保持下限，须提供 --max-gap-ns，可与 --data-setup 同时使用。仅在器件手册采用相同参考门限时直接代入更严格的外部要求。引脚波形无法验证器件内部保持能力。
 - data_hold.worst 给出 SCL 低门限、SDA 起始与结束交点和保持裕量。低电平期间没有跳变且满足观察时长的完整区间计入 stable_intervals，不能推断实际跳变时刻。未测到任何可配对跳变时证据不足。采样中断、低电平内多次跳变或截断会保留中断标记。
 - 本项只筛查外部保持下限，未核验数据或应答有效时间上限、时钟拉伸、起停时序和 CBUS 特例。捕获应覆盖完整的下降沿、后续数据位及应答，另用协议解码结果核对每次转换的驱动方。
+
+## 从采样波形解码组合读取
+
+按 [NXP UM10204 第 3.1.4–3.1.6 节](https://www.nxp.com/docs/en/user-guide/UM10204.pdf#page=9) 识别 START、STOP 和第九个应答时钟，再按[第 3.1.10 节](https://www.nxp.com/docs/en/user-guide/UM10204.pdf#page=13) 核对地址与传输方向。在接收端同步记录两线，保留起始前与终止后的空闲电平。以下命令在仓库根目录执行。
+
+```sh
+python3 ee-pcb-layout/scripts/i2c.py ee-pcb-layout/assets/i2c.json \
+  --scope ee-pcb-layout/assets/i2c-read.csv --vdd 3.3 --max-gap-ns 100 \
+  --decode --clock --data-setup --data-hold-ns 0
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/i2c-read.json --out review
+```
+
+[合成波形](../assets/i2c-read.csv) 刻意使用线性斜坡和已知中点。100 ns 间隔用于复现该样例，实际测量需提高采样率并验证门限附近的分辨率。
+
+| 片段 | 总线上首字节 | 7 位地址 | 数据与应答 |
+| --- | --- | --- | --- |
+| START 后写入 | 0xA0 | 0x50 | 地址 ACK，写 0x12，目标 ACK |
+| 重复 START 后读取 | 0xA1 | 0x50 | 地址 ACK，读 0x5A，控制器 NACK，随后 STOP |
+
+- decode.transactions 中每项覆盖 START 至 STOP。重复 START 分隔 segments。address 保存十进制 7 位地址，示例为 80。direction 给出读写方向。address_ack_s 与 data 中各项的 ack_s 记录第九个时钟上升达到高门限的时刻，方便回看交接位置。
+- --decode 单独启用时只核对可解码性，需同时提供 --max-gap-ns。NACK 的验收取决于操作目的。[项目示例](../../ee-sim-verify/assets/i2c-read.json) 要求至少一笔完整事务、地址和写数据均有应答、已应答的读取以 NACK 结束。轮询忙设备时应按器件协议调整验收条件。此配置没有自动比对预期地址或载荷。
+- 时钟高电平期间的 SDA 跳变会取消暂存的数据位，按起停条件处理。缺口、模糊边沿、字节不完整或缺少 STOP 时丢弃未完成事务，从下一次可识别的 START 重新解码。interruptions 记录中断总数，issues 保留前 32 条原因。若捕获同时含有完整事务和中断，保留完整结果并标记证据不足。
+- 仅支持普通 7 位地址 0x08–0x77。保留地址、十位寻址和 NACK 后未重新起始就继续传输的数据不纳入完整事务。工具无法从电压单独确定驱动器身份、总线仲裁或寄存器含义。需要单独检查起停时序、线路干扰和目标器件协议。

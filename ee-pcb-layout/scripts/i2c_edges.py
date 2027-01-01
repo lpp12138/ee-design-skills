@@ -173,12 +173,12 @@ class Coverage:
         return True
 
 
-def analyze(path, vdd, tr_ns, tf_ns, clock=None, coverage=None, setup=None, hold=None):
+def analyze(path, vdd, tr_ns, tf_ns, clock=None, coverage=None, setup=None, hold=None, decoder=None):
     """Return scl/sda results by direction. Only resolved edges contribute to count."""
     if not all(math.isfinite(x) and x > 0 for x in (vdd, tr_ns, tf_ns)):
         raise ValueError("Supply voltage and rise/fall limits must be finite and positive")
     scl, sda = _Line(vdd, tr_ns, tf_ns, clock), _Line(vdd, tr_ns, tf_ns)
-    monitors = [item for item in (setup, hold) if item is not None]
+    monitors = [item for item in (setup, hold, decoder) if item is not None]
     keys = ("time_s", "scl_v", "sda_v")
     last = None
     with Path(path).open(encoding="utf-8-sig", newline="") as stream:
