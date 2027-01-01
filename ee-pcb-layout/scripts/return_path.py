@@ -96,6 +96,45 @@ def centerline(item, tolerance):
                                   for t in angles), end])
 
 
+def pad_outline(pad):
+    width,height = field(pad,"size")[:2]
+    shape = str(pad[3])
+    angle = field(pad,"at")[2:3]
+    envelope = math.hypot(width,height)/2
+    result = dict(shape=shape, size_mm=[width,height], angle_deg=angle[0] if angle else 0,
+                  radius_mm=envelope, model="envelope")
+    if (any(next(children(pad,key),None) is not None for key in ("padstack","chamfer","offset"))
+            or any(next(children(drill,"offset"),None) for drill in children(pad,"drill"))):
+        return result
+    if shape == "rect":
+        corner = 0.
+    elif shape == "oval" or (shape == "circle" and width == height):
+        corner = min(width,height)/2
+    elif shape == "roundrect":
+        ratio = attr(pad,"roundrect_rratio")
+        if ratio is None or not 0 <= ratio <= .5:
+            return result
+        corner = min(width,height)*ratio
+    else:
+        return result
+    return dict(result, model="outline", corner_mm=corner)
+
+
+def touches(site, xy):
+    x,y = site["center_mm"]
+    if site.get("model") != "outline":
+        return math.dist(xy,(x,y)) <= site["radius_mm"]+1e-9
+    # KiCad stores pad orientation in board coordinates. Undo it once.
+    theta = math.radians(site["angle_deg"])
+    c,s = math.cos(theta),math.sin(theta)
+    dx,dy = xy[0]-x,xy[1]-y
+    width,height = site["size_mm"]
+    r = site["corner_mm"]
+    u = max(0.,abs(c*dx-s*dy)-width/2+r)
+    v = max(0.,abs(s*dx+c*dy)-height/2+r)
+    return math.hypot(u,v) <= r+1e-9
+
+
 def junction_sites(board, names, layer, selected):
     """Conservative same-net contact envelopes on the selected signal layer."""
     stack = [row[1] for row in field(board,"layers") if str(row[1]).endswith(".Cu")]
@@ -119,10 +158,8 @@ def junction_sites(board, names, layer, selected):
             if not (layer in layers or "*.Cu" in layers or
                     ("F&B.Cu" in layers and layer in ("F.Cu","B.Cu"))):
                 continue
-            width,height = field(pad,"size")[:2]
-            radius = max(width,height)/2 if str(pad[3]) in ("circle","oval") else math.hypot(width,height)/2
             sites[net].append(dict(kind="pad", center_mm=[v/1e6 for v in pad_center(fp,pad)],
-                                   radius_mm=radius, reference=footprint_text(fp,"reference"),
+                                   **pad_outline(pad), reference=footprint_text(fp,"reference"),
                                    number=str(pad[1]), id=attr(pad,"uuid",attr(pad,"tstamp"))))
     return sites
 
@@ -154,7 +191,7 @@ def join_gaps(gaps, lines, copper, sites, blocked):
         if len(touching) == 2 and all(xy in (lines[i].coords[0],lines[i].coords[-1])
                                      for i in touching):
             hits = [sites[i] for i in sorted(contacts.query(point))
-                    if math.dist(xy,sites[i]["center_mm"]) <= sites[i]["radius_mm"]+1e-9]
+                    if touches(sites[i],xy)]
             if hits:
                 blocked.append(dict(at_mm=xy,contacts=hits))
             else:

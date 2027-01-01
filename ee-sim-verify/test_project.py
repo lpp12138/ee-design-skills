@@ -554,6 +554,12 @@ class ProjectTests(unittest.TestCase):
                 '(via (at 15 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1)))')
             _,summary = self.execute([row],code=1)
             self.assertIn("首处 (15, 10) mm 暂不拼接",summary)
+            self.assertNotIn("需复核焊盘铜形",summary)
+            path.write_text(path.read_text().rstrip()[:-1]+
+                '(footprint "Fixture" (layer "F.Cu") (at 15 10) '
+                '(pad "1" smd custom (at 0 0) (size 1 1) (layers "F.Cu") (net 1))))')
+            _,summary = self.execute([row],code=1)
+            self.assertIn("1 处使用标称外接圆，需复核焊盘铜形",summary)
             self.assertNotIn("最大几何增量",summary)
 
     def test_detour_search_limit_retains_gap(self):

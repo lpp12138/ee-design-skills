@@ -528,6 +528,10 @@ def markdown(report):
                         x,y = first["at_mm"]
                         details += (f'，{len(net["blocked_joins"])} 个接点邻近同网焊盘或过孔，'
                                     f'首处 ({x:g}, {y:g}) mm 暂不拼接')
+                        envelopes = sum(any(c.get("model") == "envelope" for c in j["contacts"])
+                                        for j in net["blocked_joins"])
+                        if envelopes:
+                            details += f'，其中 {envelopes} 处使用标称外接圆，需复核焊盘铜形'
                     limited = sum(g["detour"]["status"] == "vertex_limit" for g in net["gaps"])
                     if limited:
                         details += f'，其中 {limited} 处局部搜索无法确认最短路径'

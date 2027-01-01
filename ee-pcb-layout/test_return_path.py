@@ -215,3 +215,31 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(self.junction(pad.replace("F.Cu","B.Cu"))["max_extra_mm"],6)
         through = pad.replace('smd rect','thru_hole circle').replace('(layers "F.Cu")','(layers "*.Cu")')
         self.assertEqual(self.junction(through)["unrouted_gaps"],2)
+
+    def pad_at(self, shape, x, y, angle=0, options="", size="2 1"):
+        return self.junction(f"""(footprint "Fixture:Contact" (layer "F.Cu") (at {x} {y} 90)
+          (property "Reference" "U1")
+          (pad "1" smd {shape} (at 0 0 {angle}) (size {size}) (layers "F.Cu")
+            {options} (net 1 "DP")))""")
+
+    def test_rectangle_uses_absolute_angle_once(self):
+        self.assertEqual(self.pad_at("rect",15,9.2)["max_extra_mm"],6)
+        hit = self.pad_at("rect",15,9.2,90)["blocked_joins"][0]["contacts"][0]
+        self.assertEqual(hit["model"],"outline")
+        self.assertEqual(self.pad_at("rect",14.4,10.6,45)["unrouted_gaps"],2)
+        self.assertEqual(self.pad_at("rect",14.4,10.6,-45)["max_extra_mm"],6)
+
+    def test_rounded_corner_boundary_and_capsule(self):
+        for shape,options in [("oval",""),("roundrect","(roundrect_rratio 0.5)")]:
+            self.assertEqual(self.pad_at(shape,14.2,9.6,options=options)["unrouted_gaps"],2)
+            self.assertEqual(self.pad_at(shape,14.2,9.599,options=options)["max_extra_mm"],6)
+        self.assertEqual(self.pad_at("rect",14.05,9.55)["unrouted_gaps"],2)
+        self.assertEqual(self.pad_at("roundrect",14.05,9.55,
+                                     options="(roundrect_rratio 0.25)")["max_extra_mm"],6)
+        self.assertEqual(self.pad_at("circle",14.6,9.6,size="1 1")["max_extra_mm"],6)
+
+    def test_unknown_copper_keeps_envelope(self):
+        for shape,option in [("custom",""),("roundrect",""),("rect","(padstack (mode custom))"),
+                             ("rect","(drill 0.3 (offset 0.1 0))")]:
+            hit = self.pad_at(shape,15,9.2,options=option)["blocked_joins"][0]["contacts"][0]
+            self.assertEqual(hit["model"],"envelope")
