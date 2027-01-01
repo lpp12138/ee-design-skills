@@ -3,7 +3,6 @@
 
 def rank(c, validate, assess):
     validate(c, "stop_us step_ns", ("limits", "cases", "candidates"))
-    validate(c["limits"], "pin_v inrush_a pulse_mj peak_w")
     for group in ("cases", "candidates"):
         if not isinstance(c[group], dict) or not c[group] or any(not k.strip() for k in c[group]):
             raise ValueError(f"Provide a nonempty {group} mapping with named entries")

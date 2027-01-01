@@ -1,0 +1,11 @@
+{
+  "source_trace": {"csv": "hotplug-dip.csv", "max_gap_ns": 5000, "settled_us": 10, "settled_span_v": 0.01},
+  "line_uh": 2,
+  "line_ohm": 0.08,
+  "input_uf": 10,
+  "input_esr_ohm": 0.01,
+  "damper": {"uf": 47, "esr_ohm": 0.03, "ohm": 0.39},
+  "limits": {"pin_v": 18, "inrush_a": 35, "pulse_mj": 12, "peak_w": 250, "negative_v": 0.3, "reverse_a": 5},
+  "stop_us": 500,
+  "step_ns": 50
+}

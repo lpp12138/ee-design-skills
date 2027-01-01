@@ -44,6 +44,8 @@ def simulate(c, damped, step, points):
     d = c["damper"]
     peak = current = power = energy = last_t = last_p = 0.
     peak_t = current_t = None
+    negative = reverse = 0.
+    negative_t = reverse_t = None
     knot = 0
     with tempfile.TemporaryDirectory() as folder:
         Path(folder, "input.cir").write_text(netlist(c, damped, step, points))
@@ -71,6 +73,10 @@ def simulate(c, damped, step, points):
                 energy += (watts+last_p)*(t-last_t)/2
                 last_t, last_p = t, watts
                 power = max(power, watts)
+                if -pin > negative:
+                    negative, negative_t = -pin, t
+                if -i > reverse:
+                    reverse, reverse_t = -i, t
                 if pin > peak:
                     peak, peak_t = pin, t
                 if i > current:
@@ -93,9 +99,11 @@ def simulate(c, damped, step, points):
         a = r/(r+d["ohm"]+d["esr_ohm"])
         tail_w = residual*(gain + 1/cd)*d["ohm"]/(r+d["ohm"]+d["esr_ohm"])**2
         gain = (1-a)**2*gain + a*a/cd
-    tail = dict(peak_w=tail_w, pin_v=v+math.sqrt(residual*gain), inrush_a=math.sqrt(residual/l),
+    tail = dict(negative_v=max(0., math.sqrt(residual*gain)-v), reverse_a=math.sqrt(residual/l),
+                peak_w=tail_w, pin_v=v+math.sqrt(residual*gain), inrush_a=math.sqrt(residual/l),
                 pulse_mj=(energy+residual/2)*1000 if damped else 0)
-    return dict(pin_v=peak, pin_at_s=peak_t, inrush_a=current, inrush_at_s=current_t,
+    return dict(negative_v=negative, negative_at_s=negative_t, reverse_a=reverse, reverse_at_s=reverse_t,
+                pin_v=peak, pin_at_s=peak_t, inrush_a=current, inrush_at_s=current_t,
                 pulse_mj=energy*1000, peak_w=power, tail_bounds=tail,
                 remaining_uj=residual*5e5, step_s=step, samples=index+1, verified_source_points=knot)
 
@@ -120,6 +128,13 @@ def assess(c, damped, points=None):
 
 def check(c, directory=Path(".")):
     from hotplug_source import prepare
+    if not isinstance(c, dict) or not isinstance(c.get("limits"), dict):
+        raise ValueError("Expected a hot-plug configuration with limits")
+    fields = "pin_v inrush_a pulse_mj peak_w"
+    for optional in ("negative_v", "reverse_a"):
+        if optional in c["limits"]:
+            fields += " " + optional
+    validate(c["limits"], fields)
     traces = {}
 
     def run(config, damped):
@@ -142,7 +157,6 @@ def check(c, directory=Path(".")):
     validate(c, "source_v rise_us line_uh line_ohm input_uf input_esr_ohm stop_us step_ns",
              ("limits", "damper", "source_trace") if traces else ("limits", "damper"))
     validate(c["damper"], "uf esr_ohm ohm")
-    validate(c["limits"], "pin_v inrush_a pulse_mj peak_w")
     if c["stop_us"] <= c["rise_us"]:
         raise ValueError("Run past the end of the voltage ramp")
     base, damped = run(c, False), run(c, True)

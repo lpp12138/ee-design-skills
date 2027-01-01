@@ -1,0 +1,19 @@
+{
+  "title": "12 V 输入短时跌落（合成激励）",
+  "checks": [{
+    "id": "VIN-DIP",
+    "tool": "hotplug",
+    "name": "跌落与恢复时的反向应力",
+    "args": ["../../ee-power-emi/assets/hotplug-dip.json"],
+    "evidence": "空载线性模型，150 µs 时开始下跌，200 µs 时开始恢复，上游可吸收电流",
+    "source": "示例工程预算，未对应具体器件",
+    "metrics": [
+      {"path": "damped.pin_v", "label": "输入峰值", "unit": "V", "max": 18},
+      {"path": "damped.inrush_a", "label": "正向浪涌", "unit": "A", "max": 35},
+      {"path": "damped.negative_v", "label": "负压幅值", "unit": "V", "max": 0.3},
+      {"path": "damped.reverse_a", "label": "回灌峰值幅值", "unit": "A", "max": 5},
+      {"path": "damped.peak_w", "label": "电阻峰值功率", "unit": "W", "max": 250},
+      {"path": "damped.pulse_mj", "label": "全窗口电阻耗散能量", "unit": "mJ", "max": 12}
+    ]
+  }]
+}
