@@ -59,7 +59,56 @@ def measure(report, frame, key, a, b):
         row["worst"] = dict(frame=frame, start_ns=a, end_ns=b, duration_ns=duration, margin_ns=margin)
 
 
+def expectation(cfg, lanes, width):
+    if "expected_frames" not in cfg:
+        return None
+    plan = cfg["expected_frames"]
+    if not isinstance(plan, list) or not plan:
+        raise ValueError("expected_frames must be a nonempty array")
+    required = 0
+    for frame in plan:
+        if not isinstance(frame, dict) or not frame or set(frame) - set(lanes):
+            raise ValueError("Expected frame must name one or more configured data lanes")
+        for pattern in frame.values():
+            if not isinstance(pattern, str) or len(pattern) != width or set(pattern) - set("01x"):
+                raise ValueError("Each expected bit string must use 0, 1 or x and match bits_per_frame")
+            required += width - pattern.count("x")
+    return dict(expected_frames=len(plan), observed_frames=None, required=required,
+                checked=0, mismatches=[], status="unconfirmed")
+
+
+def compare_frames(report, plan):
+    audit = report["expectation"]
+    if audit is None:
+        return False
+    frames = report["frames"]
+    audit["observed_frames"] = len(frames)
+    if len(frames) != len(plan):
+        # Without alignment, a missing transaction could shift all later bits.
+        audit["status"] = "count_mismatch"
+        return True
+    for frame, patterns in zip(frames, plan):
+        for check in frame["checks"]:
+            lane, index = check["lane"], check["index"]
+            if lane not in patterns or patterns[lane][index] == "x" or check["bit"] == "?":
+                continue
+            audit["checked"] += 1
+            if patterns[lane][index] != check["bit"]:
+                audit["mismatches"].append(dict(frame=frame["index"], lane=lane, index=index,
+                    at_ns=check["at_ns"], expected=patterns[lane][index], observed=check["bit"]))
+    if audit["checked"] < audit["required"]:
+        report["issues"].append(dict(reason="unresolved_bits", count=audit["required"]-audit["checked"]))
+    if audit["mismatches"]:
+        audit["status"] = "bit_mismatch"
+        return True
+    if audit["checked"] == audit["required"]:
+        audit["status"] = "match"
+    return False
+
+
 def analyze(cfg, folder):
+    if not isinstance(cfg, dict):
+        raise ValueError("Expected SPI configuration object")
     limits = timing_limits(cfg)
     mode, width = cfg["mode"], cfg["bits_per_frame"]
     if type(mode) is not int or mode not in range(4) or type(width) is not int or width < 1:
@@ -71,6 +120,7 @@ def analyze(cfg, folder):
     lanes = cfg["lanes"]
     if not isinstance(lanes,list) or not lanes or any(not isinstance(k,str) or not k.strip() for k in lanes):
         raise ValueError("Specify data lane column names")
+    audit = expectation(cfg, lanes, width)
     keys = ["time_ns","CS","SCLK",*lanes]
     columns = {k:[] for k in keys}
     with (folder/cfg["waveform"]).open(encoding="utf-8-sig",newline="") as stream:
@@ -88,7 +138,7 @@ def analyze(cfg, folder):
         raise ValueError("Expected increasing time_ns samples")
     criteria = {k:v for k,v in cfg.items() if k!="waveform"}
     timing = {k:dict(min_ns=v, checked=0, failed=0, worst=None) for k,v in limits.items()}
-    report = dict(timing=timing, timing_failed=0, criteria=criteria,file=cfg["waveform"],frames=[],issues=[],checked=0,failed=0,
+    report = dict(expectation=audit, timing=timing, timing_failed=0, criteria=criteria,file=cfg["waveform"],frames=[],issues=[],checked=0,failed=0,
                   worst_setup=None,worst_hold=None,incomplete=True,sampled_status="unconfirmed")
     issues = report["issues"]
     for a,b in zip(times,times[1:]):
@@ -162,7 +212,9 @@ def analyze(cfg, folder):
     for key,row in timing.items():
         if not row["checked"]:
             issues.append(dict(reason="no_interval", metric=key))
-    report.update(incomplete=bool(issues),sampled_status="over" if report["failed"] or report["timing_failed"] else
+    mismatch = compare_frames(report, cfg.get("expected_frames"))
+    failed = mismatch or report["failed"] or report["timing_failed"]
+    report.update(incomplete=bool(issues),sampled_status="over" if failed else
                   "unconfirmed" if issues else "within")
     return report
 

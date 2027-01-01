@@ -615,6 +615,19 @@ def markdown(report):
             spi = row["data"]
             details += (f'<br>SPI 模式 {spi["criteria"]["mode"]}，检查 {spi["checked"]} 个数据位，'
                         f'超限 {spi["failed"]} 位，记录问题 {len(spi["issues"])} 处')
+            audit = spi.get("expectation")
+            if audit:
+                observed = audit["observed_frames"]
+                count = "未知" if observed is None else str(observed)
+                label = {"count_mismatch":"帧数不符，未逐位比对", "bit_mismatch":"数据不符",
+                         "unconfirmed":"证据不足", "match":"符合预期"}[audit["status"]]
+                details += (f'<br>序列{label}，预期 {audit["expected_frames"]} 帧，实测 {count} 帧，'
+                            f'核对 {audit["checked"]}/{audit["required"]} 位，差异 {len(audit["mismatches"])} 位')
+                if audit["mismatches"]:
+                    hit = audit["mismatches"][0]
+                    details += (f'<br>首处差异在 {cell(hit["lane"])} 第 {hit["frame"]+1} 帧'
+                                f'第 {hit["index"]+1} 位，{hit["at_ns"]:.7g} ns，'
+                                f'预期 {hit["expected"]}，实测 {hit["observed"]}')
             for key,label in (("cs_setup","片选建立"),("cs_hold","片选保持"),("cs_inactive","片选空闲"),
                               ("clock_high","时钟高电平"),("clock_low","时钟低电平"),("period","采样周期")):
                 timing = spi.get("timing",{}).get(key)

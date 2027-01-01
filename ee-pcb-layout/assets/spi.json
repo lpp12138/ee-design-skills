@@ -3,6 +3,7 @@
   "mode": 0,
   "bits_per_frame": 4,
   "lanes": ["MOSI"],
+  "expected_frames": [{"MOSI": "1010"}],
   "clock_v": 1,
   "cs_v": 1,
   "vil_v": 0.5,

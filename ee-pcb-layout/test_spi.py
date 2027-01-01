@@ -21,6 +21,7 @@ class SpiTests(unittest.TestCase):
 
     def check(self, lines, code=0, **options):
         cfg = json.loads((ROOT/"assets/spi.json").read_text())
+        cfg.pop("expected_frames")
         cfg.update(lanes=["D0","D1"])
         cfg.update(options)
         with tempfile.TemporaryDirectory() as tmp:
@@ -127,6 +128,54 @@ class SpiTests(unittest.TestCase):
                      dict(min_ns={},cs_hold_edge="sample"),dict(hold_ns="2")):
             self.check(self.capture(),2,**args)
 
+    def test_masked_sequence_and_pure_data_failure(self):
+        lines = self.capture()
+        lines.extend(str(int(row.split(",")[0])+102)+","+row.split(",",1)[1]
+                     for row in self.capture(data=[])[1:])
+        plan = [{"D0":"1x10","D1":"01xx"},{"D1":"1111"}]
+        result = self.check(lines,expected_frames=plan)
+        self.assertEqual(result["expectation"]["status"],"match")
+        self.assertEqual(result["expectation"]["checked"],9)
+        plan[1]["D1"] = "1010"
+        result = self.check(lines,1,expected_frames=plan)
+        self.assertEqual(result["failed"]+result["timing_failed"],0)
+        self.assertFalse(result["incomplete"])
+        audit = result["expectation"]
+        self.assertEqual(audit["status"],"bit_mismatch")
+        self.assertEqual(len(audit["mismatches"]),2)
+        self.assertEqual(audit["mismatches"][0],dict(frame=1,lane="D1",index=1,at_ns=137,
+                                                     expected="0",observed="1"))
+
+    def test_count_disagreement_does_not_guess_alignment(self):
+        lines = self.capture()
+        plan = [{"D0":"0101"}]
+        shifted = [str(int(row.split(",")[0])+102)+","+row.split(",",1)[1] for row in lines[1:]]
+        for capture,expected in ((lines,plan*2),(lines+shifted,plan)):
+            audit = self.check(capture,1,expected_frames=expected)["expectation"]
+            self.assertEqual(audit["status"],"count_mismatch")
+            self.assertEqual(audit["checked"],0)
+            self.assertEqual(audit["mismatches"],[])
+        audit = self.check(lines[:-5],3,expected_frames=plan*2)["expectation"]
+        self.assertIsNone(audit["observed_frames"])
+        self.assertEqual(audit["status"],"unconfirmed")
+
+    def test_undecodable_bits_and_wildcards(self):
+        lines = self.capture(data=[15,35,55,75])
+        result = self.check(lines,1,expected_frames=[{"D0":"10xx"}])
+        self.assertEqual(result["expectation"]["status"],"unconfirmed")
+        self.assertEqual(result["issues"],[dict(reason="unresolved_bits",count=2)])
+        result = self.check(lines,1,expected_frames=[{"D0":"xxxx"}])
+        self.assertEqual(result["failed"],8)
+        self.assertEqual(result["expectation"]["required"],0)
+        result = self.check(self.capture(),3,mode=2,expected_frames=[{"D0":"1010"}])
+        self.assertEqual(result["expectation"]["status"],"unconfirmed")
+        self.assertIsNone(self.check(self.capture())["expectation"])
+
+    def test_invalid_plans(self):
+        for plan in (None,[],{},[{}],[False],[{"MOSI":"1010"}],[{"D0":"101"}],
+                     [{"D0":"100?"}],[{"D0":1010}]):
+            self.check(self.capture(),2,expected_frames=plan)
+
     def test_bad_settings(self):
         for args in (dict(mode=4),dict(lanes=["CS"]),dict(max_gap_ns=0),dict(bits_per_frame=True)):
             self.check(self.capture(),2,**args)
@@ -140,5 +189,24 @@ class SpiTests(unittest.TestCase):
             text = Path(tmp,"report.md").read_text()
             self.assertIn("MOSI 第 1 帧第 1 位",text)
             self.assertIn("建立裕量 -1.5 ns",text)
+            self.assertIn("序列符合预期，预期 1 帧，实测 1 帧，核对 4/4 位",text)
             self.assertIn("片选建立超限 0/1，最差裕量 2 ns",text)
             self.assertIn("采样周期超限 0/3，最差裕量 0 ns",text)
+
+    def test_project_rejects_wrong_content_with_good_timing(self):
+        verify = ROOT.parent/"ee-sim-verify"
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = json.loads((ROOT/"assets/spi.json").read_text())
+            cfg.update(lanes=["D0"],expected_frames=[{"D0":"1000"}])
+            Path(tmp,"spi.csv").write_text("\n".join(self.capture())+"\n")
+            Path(tmp,"cfg.json").write_text(json.dumps(cfg))
+            project = json.loads((verify/"assets/spi.json").read_text())
+            project["checks"][0]["args"] = ["cfg.json"]
+            Path(tmp,"project.json").write_text(json.dumps(project))
+            p = subprocess.run([sys.executable,verify/"scripts/project.py","project.json",
+                                "--out","report"],cwd=tmp,text=True,capture_output=True)
+            self.assertEqual(p.returncode,1,p.stderr)
+            text = Path(tmp,"report.md").read_text()
+            self.assertIn("超限 0 位",text)
+            self.assertIn("序列数据不符",text)
+            self.assertIn("首处差异在 D0 第 1 帧第 3 位，55 ns，预期 0，实测 1",text)
