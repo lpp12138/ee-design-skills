@@ -500,6 +500,22 @@ def markdown(report):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
         if row.get("incomplete_iq"):
             details += f'<br>上游采样待复核 {row["incomplete_iq"]}'
+        if spec.get("tool") == "hotplug" and row.get("data", {}).get("candidates"):
+            sweep = row["data"]
+            selected = sweep["selected"]
+            details += (f'<br>通过 {sweep["passing_count"]} 组，待确认 {sweep["pending_count"]} 组')
+            if selected is None:
+                details += "<br>无已通过全部工况的方案"
+            else:
+                chosen = sweep["candidates"][selected]
+                key = chosen["limiting"]
+                case = chosen["worst"][key]["case"]
+                part = sweep["criteria"]["candidates"][selected]
+                details += (f'<br>已验证方案中优先 {cell(selected)}（{part["ohm"]:g} Ω，{part["uf"]:g} µF），'
+                            f'最小相对裕量 {chosen["headroom_pct"]:.4g}%（{cell(case)}，{key}）')
+            for name, option in list(sweep["candidates"].items())[:8]:
+                if option["failed_cases"]:
+                    details += f'<br>{cell(name)} 超限工况 ' + "、".join(map(cell, option["failed_cases"][:5]))
         if spec.get("tool") == "i2c" and row.get("data", {}).get("decode"):
             decoded = row["data"]["decode"]
             details += (f'<br>完整事务 {decoded["transaction_count"]} 个，解码中断 {decoded["interruptions"]} 次'

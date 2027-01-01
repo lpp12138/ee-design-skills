@@ -1,0 +1,16 @@
+{
+  "limits": {"pin_v": 18, "inrush_a": 30, "pulse_mj": 4, "peak_w": 200},
+  "stop_us": 300, "step_ns": 50,
+  "cases": {
+    "nominal": {"source_v": 12, "rise_us": 12, "line_uh": 2, "line_ohm": 0.08, "input_uf": 10, "input_esr_ohm": 0.01},
+    "short": {"source_v": 12.6, "rise_us": 12, "line_uh": 1.5, "line_ohm": 0.065, "input_uf": 11, "input_esr_ohm": 0.008,
+              "scale": {"ohm": 0.95, "uf": 1.1, "esr_ohm": 0.8}},
+    "long": {"source_v": 12.6, "rise_us": 12, "line_uh": 4, "line_ohm": 0.11, "input_uf": 7, "input_esr_ohm": 0.012,
+             "scale": {"ohm": 1.05, "uf": 0.8, "esr_ohm": 1.25}}
+  },
+  "candidates": {
+    "original": {"uf": 47, "esr_ohm": 0.03, "ohm": 0.39},
+    "medium": {"uf": 33, "esr_ohm": 0.04, "ohm": 0.68},
+    "small": {"uf": 22, "esr_ohm": 0.05, "ohm": 1}
+  }
+}

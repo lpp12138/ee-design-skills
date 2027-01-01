@@ -102,6 +102,9 @@ def assess(c, damped):
 
 
 def check(c):
+    if isinstance(c, dict) and ("cases" in c or "candidates" in c):
+        from hotplug_corners import rank
+        return rank(c, validate, assess)
     validate(c, "source_v rise_us line_uh line_ohm input_uf input_esr_ohm stop_us step_ns",
              ("limits", "damper"))
     validate(c["damper"], "uf esr_ohm ohm")
@@ -113,12 +116,19 @@ def check(c):
                 sampled_status=damped["status"], incomplete=bool(damped["unresolved"]))
 
 
+def unique(pairs):
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Duplicate field, case or candidate in hot-plug configuration")
+    return fields
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
     args = parser.parse_args()
     try:
-        result = check(json.loads(args.config.read_text(encoding="utf-8-sig")))
+        result = check(json.loads(args.config.read_text(encoding="utf-8-sig"), object_pairs_hook=unique))
         print(json.dumps(result, indent=2, allow_nan=False))
     except (OSError, ValueError, ArithmeticError, subprocess.TimeoutExpired) as exc:
         parser.error(str(exc))

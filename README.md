@@ -190,7 +190,7 @@ python3 ee-sim-verify/scripts/compare.py reports/a.json reports/b.json --out rep
 
 ## 比较直流输入热插拔瞬态
 
-[12 V 线束接入示例](ee-power-emi/references/hotplug.md) 用 ngspice 核对阻尼支路的代价。输入过压峰值从 20.72 V 降到 13.39 V，正向浪涌从 23.08 A 升到 28.53 A，阻尼电阻单次吸收约 2.90 mJ。
+[12 V 线束接入示例](ee-power-emi/references/hotplug.md) 用 ngspice 核对阻尼支路的代价。输入过压峰值从 20.72 V 降到 13.39 V，正向浪涌从 23.08 A 升到 28.53 A，阻尼电阻单次吸收约 2.90 mJ。[多工况阻尼选型](ee-power-emi/references/hotplug.md#让同一组阻尼元件覆盖多种线束) 展示标称通过的三组元件为何都在短线束下超限。
 
 ## 对照 PDN 阻抗和负载脉冲
 
