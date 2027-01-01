@@ -40,6 +40,23 @@ class CompareTests(unittest.TestCase):
         self.markdown = (self.base / (prefix + ".md")).read_text()
         return report
 
+    def test_emi_cross_model_changes_in_place(self):
+        plan = json.loads((ROOT/"assets/emi-change-project.json").read_text())
+        args = plan["checks"][0]["args"]
+        args[args.index("--shared"):] = ["--cross-correlations", "cross.json"]
+        args[:3] = [str((ROOT/"assets"/v).resolve()) for v in args[:3]]
+        (self.base/"emi.json").write_text(json.dumps(plan))
+        reports = []
+        for rho in (.8, .9):
+            (self.base/"cross.json").write_text(json.dumps([["antenna", "antenna", rho]]))
+            proc = subprocess.run([sys.executable, ROOT/"scripts/project.py", "emi.json", "--out", "emi-out"],
+                                  cwd=self.base, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 1, proc.stderr)
+            reports.append(json.loads((self.base/"emi-out.json").read_text()))
+        result = self.run_diff(*reports, 1)["results"][0]
+        self.assertEqual(result["change"], "changed")
+        self.assertIn("cross_correlations", result["changes"])
+
     def test_trigger_uses_current_table(self):
         proc = subprocess.run([sys.executable, ROOT/"scripts/project.py", ROOT/"assets/project.json",
                                "--only", "CSA-05", "--jobs", "2", "--out", "timing"],

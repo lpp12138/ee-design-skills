@@ -172,3 +172,43 @@ class ChangeTests(unittest.TestCase):
             self.compare(SHARED+args, code=2)
             self.assertEqual((self.tmp/"before.csv").read_text(), self.before)
             self.assertEqual((self.tmp/"after.csv").read_text(), self.after)
+
+    def cross(self, pairs, code=1):
+        (self.tmp/"cross.json").write_text(json.dumps(pairs))
+        return self.compare(["--cross-correlations", "cross.json"], code=code)
+
+    def test_partial_reuse(self):
+        path = ASSETS/"emi-cross.json"
+        report = self.compare(["--cross-correlations", path, "--csv", "result.csv"])
+        row = report["rows"][2]
+        self.assertAlmostEqual(row["expanded_db"], 2*math.sqrt(2*(.16+.64*.2+.04*.25+.09*.5)))
+        self.assertEqual(report["uncertain_hz"], [30e6, 75e6, 120e6])
+        with (self.tmp/"result.csv").open() as stream:
+            self.assertEqual(json.loads(next(csv.DictReader(stream))["cross_correlations"]),
+                             json.loads(path.read_text()))
+        full = self.cross([[c["id"], c["id"], 1] for c in self.cfg["uncertainty"]["components"]])
+        self.assertEqual([r["expanded_db"] for r in full["rows"]], [0]*7)
+
+    def test_direction_and_gain_sign(self):
+        one = self.cross([["receiver", "amplifier", .5]], code=3)
+        both = self.cross([["receiver", "amplifier", .5], ["amplifier", "receiver", .5]], code=3)
+        self.assertAlmostEqual(one["rows"][2]["expanded_db"], 2*math.sqrt(2*.94+.12))
+        self.assertAlmostEqual(both["rows"][2]["expanded_db"], 2*math.sqrt(2*.94+.24))
+        anti = self.cross([["antenna", "antenna", -1]], code=3)
+        self.assertAlmostEqual(anti["rows"][2]["expanded_db"], 2*math.sqrt(2*.94+2*.64))
+
+    def test_joint_psd(self):
+        a = ["receiver", "antenna", .8]
+        for invalid in ([], [a, a], [a, ["receiver", "cable", .8]], [["bad", "antenna", 1]],
+                        [["receiver", "cable", True]], [["receiver", "receiver", 1.01]], [a[:2]]):
+            self.cross(invalid, code=2)
+        for c in self.cfg["uncertainty"]["components"][:2]:
+            c["group"] = "tracking"
+        self.cross([a], code=2)
+        self.cross([[i, j, .8] for i in ("antenna", "receiver") for j in ("antenna", "receiver")])
+
+    def test_joint_table_every_knot(self):
+        self.cfg = json.loads((ASSETS/"prescan-correlation-table.json").read_text())
+        self.cross([["cable", "cable", .5]], code=2)
+        report = self.cross([["cable", "cable", .25]], code=3)
+        self.assertAlmostEqual(report["rows"][2]["expanded_db"], 2*math.sqrt(2*(.94-.176-.04*.25)))

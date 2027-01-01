@@ -9,9 +9,11 @@ import tempfile
 def table(path, report):
     columns = ["hz", "unit", "min_reduction_db", "reserve_db", "before_level", "after_level",
                "reduction_db", "expanded_db", "lower_db", "upper_db", "status",
-               "before_reserve", "after_reserve", "dwell_ms", "shared", "issue"]
+               "before_reserve", "after_reserve", "dwell_ms", "shared", "cross_correlations", "issue"]
     meta = {key: report[key] for key in ("unit", "min_reduction_db", "reserve_db")}
     meta["shared"] = json.dumps(report["shared"], ensure_ascii=False)
+    if report["cross_correlations"] is not None:
+        meta["cross_correlations"] = json.dumps(report["cross_correlations"], ensure_ascii=False)
     entries = report["rows"] + [dict(hz=i["hz"], status="unpaired",
                                      issue=json.dumps(i, ensure_ascii=False)) for i in report["issues"]]
     with path.open("w", encoding="utf-8", newline="") as stream:
@@ -83,6 +85,8 @@ def plot(path, report):
 def export(args, report):
     outputs = [(p, ext, fn) for p, ext, fn in ((args.svg, ".svg", plot), (args.csv, ".csv", table)) if p]
     inputs = [args.before, args.after, args.profile]
+    if args.cross_correlations:
+        inputs.append(args.cross_correlations)
     for path, ext, _ in outputs:
         if path.suffix.lower() != ext or path.is_dir() or not path.parent.is_dir():
             raise ValueError(f"Expected {ext} path in an existing directory")
