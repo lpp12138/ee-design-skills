@@ -844,6 +844,10 @@ def markdown(report):
             if any(r["zero_power"] for r in [row["data"]["main"], *row["data"]["adjacent"].values()]):
                 details += "<br>零功率信道无法计算有限功率比"
             details += f'<br>频谱缺口 {len(span["gaps_hz"])} 段，过宽频格 {len(span["coarse_bins_hz"])} 个'
+        if spec.get("tool") == "prescan" and row.get("data", {}).get("uncertainty"):
+            budget = row["data"]["uncertainty"]
+            details += (f'<br>余量区间 k={cell(budget["k"])}，明确超限 {budget["over"]} 点，'
+                        f'跨界 {len(budget["uncertain_hz"])} 点，预算缺失 {len(budget["missing"])} 点')
         if spec.get("tool") == "prescan" and row.get("data", {}).get("attenuation"):
             issues = Counter(p["reason"] for p in row["data"]["attenuation"]["issues"])
             details += (f'<br>衰减复扫变化过大 {issues["attenuation_shift"]} 点，'

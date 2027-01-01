@@ -199,6 +199,13 @@ def analyze(path, cfg, reserve):
                   below_reserve=sum(p["remaining_db"] < 0 for p in points),
                   retest=clusters,
                   sampled_status="partial" if missing else "over" if clusters else "within")
+    if "uncertainty" in cfg:
+        from prescan_uncertainty import assess
+        sensitivities = {"reading": 1, **{key: sign for key, (sign, _) in corrections.items()}}
+        budget = assess(points, cfg["uncertainty"], sensitivities, factor, number)
+        report["uncertainty"] = budget
+        if budget["pending"]:
+            report["sampled_status"] = "partial"
     if "receiver" in cfg:
         report["receiver_dwell_ms"] = [p["observed"]["dwell_ms"] for p in points]
     if "status" in cfg.get("receiver",{}):
@@ -421,7 +428,7 @@ def main():
                 output.replace(a.csv)
             report["csv_rows"] = len(points)
         print(json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False))
-    except (TypeError, ValueError, OSError, KeyError, AttributeError, csv.Error) as exc:
+    except (TypeError, ValueError, OSError, KeyError, AttributeError, ArithmeticError, csv.Error) as exc:
         parser.error(str(exc))
     return 2 if report["sampled_status"] == "partial" else int(bool(report["below_reserve"]))
 

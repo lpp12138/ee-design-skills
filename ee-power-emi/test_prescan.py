@@ -339,3 +339,51 @@ class PreScanTests(unittest.TestCase):
         self.assertIsNone(self.sweep(text,expected=2))
         del self.cfg["receiver"]["status"]
         self.assertEqual(self.sweep(text.replace("OVER","40"),expected=0)["evaluated"],5)
+
+    def test_uncertainty_budget(self):
+        self.cfg = json.loads((ROOT/"assets/prescan-budget.json").read_text())
+        data = self.sweep(expected=2)
+        budget = data["uncertainty"]
+        self.assertEqual((budget["over"], budget["within"], budget["pending"]), (1, 5, 1))
+        self.assertEqual(budget["uncertain_hz"], [120e6])
+        self.assertEqual(data["above_limit"], 1)
+        self.assertEqual(len(self.rows), 7)
+        self.assertEqual(budget["worst"]["hz"], 60e6)
+        self.assertEqual(budget["worst"]["signed_standard_db"]["amplifier"], -.3)
+        self.assertAlmostEqual(budget["worst"]["combined_db"], math.sqrt(.4**2+.8**2+.2**2+.1**2+.3**2))
+
+    def test_uncertainty_group_signs_and_aliases(self):
+        self.cfg.update(corrections={"preamp_gain":0,"cable_loss":0}, uncertainty=dict(k=2, components=[
+            dict(id="common", source="reading", standard_db=.3),
+            dict(id="gain", source="preamp_gain", standard_db=.5, group="common"),
+            dict(id="loss", source="cable_loss", standard_db=.9, group="common")]))
+        data = self.sweep(reserve=0, expected=1)["uncertainty"]
+        self.assertAlmostEqual(data["rows"][0]["expanded_db"], 1)
+        self.assertAlmostEqual(data["rows"][0]["remaining_range_db"][0], 17)
+
+    def test_uncertainty_closed_boundary_and_missing_curve(self):
+        component = dict(id="receiver", source="reading", standard_db=1)
+        self.cfg.update(corrections={}, uncertainty=dict(k=2, components=[component]),
+                        limits=[[30e6,120e6,52,52,"linear"]])
+        self.assertEqual(self.sweep(reserve=0,expected=0)["uncertainty"]["within"], 7)
+        data = self.sweep(reserve=4,expected=2)
+        self.assertEqual(data["uncertainty"]["uncertain_hz"], [60e6])
+        self.assertEqual(data["below_reserve"], 1)
+        component["standard_db"] = [[45e6, 1], [105e6, 2]]
+        data = self.sweep(reserve=0,expected=2)
+        self.assertEqual([r["hz"] for r in data["uncertainty"]["missing"]], [30e6, 120e6])
+        self.assertEqual(data["evaluated"], 7)
+        self.assertFalse(data["unrated"])
+
+    def test_bad_uncertainty_inputs(self):
+        self.cfg.update(corrections={})
+        good = dict(id="reader", source="reading", standard_db=1)
+        for components in ([], [good, good], [dict(good, standard_db=-1)], [dict(good, group="")],
+                           [dict(good, source="other")], [dict(good, standard_db=[[30e6, 1],[140e6,-1]])]):
+            self.cfg["uncertainty"] = dict(k=2, components=components)
+            self.assertIsNone(self.sweep(expected=2))
+        self.cfg["uncertainty"] = dict(k=0, components=[good])
+        self.assertIsNone(self.sweep(expected=2))
+        self.cfg["corrections"] = {"antenna_factor": 1}
+        self.cfg["uncertainty"]["k"] = 2
+        self.assertIsNone(self.sweep(expected=2))

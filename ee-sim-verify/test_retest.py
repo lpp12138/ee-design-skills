@@ -28,6 +28,21 @@ class RetestTests(unittest.TestCase):
         with path.open() as f:
             return json.loads(result.stdout), list(csv.DictReader(f))
 
+    def test_prescan_budget_review_without_duplicate_sweep(self):
+        assets = ROOT.parent/"ee-power-emi/assets"
+        plan = self.tmp/"budget.json"
+        plan.write_text(json.dumps(dict(checks=[dict(id="EMI", tool="prescan", args=[
+            str(assets/"prescan.csv"), str(assets/"prescan-budget.json"), "--reserve-db", "3"])])))
+        prefix = self.tmp/"result"
+        result = subprocess.run([sys.executable, ROOT/"scripts/project.py", plan, "--out", prefix],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("跨界 1 点", prefix.with_suffix(".md").read_text())
+        summary, rows = self.generate(prefix.with_suffix(".json"), code=3)
+        self.assertEqual(rows, [])
+        self.assertEqual(summary["unresolved"]["EMI"], "review_uncertainty")
+        self.assertEqual(summary["uncertainty_issues"]["EMI"][0]["uncertain_hz"], [120e6])
+
     def test_coupon_retest_and_comparison(self):
         assets = ROOT.parent/"ee-pcb-layout/assets"
         cfg = json.loads((assets/"coupon_guard.json").read_text())

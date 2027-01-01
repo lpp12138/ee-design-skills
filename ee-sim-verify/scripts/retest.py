@@ -294,11 +294,21 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(["check_id", "report", "stage", "file", "hz", "reason", "source_path"])
     counts, unresolved, calibration_issues = {}, {}, {}
+    uncertainty_issues = {}
     for key in keys:
         rows = [report[key] for report in reports if key in report]
         if any(r["spec"]["tool"] == "iq_sweep" for r in rows):
             unresolved[key] = "use_iq_mode"
             continue
+        for path, report in zip(paths, reports):
+            entry = report.get(key, {})
+            if entry.get("spec", {}).get("tool") != "prescan":
+                continue
+            budget = entry.get("data", {}).get("uncertainty", {})
+            if budget.get("pending"):
+                unresolved[key] = "review_uncertainty"
+                uncertainty_issues.setdefault(key, []).append(dict(
+                    report=str(path), missing=budget["missing"], uncertain_hz=budget["uncertain_hz"]))
         if not any("coverage" in r or "sweep" in r["spec"] for r in rows):
             continue
         if (len(rows) != len(reports) or any("coverage" not in r for r in rows)
@@ -394,6 +404,8 @@ def write_plan(paths, stream, step=None, origin=0, ceiling=math.inf, peer=None):
         summary["instrument"] = describe_grid(primary)
     if peer:
         summary.update(peer_instrument=describe_grid(peer),common_instrument=describe_grid(common))
+    if uncertainty_issues:
+        summary["uncertainty_issues"] = uncertainty_issues
     if calibration_issues:
         summary["calibration_issues"] = calibration_issues
     return summary

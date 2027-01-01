@@ -179,3 +179,22 @@ python3 ee-sim-verify/scripts/retest.py state-check.json --out state-retest.csv
 示例工程返回 3。154 kHz 的 41 dBµV 虽低于示例限值，因 RF_OVLD 被排除。158 kHz 的非数字读数 OVER 和 162 kHz 的空状态也被排除。原扫异常点见 `invalid_status_hz`，原始显示值见 `unrated[].observed.display`。状态正常时，非数字读数仍按输入错误处理。
 
 相同规则适用于背景、衰减复扫和独立噪底文件。复测 CSV 中 `receiver_status` 表示需回到对应文件检查接收机告警。若调整了内部衰减等设置，重新核对噪底和相关配对记录。即使所有状态均正常，也要单独检查外部前放、限幅器与被测设备的工作条件。
+
+## 按频率合成预扫不确定度
+
+在仓库根目录运行合成样例。预期退出 2，JSON 仍包含全部七个校正读数。
+
+```sh
+python3 ee-power-emi/scripts/prescan.py ee-power-emi/assets/prescan.csv \
+  ee-power-emi/assets/prescan-budget.json --reserve-db 3
+```
+
+参考 [NIST TN 1297 第 5 节](https://www.nist.gov/pml/nist-technical-note-1297/nist-tn-1297-5-combined-standard-uncertainty) 的合成标准不确定度及[第 6 节](https://www.nist.gov/pml/nist-technical-note-1297/nist-tn-1297-6-expanded-uncertainty) 的扩展不确定度定义。这里的工程预筛规则由项目选择，不能作为认证结论。
+
+在配置的 uncertainty 中给出正覆盖因子 k 和 components 清单。每项填写唯一 id、来源 source、标准不确定度 standard_db。source 必须是 reading 或已配置的校正项，所有来源至少各列一次。standard_db 是非负的 dB 标准不确定度，可以是常数或按 Hz 递增的 [频率, 数值] 表。先核对校准证书的量、单位、覆盖因子和适用范围，再换算成标准值。不要将扩展值直接当作标准值。频点间线性插值，不外推。
+
+默认各项独立。若有充分依据表明若干分量来自同一完全正相关误差源，可以使用相同的 group。先按幅值校正公式取符号，前放增益为负，其余为正。同组带符号相加，各组和独立分量再取平方和的平方根，得到 combined_db。乘 k 得 expanded_db。部分相关和未知相关性不能直接用完全相关组代替。示例 k = 2，不预设覆盖概率。
+
+令 R 为限值减校正读数再减项目预留，U 为扩展不确定度。按 [R − U, R + U] 比较。下界非负为 within，上界严格为负为 over，其余为 uncertain。60 MHz 的 R 为 −6 dB，区间约 [−7.94, −4.06] dB。120 MHz 名义上刚好满足 3 dB 预留，但区间约 [−2.64, 2.64] dB，须复核。项目预留和测量不确定度分开记录，避免对同一误差重复扣减。
+
+原有 above_limit、below_reserve、校正 CSV、SVG 和峰值簇仍按名义值计算。uncertainty 仅覆盖原扫中已完成校正的有效点，原扫缺失见 unrated。未覆盖的预算项见 uncertainty.missing，跨界频点见 uncertain_hz。出现任一情况，独立命令按 partial 退出 2。项目报告仍保留已观察到的名义超限，复测规划器在 uncertainty_issues 中列出待复核数据。未给出 uncertainty 时沿用名义判定。背景、内部衰减复扫和噪底对照需另行评估。
