@@ -14,20 +14,32 @@ def table(path, report):
     if background:
         for name, stage in background["stages"].items():
             for point in stage["rows"]:
-                contrast.setdefault(point["hz"], {})[name+"_delta_db"] = point["on_minus_off_db"]
+                contrast.setdefault(point["hz"], {}).update(
+                    {name+"_delta_db": point["on_minus_off_db"], name+"_level": point["off_level"]})
             for issue in stage["issues"]:
                 contrast.setdefault(issue["hz"], {}).update(
                     {name+"_issue": issue["reason"], "background_review": True})
+        for hz in background["affected_hz"]:
+            contrast.setdefault(hz, {})["background_review"] = True
+        if background["drift"]:
+            for point in background["drift"]["rows"]:
+                contrast[point["hz"]].update(off_drift_db=point["delta_db"],
+                                              off_drift_issue="ambient_drift" if point["excess_db"] > 0 else "")
+            for issue in background["drift"]["unavailable"]:
+                contrast.setdefault(issue["hz"], {}).update(off_drift_issue=issue["reason"], background_review=True)
     columns = ["hz", "unit", "min_reduction_db", "reserve_db", "before_raw", "after_raw",
                "before_correction_db", "after_correction_db", "before_level", "after_level",
                "limit", "before_margin_db", "after_margin_db", "reduction_db", "expanded_db", "lower_db", "upper_db", "status",
                "min_on_off_db", "background_review", "before_off_delta_db", "after_off_delta_db",
-               "before_off_issue", "after_off_issue",
+               "before_off_issue", "after_off_issue", "before_off_level", "after_off_level",
+               "max_off_drift_db", "off_drift_db", "off_drift_issue",
                "require_after_reserve", "after_remaining_lower_db", "after_remaining_upper_db",
                "before_reserve", "after_reserve", "dwell_ms", "shared", "cross_correlations", "cross_bounds_hz", "cross_weight", "issue"]
     meta = {key: report[key] for key in ("unit", "min_reduction_db", "reserve_db")}
     if background:
         meta["min_on_off_db"] = background["min_on_off_db"]
+        if background["drift"]:
+            meta["max_off_drift_db"] = background["drift"]["max_db"]
     meta["require_after_reserve"] = check["required"]
     meta["shared"] = json.dumps(report["shared"], ensure_ascii=False)
     if isinstance(report["cross_correlations"], list):
@@ -58,7 +70,8 @@ def plot(path, report):
     bands = report.get("peak_bands", []) + report.get("margin_bands", [])
     check = report["after_reserve_check"]
     background = report.get("background")
-    height = bottom+104+34*(len(bands)+int(check["required"])+bool(background))
+    drift = (background or {}).get("drift")
+    height = bottom+104+34*(len(bands)+int(check["required"])+bool(background)+bool(drift))
     ink, muted, blue = "#17324a", "#49657b", "#2557ba"
     states = {"within": ("#007861", "Met"), "over": ("#b42342", "Miss"),
               "uncertain": ("#985305", "Review")}
@@ -129,11 +142,19 @@ def plot(path, report):
         label(967, y, status, color, weight=700)
     if background:
         y = bottom+103+34*(len(bands)+int(check["required"]))
-        n = len(background["affected_hz"])
+        n = len(background["contrast_hz"])
         color, status = states["uncertain" if n else "within"]
         label(30, y, "On/off contrast", weight=700)
         label(380, y, f"{n} frequencies need background review")
         label(740, y, f'On − off ≥ {background["min_on_off_db"]:g} dB')
+        label(967, y, status, color, weight=700)
+    if drift:
+        y += 34
+        changed, missing = len(drift["changed_hz"]), len(drift["unavailable"])
+        color, status = states["uncertain" if changed or missing else "within"]
+        label(30, y, "Background drift", weight=700)
+        label(380, y, f"{changed} above threshold   •   {missing} unavailable")
+        label(740, y, f'|Δ off| ≤ {drift["max_db"]:g} dB')
         label(967, y, status, color, weight=700)
     path.write_text("\n".join(out+["</svg>", ""]), encoding="utf-8")
 

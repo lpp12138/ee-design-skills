@@ -396,3 +396,18 @@ python3 ee-sim-verify/scripts/retest.py /tmp/emi-bg.json --out /tmp/emi-bg-reque
 合成示例的 6 dB 仅是项目筛查要求。60 MHz 的改板后开机读数为 47 dBµV，关机为 45 dBµV，差值仅 2 dB。120 MHz 缺少改板后背景。项目退出 3，复测表为 60 MHz 安排改板后开机与关机各一次，为 120 MHz 只安排改板后关机一次。设置不符时先复核关机记录。通过筛查仅表示读数差达到指定值，不能证明干扰源或排除环境变化。
 
 开关机差值按名义读数计算，不对数相减推算设备独立发射，也不改变开机电平、降幅或绝对裕量。与 prescan.py 针对限值的背景余量检查分开使用。JSON 的 background.affected_hz 和每段的 background_review_hz 标记受影响频点，CSV 的 before_off_delta_db、after_off_delta_db 保留两侧读数差。存在背景问题时报告 incomplete，若有明确的开机判据失败仍退出 1。应在受控环境复测后再归因。
+
+### 检查关机背景漂移
+
+两次开关机差值都足够时，环境仍可能变化。已有 `--ambient-pair` 和 `--min-on-off-db` 时，可加 `--max-off-drift-db` 指定两次校正后关机电平差的绝对值上限。仅在相同频率、各自开关机设置匹配、两次开机设置也一致时计算。未配置接收机字段时需人工核对原始设置。漂移量为改板后关机电平减原板关机电平，正值表示升高。两侧可分别使用校准文件。
+
+运行[关机背景漂移项目](../../ee-sim-verify/assets/emi-drift-project.json)并查看复测清单。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/emi-drift-project.json --out /tmp/emi-drift
+python3 ee-sim-verify/scripts/retest.py /tmp/emi-drift.json --out /tmp/emi-drift-requests.csv
+```
+
+合成示例的开关机差均至少为 6 dB。45 MHz 关机背景下降 3 dB，恰好达到允许边界。60 MHz 升高 6 dB，超出示例的 3 dB 上限。项目保留开机降幅，标记证据不足并退出 3。复测计划在 60 MHz 为两版各安排一次开机和关机采集，以便在稳定环境下重新比较。若同时存在开关机差不足，同一频点和采集阶段只列一次。只有一侧关机缺测时仅补缺少的记录。
+
+JSON 的 background.drift 中，changed_hz 列出超出阈值的点，unavailable 列出无法对照的频点，worst 按绝对值选择但保留变化方向。CSV 的 before_off_level、after_off_level 使用校正后单位，off_drift_db 保存有符号差值。阈值仅用于名义值筛查，未对背景漂移建立单独的不确定度预算，不能据此推断设备自身发射量。

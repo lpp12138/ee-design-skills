@@ -524,3 +524,60 @@ class ChangeTests(unittest.TestCase):
         self.compare(args, code=3)
         _, requests = self.retest(args, 0, [40e6], 0)
         self.assertEqual([r[1] for r in requests if r[0] == 40e6], ["before", "after", "after_off"])
+
+    def test_background_drift_without_contrast_warning(self):
+        args = self.background_args()
+        (self.tmp/"after-off.csv").write_text((ASSETS/"prescan-drift-off.csv").read_text())
+        self.compare(args, code=0)
+        args += ["--max-off-drift-db", "3"]
+        report = self.compare(args+["--csv", "check.csv", "--svg", "check.svg"], code=3)
+        bg = report["background"]
+        self.assertFalse(bg["contrast_hz"])
+        self.assertEqual(bg["affected_hz"], [60e6])
+        self.assertEqual(bg["drift"]["worst"]["delta_db"], 6)
+        self.assertEqual(bg["drift"]["rows"][1]["delta_db"], -3)
+        self.assertTrue(report["rows"][2]["background_review"])
+        self.assertIn("Background drift", (self.tmp/"check.svg").read_text())
+        with (self.tmp/"check.csv").open() as stream:
+            row = list(csv.DictReader(stream))[2]
+        self.assertEqual(row["off_drift_issue"], "ambient_drift")
+        self.assertEqual(float(row["after_off_level"])-float(row["before_off_level"]), 6)
+        summary, requests = self.retest(args, 0, [60e6], 0)
+        self.assertEqual(summary["requests"], 4)
+        self.assertEqual({r[1] for r in requests}, {"before", "after", "before_off", "after_off"})
+        self.assertTrue(all(r[0] == 60e6 and r[2] == "ambient_drift" for r in requests))
+
+    def test_drift_correction_and_direction(self):
+        args = self.background_args()
+        (self.tmp/"after-off.csv").write_text((ASSETS/"prescan-drift-off.csv").read_text())
+        args = ["--independent", "--after-profile", ASSETS/"prescan-recalibrated.json",
+                *args[-5:], "--max-off-drift-db", "2"]
+        bg = self.compare(args, target=-10, code=3)["background"]
+        self.assertEqual(bg["drift"]["rows"][1]["delta_db"], -1)
+        self.assertEqual(bg["drift"]["worst"]["delta_db"], 8)
+        self.assertEqual(bg["affected_hz"], [60e6])
+
+    def test_drift_missing_and_overlapping_requests(self):
+        args = self.background_args()+["--max-off-drift-db", "3"]
+        report = self.compare(args, code=3)
+        self.assertEqual(report["background"]["drift"]["unavailable"], [dict(hz=120e6, reason="missing_pair")])
+        _, requests = self.retest(args, 0, [30e6], 0)
+        self.assertEqual(len(requests), 5)
+        self.assertEqual([r[1] for r in requests if r[0] == 120e6], ["after_off"])
+        self.assertEqual(len({(r[0], r[1]) for r in requests}), 5)
+        self.compare(args[:-1]+["-1"], code=2)
+        self.compare(SHARED+["--max-off-drift-db", "1"], code=2)
+
+    def test_drift_cross_acquisition_dwell_mismatch(self):
+        args = self.background_args()
+        self.cfg = json.loads((ASSETS/"receiver.json").read_text())
+        self.cfg["uncertainty"] = dict(k=2, components=[dict(id="rx", source="reading", standard_db=.4)])
+        self.before = "Hz,dBuV,Detector,RBW_Hz,Dwell_ms\n150000,43,PK,9000,12\n"
+        self.after = self.before.replace(",12", ",13")
+        (self.tmp/"before-off.csv").write_text(self.before.replace(",43,", ",20,"))
+        (self.tmp/"after-off.csv").write_text(self.after.replace(",43,", ",30,"))
+        report = self.compare(["--independent", *args[-5:], "--max-off-drift-db", "2"], code=3)
+        drift = report["background"]["drift"]
+        self.assertFalse(drift["changed_hz"])
+        self.assertIsNone(drift["worst"])
+        self.assertEqual(drift["unavailable"], [dict(hz=150000, reason="settings")])
