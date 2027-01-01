@@ -281,7 +281,7 @@ class TIATests(unittest.TestCase):
     def test_startup_tail_covers_later_cycles(self):
         self.cfg = json.loads((ROOT/"assets/tia-startup.json").read_text())
         self.cfg["pulse"]["startup_cycles"] = 1
-        short = self.run_case(0)["installed"]
+        short = self.run_case(3)["installed"]
         self.assertFalse(short["tail_confirmed"])
         self.cfg["pulse"]["startup_cycles"] = 40
         long = self.run_case()["installed"]
@@ -307,3 +307,43 @@ class TIATests(unittest.TestCase):
             text = Path(tmp,"check.md").read_text()
             self.assertIn("最差在第 2 拍",text)
             self.assertIn("后续采样、恢复上界",text)
+
+    def test_unconfirmed_tail_never_recommended(self):
+        self.cfg = json.loads((ROOT/"assets/tia-startup.json").read_text())
+        self.cfg["pulse"]["startup_cycles"] = 1
+        result = self.run_case(3)
+        self.assertEqual(result["sampled_status"],"unconfirmed")
+        self.assertTrue(result["incomplete"])
+        self.assertEqual(result["installed"]["tail_unconfirmed"],["capture"])
+        self.assertEqual(result["recommended"]["cap_pf"],2.4)
+        self.cfg["candidates_pf"] = []
+        self.assertIsNone(self.run_case(3)["recommended"])
+        self.cfg["pulse"]["max_capture_pct"] = 8
+        result = self.run_case(1)
+        self.assertEqual(result["sampled_status"],"over")
+        self.assertTrue(result["incomplete"])
+
+    def test_project_tail_checks_tool_and_project_budgets(self):
+        verify = ROOT.parent/"ee-sim-verify"
+        cfg = json.loads((ROOT/"assets/tia-startup.json").read_text())
+        cfg["pulse"]["startup_cycles"] = 1
+        project = json.loads((verify/"assets/tia-startup.json").read_text())
+        check = project["checks"][0]
+        check["args"] = ["input.json"]
+        metric = check["metrics"][-2]
+        with tempfile.TemporaryDirectory() as tmp:
+            for tool,limit,status,code in [(8.165,9,"incomplete",3),(9,8.165,"incomplete",3),
+                                           (9,8,"outside",1),(9,9,"within",0)]:
+                cfg["pulse"]["max_capture_pct"] = tool
+                metric["max"] = limit
+                if limit == 8.165:
+                    metric["path"] = metric["path"].split(".")
+                Path(tmp,"input.json").write_text(json.dumps(cfg))
+                Path(tmp,"project.json").write_text(json.dumps(project))
+                p = subprocess.run([sys.executable,verify/"scripts/project.py","project.json",
+                                    "--out","check"],cwd=tmp,capture_output=True,text=True)
+                self.assertEqual(p.returncode,code,p.stderr or p.stdout)
+                row = json.loads(Path(tmp,"check.json").read_text())["results"][0]
+                self.assertEqual(row["status"],status)
+                self.assertEqual(row["incomplete"],code!=0)
+                self.assertEqual("未确认，请增加逐拍数" in Path(tmp,"check.md").read_text(),code!=0)

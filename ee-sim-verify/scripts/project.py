@@ -433,6 +433,18 @@ def run_one(item, directory, output=None, inputs=None, previous=None, cancel=Non
         for spec in item.get("metrics", []):
             record["metrics"].append(metric(data, spec))
         record["status"], record["incomplete"] = classify(tool, data, result.returncode, record["metrics"])
+        if tool == "tia" and "tail_upper_pct" in data["installed"]:
+            bounds = data["installed"]["tail_upper_pct"]
+            for spec in item.get("metrics", []):
+                path = spec["path"]
+                keys = path if isinstance(path, list) else path.split(".")
+                for name, bound in bounds.items():
+                    if (keys == ["installed","worst",name+"_pct","value"]
+                            and spec.get("max") is not None and bound > spec["max"]):
+                        record.setdefault("tia_tail_pending", {})[name] = spec["max"]
+                        record["incomplete"] = True
+                        if record["status"] != "outside":
+                            record["status"] = "incomplete"
         coverage = assess(tool, data, item.get("sweep"))
         if coverage is not None:
             record["coverage"] = coverage
@@ -511,7 +523,8 @@ def markdown(report):
             pulse = row["data"]["criteria"]["pulse"]
             if "startup_cycles" in pulse:
                 bounds = installed["tail_upper_pct"]
-                verdict = "限值内" if installed["tail_confirmed"] else "未确认，请增加逐拍数"
+                confirmed = installed["tail_confirmed"] and not row.get("tia_tail_pending")
+                verdict = "限值内" if confirmed else "未确认，请增加逐拍数"
                 details += (f'<br>启动前 {pulse["startup_cycles"]} 拍及稳态判定'
                             f'，后续采样、恢复上界 {bounds["capture"]:.6g}%、{bounds["recovery"]:.6g}%'
                             f'（{verdict}）')

@@ -149,14 +149,17 @@ def analyze(cfg):
             bounds = {key:max(c["tail_upper_pct"][key] for c in cases)
                       for key in ("capture","recovery")}
             result["tail_upper_pct"] = bounds
-            result["tail_confirmed"] = all(value <= cfg["pulse"]["max_"+key+"_pct"]
-                                           for key,value in bounds.items())
+            result["tail_unconfirmed"] = [key for key,value in bounds.items()
+                                          if value > cfg["pulse"]["max_"+key+"_pct"]]
+            result["tail_confirmed"] = not result["tail_unconfirmed"]
+        result["status"] = ("over" if failed else
+                            "unconfirmed" if result.get("tail_unconfirmed") else "within")
         results.append(result)
     current = next(r for r in results if r["cap_pf"]==installed)
-    best = max((r for r in results if not r["failed"]),
+    best = max((r for r in results if r["status"] == "within"),
                key=lambda r:r["worst"]["bandwidth_hz"]["value"],default=None)
     return dict(criteria=cfg,installed=current,recommended=best,candidates=results,
-                sampled_status="over" if current["failed"] else "within")
+                sampled_status=current["status"], incomplete=bool(current.get("tail_unconfirmed")))
 
 
 if __name__=="__main__":
@@ -168,4 +171,4 @@ if __name__=="__main__":
         print(json.dumps(result,indent=2,allow_nan=False))
     except (OSError,TypeError,ValueError,ArithmeticError,IndexError,KeyError) as exc:
         p.error(str(exc))
-    raise SystemExit(int(result["sampled_status"]=="over"))
+    raise SystemExit({"within":0,"over":1,"unconfirmed":3}[result["sampled_status"]])

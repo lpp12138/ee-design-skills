@@ -10,7 +10,7 @@ description: 设计或诊断精密模拟前端、ADC 双向阶梯扫描与迟滞
 3. PWM 电流检测按 [共模瞬态与采样窗口](references/pwm_sense.md) 运行 scripts/pwm_sense.py，检查参考电流、数据缺口与触发抖动，用 scripts/pwm_validate.py 锁定刻度并在独立记录中验证最差余量。固定刻度无法覆盖时，用 scripts/pwm_table.py 按已知的本周期指令脉宽分档，核对各档实测覆盖，用 scripts/pwm_trigger.py 检查双向跨档触发日志。有同步触发标记时用 scripts/pwm_aperture.py 逐次检查漏触发、重复触发及模拟余量。对读数跳动，固定采样配置，分别短接到合法共模、换低阻源、延长采集时间、调整采样相位、关停干扰源。每次只改一项。同步采集原始码、模拟输入、基准与局部地。检查探头自身是否改变结果。
 4. 输出每项误差的输入等效值、码数、工况、证据与剩余预算。把相关性写成待验证假设。给出可以区分供电耦合、混叠与未充分建立的下一次实验。
 
-光电流读出按 [跨阻补偿与噪声](references/tia.md) 运行 scripts/tia.py。用 diode_cases 配对同一偏压下的结电容、并联电阻和暗电流，核对反馈寄生和背景光电流，分别定位相位、峰值、带宽和噪声的最差工况。短光脉冲另用 pulse 检查采样和恢复窗口内的最大绝对误差，重复激励设置 period_ns 并对照首拍和周期稳态。启动时用 startup_cycles 逐拍检查，若 tail_confirmed 为假，增加拍数后再判断后续波形。
+光电流读出按 [跨阻补偿与噪声](references/tia.md) 运行 scripts/tia.py。用 diode_cases 配对同一偏压下的结电容、并联电阻和暗电流，核对反馈寄生和背景光电流，分别定位相位、峰值、带宽和噪声的最差工况。短光脉冲另用 pulse 检查采样和恢复窗口内的最大绝对误差，重复激励设置 period_ns 并对照首拍和周期稳态。启动时用 startup_cycles 逐拍检查，若 tail_confirmed 为假，增加拍数后再判断后续波形。退出码 3 表示后续误差未确认，选型排除此类方案。
 
 评估容性负载时按 [跟随器隔离电阻](references/isolation.md) 运行脚本 scripts/isolation.py。标出反馈点，逐个负载比较相位裕量、两侧过冲、负载建立时间和静态误差。若隔离电阻压降超限，按 [双反馈补偿](references/dual_feedback.md) 运行 scripts/dual_feedback.py，扫描反馈电容，检查各交越、闭环极点和慢恢复。
 
