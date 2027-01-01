@@ -1,0 +1,18 @@
+{
+  "title": "多条干扰线的同层并行筛查",
+  "checks": [{
+    "id": "PCB-MULTI", "name": "检测线附近的时钟和数据线", "tool": "crosstalk",
+    "args": ["../../ee-pcb-layout/assets/crosstalk-multi.kicad_pcb",
+             "--victim", "SENSE", "--aggressor", "CLK", "--aggressor", "DATA",
+             "--gap-below-mm", "0.5", "--max-parallel-mm", "10",
+             "--max-exposed-mm", "15", "--max-multi-mm", "3"],
+    "source": "示例预算，净距小于 0.5 mm 时单线连续 10 mm、累计 15 mm、至少两网连续 3 mm",
+    "evidence": "合成 KiCad 走线，按受扰线中心线投影去重",
+    "metrics": [
+      {"path": "longest_mm", "label": "单线最长并行", "unit": "mm", "max": 10},
+      {"path": "exposed_mm", "label": "受扰线累计并行", "unit": "mm", "max": 15},
+      {"path": "longest_multi_mm", "label": "至少两网最长并行", "unit": "mm", "max": 3},
+      {"path": "max_neighbors", "label": "同时邻近的最多网络数"}
+    ]
+  }]
+}

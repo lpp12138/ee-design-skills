@@ -43,3 +43,27 @@ uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk.kicad_p
 从版图提取或测得四端口 S 参数后，可按[接收器噪声裕量](../../ee-rf/references/receiver_margin.md)分别复算两种受扰状态与探头负载。几何筛查结果本身不提供耦合系数。
 
 若两线同时翻转，按[动态串扰时序](../../ee-rf/references/xtiming.md)核对接收端边沿提前和推迟，结合实际采样时钟的相对变化判断影响。
+
+## 多条干扰线的重叠区间
+
+逐条检查 CLK 与 DATA，可能漏掉两条线在同一段 SENSE 两侧并行的情况。在仓库根目录运行[项目示例](../../ee-sim-verify/assets/crosstalk-multi-project.json)或直接检查[合成板](../assets/crosstalk-multi.kicad_pcb)。
+
+```sh
+uv run ee-pcb-layout/scripts/crosstalk.py ee-pcb-layout/assets/crosstalk-multi.kicad_pcb \
+  --victim SENSE --aggressor CLK --aggressor DATA --gap-below-mm 0.5 \
+  --max-parallel-mm 10 --max-exposed-mm 15 --max-multi-mm 3
+```
+
+示例在 F.Cu 上，SENSE 的 Y 坐标为 15 mm，邻线与它的铜边净距均为 0.4 mm。输出 sections 按邻近网络集合分段，victim_mm 给出两端坐标。
+
+| SENSE 的 X 区间 | 邻近网络 | 长度 |
+|---|---|---|
+| 12 至 18 mm | CLK | 6 mm |
+| 18 至 22 mm | CLK、DATA | 4 mm |
+| 22 至 28 mm | DATA | 6 mm |
+
+两条干扰线各并行 10 mm，刚好满足单线预算。受扰线累计并行长度为 10 + 10 − 4 = 16 mm，超过 `--max-exposed-mm` 设定的 15 mm。至少两网同时邻近的最长连续区间为 4 mm，超过 `--max-multi-mm` 设定的 3 mm。合成板可通过 KiCad 原生 DRC，筛查仍返回 1，violations 为 2。以上限值仅用于演示。
+
+累计长度按铜层与受扰线所在直线分别取并集再求和，包括支路。重复铜段、同一网络绕到两侧均不会增加邻网数。只要至少两条不同网络连续邻近，即使中途邻网换名，multi_runs 也保持连续。仅端点接触没有正长度重叠。转角、不同直线、不同层之间不拼接连续区间。两项新增预算均可省略，默认只报告几何统计。
+
+此处的同时邻近指空间重叠。电气上是否同时翻转、各自的耦合极性和到达时间需要另行复核。可先用 sections 定位共同区段，修改间距后复跑，再结合实际驱动模式与端接做多线耦合仿真。

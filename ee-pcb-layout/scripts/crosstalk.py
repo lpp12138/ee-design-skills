@@ -63,12 +63,42 @@ def pairs(victims, sources):
         active[side][index] = span
 
 
-def analyze(board, victim, aggressors, clearance, budget):
+def exposure(layer, u, v, overlaps, multi_lines):
+    """Partition each victim centerline by the set of adjacent net names."""
+    events = defaultdict(lambda: defaultdict(list))
+    for (net, left, _), intervals in overlaps.items():
+        for start, stop, _ in merge(intervals):
+            events[left][start].append((net, 1))
+            events[left][stop].append((net, -1))
+    unit = math.hypot(u, v)*1e6
+    for offset, changes in events.items():
+        active = defaultdict(int)
+        start = None
+        names = ()
+        for pos in sorted(changes):
+            for net, delta in changes[pos]:
+                active[net] += delta
+                if not active[net]:
+                    del active[net]
+            updated = tuple(sorted(active))
+            if names == updated:
+                continue
+            if len(names) >= 2:
+                multi_lines[layer, (u, v), offset].append((start, pos, 0))
+            if names:
+                yield dict(layer=layer, aggressors=list(names), length_mm=(pos-start)/unit,
+                           victim_mm=[locate(u, v, offset, t) for t in (start, pos)])
+            names, start = updated, pos
+
+
+def analyze(board, victim, aggressors, clearance, budget, max_exposed=None, max_multi=None):
     selected = {victim, *aggressors}
     if victim in aggressors or not all(selected):
         raise ValueError("Specify distinct victim and aggressor net names")
     if not (0 < clearance < math.inf and 0 <= budget < math.inf):
         raise ValueError("Expected a positive gap and a nonnegative length limit")
+    if any(x is not None and not 0 <= x < math.inf for x in (max_exposed, max_multi)):
+        raise ValueError("Expected nonnegative finite exposure limits")
     names = {n[1]: n[2] for n in children(board, "net") if len(n) >= 3}
     groups = defaultdict(lambda: defaultdict(list))
     seen = set()
@@ -86,7 +116,8 @@ def analyze(board, victim, aggressors, clearance, budget):
             groups[layer, direction][net].append(span)
             seen.add(net)
 
-    runs = []
+    runs, sections, multi = [], [], []
+    multi_lines = defaultdict(list)
     for (layer, (u, v)), tracks in groups.items():
         unit = math.hypot(u, v)*1e6
         overlaps = defaultdict(list)
@@ -97,6 +128,7 @@ def analyze(board, victim, aggressors, clearance, budget):
                 gap = abs(right-left)/unit-(width+other)/2
                 if gap < clearance-1e-9:
                     overlaps[net, left, right].append((max(a, c), min(b, d), gap))
+        sections.extend(exposure(layer, u, v, overlaps, multi_lines))
         for (net, left, right), intervals in overlaps.items():
             for a, b, gap in merge(intervals):
                 length = (b-a)/unit
@@ -105,13 +137,28 @@ def analyze(board, victim, aggressors, clearance, budget):
                                  aggressor_mm=[locate(u, v, right, t) for t in (a, b)],
                                  over=length > budget+1e-9))
     runs.sort(key=lambda x: (-x["length_mm"], x["min_gap_mm"], x["aggressor"], x["layer"], x["victim_mm"]))
+    sections.sort(key=lambda s: (s["layer"], s["victim_mm"]))
+    # Keep exact line identity while joining adjacent multi-net sections.
+    for (layer, (u, v), offset), parts in multi_lines.items():
+        unit = math.hypot(u, v)*1e6
+        for a, b, _ in merge(parts):
+            length = (b-a)/unit
+            multi.append(dict(layer=layer, length_mm=length,
+                              victim_mm=[locate(u, v, offset, t) for t in (a, b)],
+                              over=max_multi is not None and length > max_multi+1e-9))
+    multi.sort(key=lambda s: (-s["length_mm"], s["layer"], s["victim_mm"]))
+    total = math.fsum(s["length_mm"] for s in sections)
+    total_over = max_exposed is not None and total > max_exposed+1e-9
     missing = sorted(selected-seen)
     incomplete = bool(missing or arcs)
-    violations = sum(r["over"] for r in runs)
+    violations = sum(r["over"] for r in runs) + sum(r["over"] for r in multi) + int(total_over)
     return dict(victim=victim, aggressors=sorted(set(aggressors)), gap_below_mm=clearance,
                 max_parallel_mm=budget, missing_straight_nets=missing, skipped_arcs=arcs,
                 longest_mm=runs[0]["length_mm"] if runs else 0,
                 min_gap_mm=min((r["min_gap_mm"] for r in runs), default=None),
+                exposed_mm=total, max_exposed_mm=max_exposed, exposure_over=total_over, sections=sections,
+                max_neighbors=max((len(s["aggressors"]) for s in sections), default=0),
+                multi_runs=multi, max_multi_mm=max_multi, longest_multi_mm=multi[0]["length_mm"] if multi else 0,
                 runs=runs, violations=violations, incomplete=incomplete,
                 sampled_status="over" if violations else "unconfirmed" if incomplete else "within")
 
@@ -123,12 +170,15 @@ if __name__ == "__main__":
     p.add_argument("--aggressor", action="append", required=True)
     p.add_argument("--gap-below-mm", type=float, required=True)
     p.add_argument("--max-parallel-mm", type=float, required=True)
+    p.add_argument("--max-exposed-mm", type=float, help="Total victim length next to any selected net")
+    p.add_argument("--max-multi-mm", type=float, help="Longest continuous run next to at least two distinct nets")
     args = p.parse_args()
     try:
         board = sexpdata.loads(args.board.read_text(encoding="utf-8-sig"))
         if str(board[0]) != "kicad_pcb":
             raise ValueError("Expected kicad_pcb")
-        result = analyze(board, args.victim, args.aggressor, args.gap_below_mm, args.max_parallel_mm)
+        result = analyze(board, args.victim, args.aggressor, args.gap_below_mm, args.max_parallel_mm,
+                         args.max_exposed_mm, args.max_multi_mm)
         print(json.dumps(result, ensure_ascii=False, indent=2, allow_nan=False))
     except (OSError, ValueError, KeyError, TypeError, IndexError, AssertionError, ArithmeticError,
             sexpdata.ExpectClosingBracket, sexpdata.ExpectNothing) as exc:

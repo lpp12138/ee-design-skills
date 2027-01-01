@@ -18,7 +18,7 @@ def board(*tracks):
 
 
 class CrosstalkTests(unittest.TestCase):
-    def solve(self, text, code=0, gap=.5, limit=8, nets=("CLK",)):
+    def solve(self, text, code=0, gap=.5, limit=8, nets=("CLK",), options=()):
         with tempfile.TemporaryDirectory() as tmp:
             source = Path(tmp)/"test.kicad_pcb"
             source.write_text(text)
@@ -26,6 +26,7 @@ class CrosstalkTests(unittest.TestCase):
                    "--gap-below-mm", str(gap), "--max-parallel-mm", str(limit)]
             for name in nets:
                 cmd.extend(["--aggressor", name])
+            cmd.extend(options)
             proc = subprocess.run(cmd, cwd=tmp, text=True, capture_output=True)
             self.assertEqual(source.read_text(), text)
             self.assertEqual(proc.returncode, code, proc.stderr or proc.stdout)
@@ -80,3 +81,47 @@ class CrosstalkTests(unittest.TestCase):
         self.assertEqual(self.solve(EXAMPLE, 3, nets=("absent",))["missing_straight_nets"], ["absent"])
         self.solve(EXAMPLE, 2, nets=("SENSE",))
         self.solve(EXAMPLE, 2, limit=-1)
+
+    def test_exposure_limits_and_exact_boundaries(self):
+        sample = (ROOT/"assets/crosstalk-multi.kicad_pcb").read_text()
+        result = self.solve(sample, 1, limit=10, nets=("DATA", "CLK"),
+                            options=["--max-multi-mm", "3", "--max-exposed-mm", "15"])
+        self.assertEqual(result["violations"], 2)
+        self.assertEqual(result["exposed_mm"], 16)
+        self.assertEqual(result["max_neighbors"], 2)
+        self.assertEqual(result["multi_runs"][0]["victim_mm"], [[18, 15], [22, 15]])
+        self.assertEqual([s["length_mm"] for s in result["sections"]], [6, 4, 6])
+        self.assertFalse(any(r["over"] for r in result["runs"]))
+        self.solve(sample, limit=10, nets=("CLK", "DATA"),
+                   options=["--max-multi-mm", "4", "--max-exposed-mm", "16"])
+
+    def test_same_net_branches_and_duplicate_tracks(self):
+        sense = segment("SENSE", "0 0", "10 0")
+        top = segment("CLK", "0 .5", "8 .5")
+        bottom = segment("CLK", "10 -.5", "2 -.5")
+        data = self.solve(board(sense, sense, top, top, bottom), options=["--max-multi-mm", "0"])
+        self.assertEqual(data["exposed_mm"], 10)
+        self.assertEqual(data["max_neighbors"], 1)
+        self.assertEqual(len(data["sections"]), 1)
+        self.assertFalse(data["multi_runs"])
+
+    def test_net_handoff_and_vertical_break(self):
+        data = board(segment("SENSE", "0 0", "0 10"), segment("A", ".5 0", ".5 10"),
+                     segment("B", "-.5 0", "-.5 4"), segment("C", "-.6 4", "-.6 7"),
+                     segment("C", "-.6 8", "-.6 10"))
+        result = self.solve(data, 1, limit=10, nets=("A","B","C"), options=["--max-multi-mm", "6"])
+        self.assertEqual([r["length_mm"] for r in result["multi_runs"]], [7, 2])
+        self.assertEqual(result["violations"], 1)
+        self.assertEqual(result["max_neighbors"], 2)
+
+    def test_distinct_layers_and_diagonals(self):
+        data = board(*(segment(net, start, end, layer=layer)
+                       for layer in ("F.Cu", "B.Cu")
+                       for net, start, end in (("SENSE","0 0","4 4"), ("A","0 .5","4 4.5"),
+                                               ("B","0 -.5","4 3.5"))))
+        result = self.solve(data, nets=("A","B"))
+        self.assertAlmostEqual(result["exposed_mm"], 8*math.sqrt(2))
+        self.assertAlmostEqual(result["longest_multi_mm"], 3.5*math.sqrt(2))
+        self.assertEqual(len(result["multi_runs"]), 2)
+        self.solve(data, 2, options=["--max-multi-mm", "-1"])
+        self.solve(data, 2, options=["--max-exposed-mm", "nan"])

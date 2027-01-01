@@ -90,6 +90,13 @@ def check_board(directory, name):
         ok = (not result["incomplete"] and result["violations"] == 1
               and abs(result["longest_mm"]-13.2) < 1e-6 and abs(result["min_gap_mm"]-.4) < 1e-6)
         metrics = dict(length_mm=result["longest_mm"], gap_mm=result["min_gap_mm"])
+    elif name == "crosstalk-multi":
+        result = solve("crosstalk", "--victim", "SENSE", "--aggressor", "DATA", "--aggressor", "CLK",
+                       "--gap-below-mm", ".5", "--max-parallel-mm", "10",
+                       "--max-multi-mm", "3", "--max-exposed-mm", "15")
+        metrics = {k: result[k] for k in ("exposed_mm", "longest_multi_mm", "max_neighbors")}
+        ok = (not result["incomplete"] and result["violations"] == 2
+              and metrics == dict(exposed_mm=16, longest_multi_mm=4, max_neighbors=2))
     elif name == "weave":
         config = PCB/"assets/kicad-weave.json"
         result = solve("kicad_weave", config)
@@ -147,7 +154,7 @@ def main():
         directory = Path(tmp)
         for asset in ("fp-lib-table", "Fixture.pretty"):
             (directory/asset).symlink_to(PCB/"assets"/asset)
-        for name in ("pair", "split", "split-segmented", "vias", "crosstalk", "stubs", "supply", "bridge", "placement", "weave"):
+        for name in ("pair", "split", "split-segmented", "vias", "crosstalk", "crosstalk-multi", "stubs", "supply", "bridge", "placement", "weave"):
             try:
                 results[name] = check_board(directory, name)
             except (OSError, ValueError, KeyError, TypeError) as exc:
