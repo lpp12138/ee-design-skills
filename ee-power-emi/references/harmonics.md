@@ -324,3 +324,18 @@ python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonic
 - receiver.checked 和 mismatch_rows 统计各份文件的总检查行数及所有不匹配行数。窗口和峰上的 receiver_mismatches 记录相关文件角色、工况、行号、频率、不符字段和原始设置。报告中的幅值仍可供排查，受影响轨迹不写入草稿。
 
 合成示例中，20 kHz 的驻留时间为 5 ms，低于要求的 10 ms。490.25 kHz 记录了 6dB 滤波器和 OVERLOAD 状态，预期为 3dB 和 OK。只有 Sum 写入草稿，预期退出码为 1。即使记录标签一致，仍须另查实际布置、测量链与校准有效性。
+
+## 按频段核对接收机设置
+
+当测试计划在不同频段规定了不同的 RBW、滤波器或驻留时间时，使用 assets/harmonics-bands.json 这样的分段配置。每段包含 start_hz、stop_hz 和一份完整的 settings。按频率升序排列，包含起点、不含终点，允许留空但不得重叠。原来的单组设置仍可直接使用。
+
+```sh
+python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonics-bands.csv \
+  --max-order 10 --mix-order 3 --retest-padding-hz 1000 --max-step-hz 250 \
+  --threshold-dbuv 35 --error-hz 500 --receiver assets/harmonics-bands.json \
+  --draft band-draft.csv
+```
+
+合成案例在 100 kHz 切换接收机设置。低频段采用 300 Hz、3dB 滤波器和至少 10 ms 驻留，高频段采用 1000 Hz、6dB 滤波器和至少 20 ms 驻留。两个频段各有 26 个采样点，490.25 kHz 误用了低频段设置，影响 490 kHz 的峰位判断。草稿保留 IM3 和 Sum，Beat 待复测，预期退出码为 1。示例数值仅用于测试。
+
+receiver.expected.bands 中的 checked 分别列出每段内各份记录的样点数。receiver_mismatches 中的 band 从零开始编号。outside_bands 表示采样点或所需区间未被设置表覆盖。band_transition 表示同一检查窗口及其所用邻点跨越频段边界，哪怕各行都符合各自设置也会触发复核。这类窗口问题不计入 mismatch_rows。建议按测试计划分段复扫，在边界附近分别保留同一设置的相邻点，避免把接收机切换导致的幅值跳变当作谱峰。

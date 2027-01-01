@@ -76,3 +76,55 @@ class ReceiverTests(unittest.TestCase):
             read_sweeps(ASSETS/"harmonics-sweep.csv", ["C"], receiver=Receiver(PROFILE))
         with self.assertRaises(ValueError):
             read_sweeps(ASSETS/"harmonics-receiver.csv", ["C"])
+
+    def test_band_cli(self):
+        cmd = [sys.executable, ROOT/"scripts/harmonic_readback.py", OBS, ASSETS/"harmonics-bands.csv",
+               "--max-order", "10", "--mix-order", "3", "--retest-padding-hz", "1000",
+               "--max-step-hz", "250", "--threshold-dbuv", "35", "--error-hz", "500",
+               "--receiver", ASSETS/"harmonics-bands.json", "--draft", self.path]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        result = json.loads(proc.stdout)
+        bands = result["receiver"]["expected"]["bands"]
+        self.assertEqual([b["checked"]["on"] for b in bands], [26, 26])
+        self.assertEqual(result["receiver"]["mismatch_rows"], 1)
+        issue = result["windows"][2]["receiver_mismatches"][0]
+        self.assertEqual(issue["band"], 1)
+        self.assertEqual(issue["fields"], ["rbw_hz", "filter", "dwell_ms"])
+        self.assertEqual([t["id"] for t in screen(self.path, 10)["tracks"] if t["missing_states"]], ["Beat"])
+
+    def test_band_endpoints_and_switch(self):
+        from fractions import Fraction
+        receiver = Receiver(ASSETS/"harmonics-bands.json")
+        self.assertEqual(receiver.band_index(10000), 0)
+        self.assertEqual(receiver.band_index(Fraction("99999.9999999999999999")), 0)
+        self.assertEqual(receiver.band_index(100000), 1)
+        self.assertIsNone(receiver.band_index(2000000))
+        sweep = ([99999, 100000, 100001], [10, 20, 10])
+        for i, f in enumerate(sweep[0]):
+            settings = SETTINGS if not i else ["peak", "1000", "6dB", "20", "LISN-L", "OK"]
+            receiver.record("on", "C", i, f, settings, i+2)
+        self.assertEqual(receiver.summary()["mismatch_rows"], 0)
+        errors = receiver.inspect("on", "C", sweep, (100000, 100000), 1)
+        self.assertEqual(errors[0]["fields"], ["band_transition"])
+        self.assertFalse(receiver.inspect("before", "C", sweep, (100000, 100000), 1))
+        self.assertEqual(receiver.inspect("after", "C", sweep, (99999, 100000), 1)[0]["bands"], [0, 1])
+
+    def test_band_gap(self):
+        config = json.loads((ASSETS/"harmonics-bands.json").read_text())
+        config["bands"][0]["stop_hz"] = 90000
+        self.path.write_text(json.dumps(config))
+        receiver = Receiver(self.path)
+        receiver.record("before", "C", 0, 95000, SETTINGS, 2)
+        self.assertEqual(receiver.failed["before", "C"][0]["fields"], ["outside_bands"])
+        self.assertIsNone(receiver.band_index(90000))
+
+    def test_invalid_bands(self):
+        config = json.loads((ASSETS/"harmonics-bands.json").read_text())
+        a, b = config["bands"]
+        for bands in ([], [b, a], [a, a], [dict(a, start_hz=-1)], [dict(a, stop_hz=True)],
+                      [dict(a, stop_hz=10000)], [dict(a, settings={})], [dict(b, other=1)],
+                      [a, dict(b, start_hz=99999)], [dict(a, stop_hz=float("inf"))]):
+            self.path.write_text(json.dumps({"bands": bands}))
+            with self.subTest(bands=bands), self.assertRaises(ValueError):
+                profile(self.path)
