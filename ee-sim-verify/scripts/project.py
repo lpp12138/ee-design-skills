@@ -755,6 +755,17 @@ def markdown(report):
                 if check["delay_s"]:
                     low, high = check["delay_s"]
                     details += f' {low*1e6:.6g} 至 {high*1e6:.6g} μs'
+            for track in data.get("tracking", []):
+                label = {"within":"满足", "over":"超限", "unconfirmed":"待复核"}[track["status"]]
+                details += f'<br>{cell(track["positive"])} − {cell(track["negative"])} {label}'
+                if track["range_v"]:
+                    low, high = track["range_v"]
+                    details += f'，包络 {low:.6g} 至 {high:.6g} V'
+                if track["violations"]:
+                    details += (f'，确认超限 {track["violations"]} 点，'
+                                f'首次 {track["first_violation_s"]*1e6:.6g} μs')
+                if track["reasons"]:
+                    details += f'，{cell(", ".join(track["reasons"]))}'
         if spec.get("tool") == "hotplug" and row.get("data", {}).get("criteria"):
             inputs = row["data"]["criteria"]
             for name, case in inputs.get("cases", {"输入": inputs}).items():

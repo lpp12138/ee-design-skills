@@ -1,0 +1,10 @@
+{
+  "csv": "sequence.csv",
+  "max_gap_s": 0.0001,
+  "tracking": [{
+    "positive": {"column":"core_v", "error_v":0.01, "timing_error_s":0.000005, "max_slew_v_s":2500},
+    "negative": {"column":"io_v", "error_v":0.01, "timing_error_s":0.000005, "max_slew_v_s":4500},
+    "window_s": [0, 0.003],
+    "limits_v": [-1.3, 0.9]
+  }]
+}

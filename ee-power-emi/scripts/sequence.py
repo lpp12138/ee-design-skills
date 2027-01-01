@@ -91,6 +91,94 @@ def event(samples, spec, max_gap):
     return report, bounds
 
 
+def rail_bounds(trace, channel, error, slew):
+    # Tighten the sample intervals using all earlier and later measurements.
+    bounds = [[row[channel]-error, row[channel]+error] for _, row in trace]
+    for order, step in ((range(1, len(trace)), 1), (range(len(trace)-2, -1, -1), -1)):
+        for i in order:
+            j = i-step
+            span = slew*abs(trace[i][0]-trace[j][0])
+            bounds[i][0] = max(bounds[i][0], bounds[j][0]-span)
+            bounds[i][1] = min(bounds[i][1], bounds[j][1]+span)
+            if bounds[i][0] > bounds[i][1]:
+                return None
+    return bounds
+
+
+def peak(a, b, i, dt, sign):
+    # Upper envelope of sign*(A-B). For each rail the minimum of the
+    # cones from the two endpoints changes slope at most once.
+    corners = {Fraction(0), dt}
+    cones = []
+    for (bounds, slope), direction in ((a, sign), (b, -sign)):
+        side = 1 if direction == 1 else 0
+        left, right = (direction*bounds[j][side] for j in (i, i+1))
+        if slope:
+            corners.add((right-left+slope*dt)/(2*slope))
+        cones.append((left, right, slope))
+    return max(sum(min(l+s*t, r+s*(dt-t)) for l, r, s in cones) for t in corners)
+
+
+def tracking(samples, rule, gap):
+    start, stop = pair(rule["window_s"])
+    low, high = pair(rule["limits_v"])
+    channels = [rule["positive"], rule["negative"]]
+    keys = [name(c["column"]) for c in channels]
+    if start == stop or len(set(keys)) != 2 or "time_s" in keys:
+        raise ValueError("Expected a positive tracking window and two distinct voltage channels")
+    trace = [(t, row) for t, row in samples if start <= t <= stop]
+    reasons = []
+    if len(trace) < 2 or trace[0][0] != start or trace[-1][0] != stop:
+        reasons.append("missing_window_edge")
+    if any(b[0]-a[0] > gap for a, b in zip(trace, trace[1:])):
+        reasons.append("sample_gap")
+    rails = []
+    errors = []
+    for c in channels:
+        error, timing, slew = (number(c[k]) for k in ("error_v", "timing_error_s", "max_slew_v_s"))
+        if min(error, timing, slew) < 0:
+            raise ValueError("Expected nonnegative tracking errors and slew bounds")
+        effective = error + timing*slew
+        errors.append(float(effective))
+        bounds = rail_bounds(trace, c["column"], effective, slew)
+        if bounds is None:
+            reasons.append("inconsistent_slew:"+c["column"])
+        rails.append((bounds, slew))
+    report = dict(positive=keys[0], negative=keys[1], effective_errors_v=errors,
+                  samples=len(trace), reasons=reasons, status="unconfirmed", incomplete=True,
+                  range_v=None, worst_interval_s=None, margin_v=None, violations=0,
+                  first_violation_s=None, limits_v=[float(low), float(high)])
+    if not trace or any(bounds is None for bounds, _ in rails):
+        return report
+    a, b = rails
+    failed = [t for (t, _), p, n in zip(trace, a[0], b[0])
+              if p[0]-n[1] > high or p[1]-n[0] < low]
+    if failed:
+        report.update(first_violation_s=float(failed[0]), violations=len(failed), status="over")
+    if len(trace) < 2:
+        return report
+    minimum = maximum = worst = None
+    for i in range(len(trace)-1):
+        t0, t1 = trace[i][0], trace[i+1][0]
+        lower = -peak(a, b, i, t1-t0, -1)
+        upper = peak(a, b, i, t1-t0, 1)
+        minimum = lower if minimum is None else min(minimum, lower)
+        maximum = upper if maximum is None else max(maximum, upper)
+        margin = min(lower-low, high-upper)
+        if worst is None or margin < worst:
+            worst = margin
+            report["worst_interval_s"] = [float(t0), float(t1)]
+    report.update(range_v=[float(minimum), float(maximum)], margin_v=float(worst),
+                  incomplete=bool(reasons))
+    if not failed:
+        if worst < 0:
+            reasons.append("possible_violation")
+            report["incomplete"] = True
+        if not reasons:
+            report["status"] = "within"
+    return report
+
+
 def unique(items):
     values = dict(items)
     if len(values) != len(items):
@@ -100,13 +188,18 @@ def unique(items):
 
 def analyze(path):
     cfg = json.loads(path.read_text(encoding="utf-8-sig"), parse_float=Decimal, object_pairs_hook=unique)
-    specs = cfg["events"]
-    rules = cfg["delays"]
+    specs = cfg.get("events", {})
+    rules = cfg.get("delays", [])
+    tracks = cfg.get("tracking", [])
     gap = number(cfg["max_gap_s"])
-    if not isinstance(specs, dict) or not isinstance(rules, list) or not rules or gap <= 0:
+    if (not isinstance(specs, dict) or not isinstance(rules, list) or not isinstance(tracks, list)
+            or not (rules or tracks) or gap <= 0):
         raise ValueError("Expected named events, delay checks and positive max_gap_s")
     source = path.parent/name(cfg["csv"])
-    samples = read_trace(source, {name(s["column"]) for s in specs.values()})
+    columns = {name(s["column"]) for s in specs.values()}
+    columns.update(name(rule[key]["column"]) for rule in tracks for key in ("positive", "negative"))
+    samples = read_trace(source, columns)
+    tracking_checks = [tracking(samples, rule, gap) for rule in tracks]
     events, bounds, checks = {}, {}, []
     for key, spec in specs.items():
         events[name(key)], bounds[key] = event(samples, spec, gap)
@@ -127,11 +220,12 @@ def analyze(path):
                 elif margin >= 0 and all(events[k]["status"] == "within" for k in (a,b)):
                     row["status"] = "within"
         checks.append(row)
-    states = [x["status"] for x in [*events.values(), *checks]]
+    states = [x["status"] for x in [*events.values(), *checks, *tracking_checks]]
     incomplete = "unconfirmed" in states or any(
         set(e["reasons"])-{"recrossed"} for e in events.values())
+    incomplete |= any(t["incomplete"] for t in tracking_checks)
     criteria = {key: value for key, value in cfg.items() if key != "csv"}
-    return dict(criteria=criteria, file=source.name, max_gap_s=float(gap), events=events, delays=checks,
+    return dict(criteria=criteria, file=source.name, max_gap_s=float(gap), events=events, delays=checks, tracking=tracking_checks,
                 violations=states.count("over"), incomplete=incomplete,
                 sampled_status="over" if "over" in states else "unconfirmed" if incomplete else "within")
 

@@ -28,6 +28,14 @@ class ProjectTests(unittest.TestCase):
             self.assertEqual(content["counts"], json.loads(result.stdout))
             return content, summary
 
+    def test_voltage_tracking(self):
+        check = dict(id="TRACK", tool="sequence", args=[str(POWER/"sequence-tracking.json")],
+                     metrics=[dict(path="tracking.0.violations")])
+        result, md = self.execute([check], code=1)
+        self.assertEqual(result["results"][0]["status"], "outside")
+        self.assertIn("core_v − io_v 超限", md)
+        self.assertIn("确认超限 7 点，首次 600 μs", md)
+
     def test_power_sequence(self):
         check = dict(id="SEQ", tool="sequence", args=[str(POWER/"sequence.json")],
                      metrics=[dict(path="delays.1.margin_s", unit="s")])

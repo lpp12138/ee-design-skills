@@ -94,3 +94,90 @@ class SequenceTests(unittest.TestCase):
             self.assertLessEqual(row["delay_s"][0], expected)
             self.assertGreaterEqual(row["delay_s"][1], expected)
             self.assertLess(row["delay_s"][1]-row["delay_s"][0], .00009)
+
+    def track(self):
+        self.cfg = json.loads((ROOT/"assets/sequence-tracking.json").read_text())
+        return self.cfg["tracking"][0]
+
+    def test_tracking_threshold_and_channel_errors(self):
+        rule = self.track()
+        t = self.solve(1)["tracking"][0]
+        self.assertEqual(t["effective_errors_v"], [.0225,.0325])
+        self.assertEqual(t["violations"], 7)
+        self.assertEqual(t["first_violation_s"], .0006)
+        self.assertEqual(t["range_v"], [-1.205,1.405])
+        rule["limits_v"] = [-1.205,1.405]
+        self.assertEqual(self.solve(0)["tracking"][0]["margin_v"], 0)
+        rule["limits_v"] = [-1.205,1.404]
+        self.assertIn("possible_violation", self.solve(3)["tracking"][0]["reasons"])
+
+    def test_signed_tracking(self):
+        rule = self.track()
+        rule["positive"], rule["negative"] = rule["negative"], rule["positive"]
+        rule["limits_v"] = [-.9,1.3]
+        t = self.solve(1)["tracking"][0]
+        self.assertEqual(t["range_v"], [-1.405,1.205])
+        self.assertEqual(t["violations"], 7)
+
+    def test_intersample_peak_away_from_midpoint(self):
+        rule = self.track()
+        self.rows = [self.rows[0], "0,0,0", "0.0001,0.2,0"]
+        rule["window_s"] = [0,.0001]
+        for key, slew in [("positive",4000),("negative",0)]:
+            rule[key].update(error_v=0,timing_error_s=0,max_slew_v_s=slew)
+        # A possible 0.3 V peak at 75 us is missed by endpoints and midpoint.
+        rule["limits_v"] = [-.2,.25]
+        t = self.solve(3)["tracking"][0]
+        self.assertEqual(t["range_v"], [-.1,.3])
+        self.assertEqual(t["violations"], 0)
+
+    def test_inconsistent_slew_across_many_samples(self):
+        rule = self.track()
+        rule["positive"].update(error_v=.15,timing_error_s=0,max_slew_v_s=0)
+        t = self.solve(3)["tracking"][0]
+        self.assertIn("inconsistent_slew:core_v", t["reasons"])
+        self.assertIsNone(t["range_v"])
+
+    def test_tracking_missing_evidence_and_failure(self):
+        self.track()
+        self.rows.pop(3)
+        self.rows.pop()
+        r = self.solve(1)
+        self.assertTrue(r["incomplete"])
+        self.assertEqual(r["tracking"][0]["reasons"], ["missing_window_edge","sample_gap"])
+
+    def test_tracking_and_order(self):
+        rule = json.loads((ROOT/"assets/sequence-tracking.json").read_text())["tracking"][0]
+        self.cfg["tracking"] = [rule]
+        self.relax_shutdown()
+        r = self.solve(1)
+        self.assertTrue(all(t["status"] == "within" for t in r["delays"]))
+        self.assertEqual(r["tracking"][0]["status"], "over")
+
+    def test_tracking_bad_channels(self):
+        rule = self.track()
+        rule["positive"]["column"] = "io_v"
+        self.solve(2)
+        rule["positive"].update(column="core_v",max_slew_v_s=-1)
+        self.solve(2)
+        rule["positive"].update(max_slew_v_s=1,error_v=None)
+        self.solve(2)
+
+    def test_sparse_capture_bounds_dense_ngspice(self):
+        self.track()
+        self.cfg["tracking"][0]["limits_v"] = [-5,5]
+        for key, slew in [("positive",10000), ("negative",18000)]:
+            self.cfg["tracking"][0][key].update(max_slew_v_s=slew,error_v=0,timing_error_s=0)
+        subprocess.run(["ngspice","-n","-b",ROOT/"assets/sequence.cir"],cwd=self.base,
+                       check=True,capture_output=True)
+        self.rows = self.rows[:1]
+        values = []
+        for i,line in enumerate((self.base/"rails.dat").read_text().splitlines()):
+            t,core,io = map(float,line.split())
+            values.append(core-io)
+            if i % 10 == 0:
+                self.rows.append(f"{i}e-5,{core},{io}")
+        low,high = self.solve(0)["tracking"][0]["range_v"]
+        self.assertEqual(len(values),301)
+        self.assertLessEqual(low,min(values))
+        self.assertGreaterEqual(high,max(values))
