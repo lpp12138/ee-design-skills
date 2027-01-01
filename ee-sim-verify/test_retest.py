@@ -86,6 +86,49 @@ class RetestTests(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertEqual(path.read_bytes(), original)
 
+    def test_receiver_retest_and_replay(self):
+        assets = ROOT.parent/"ee-power-emi/assets"
+        plan = json.loads((ROOT/"assets/receiver-project.json").read_text())
+        profile = json.loads((assets/"receiver.json").read_text())
+        plan["checks"][0]["args"][:2] = ["raw.csv", "profile.json"]
+        (self.tmp/"plan.json").write_text(json.dumps(plan))
+        raw = self.tmp/"raw.csv"
+        raw.write_bytes((assets/"receiver.csv").read_bytes())
+
+        def run(name, code):
+            (self.tmp/"profile.json").write_text(json.dumps(profile))
+            proc = subprocess.run([sys.executable, ROOT/"scripts/project.py", "plan.json",
+                                   "--out", name], cwd=self.tmp, text=True, capture_output=True)
+            self.assertEqual(proc.returncode, code, proc.stderr)
+
+        run("initial", 3)
+        self.assertIn("接收机设置不符 3 点", (self.tmp/"initial.md").read_text())
+        summary, rows = self.generate("initial.json")
+        self.assertEqual(summary["requests"], 5)
+        self.assertEqual([float(r["hz"]) for r in rows], [154000, 158000, 162000, 170000, 178000])
+        self.assertEqual([r["reason"] for r in rows], ["receiver_settings"]*3+["gap", "required"])
+        with raw.open() as stream:
+            header, *samples = csv.reader(stream)
+        trace = {float(r[0]): r for r in samples}
+        for row in rows:
+            trace[float(row["hz"])] = [row["hz"], 42, "PK", 9000, 10]
+        with raw.open("w", newline="") as stream:
+            csv.writer(stream).writerows([header, *(trace[f] for f in sorted(trace))])
+        run("fixed", 0)
+        self.assertEqual(self.generate("fixed.json")[1], [])
+        profile["receiver"]["min_dwell_ms"] = 9
+        run("relaxed", 0)
+        p = subprocess.run([sys.executable, ROOT/"scripts/compare.py", "fixed.json",
+                            "relaxed.json", "--out", "diff"], cwd=self.tmp, capture_output=True)
+        self.assertEqual(p.returncode, 3, p.stderr)
+        diff = json.loads((self.tmp/"diff.json").read_text())
+        self.assertEqual(diff["results"][0]["changes"], ["prescan_profile"])
+        profile["limits"][0][0] = 154000
+        run("missing", 3)
+        summary, pending = self.generate("missing.json", code=3)
+        self.assertEqual(pending, [])
+        self.assertEqual(summary["unresolved"], {"EMI-A": "missing_correction_or_limit"})
+
     def test_align_two_real_reports(self):
         for name, code in [("a", 1), ("b", 3)]:
             p = subprocess.run([sys.executable, ROOT/"scripts/project.py", ROOT/f"assets/sweep-{name}.json",

@@ -9,6 +9,8 @@ from pathlib import Path
 
 
 def number(value):
+    if isinstance(value, bool):
+        raise ValueError("Expected a number")
     x = float(value)
     if not math.isfinite(x):
         raise ValueError(f"Expected finite value, got {value}")
@@ -50,7 +52,45 @@ def band(row):
     return limit
 
 
+def receiver_check(cfg):
+    if "receiver" not in cfg:
+        return {}, {}
+    spec = cfg["receiver"]
+    fields = {"detector", "rbw_hz", "dwell_ms"}
+    if not isinstance(spec, dict) or set(spec) != {"columns", "detector", "rbw_hz", "min_dwell_ms"}:
+        raise ValueError("Expected receiver columns, detector, rbw_hz and min_dwell_ms")
+    columns = spec["columns"]
+    if not isinstance(columns, dict) or set(columns) != fields:
+        raise ValueError("Receiver columns must include detector, rbw_hz and dwell_ms")
+    detector = spec["detector"]
+    rbw, dwell = number(spec["rbw_hz"]), number(spec["min_dwell_ms"])
+    if not isinstance(detector, str) or not detector.strip() or min(rbw, dwell) <= 0:
+        raise ValueError("Expected a detector label and positive RBW and dwell")
+    return columns, dict(detector=detector.strip(), rbw_hz=rbw, dwell_ms=dwell)
+
+
+def receiver_row(row, columns, expected):
+    actual, issues = {}, []
+    for field, column in columns.items():
+        raw = (row[column] or "").strip()
+        value = raw
+        if field != "detector":
+            value = number(raw) if raw else None
+        actual[field] = value
+        if field == "dwell_ms":
+            match = value is not None and value >= expected[field]
+        else:
+            match = value == expected[field]
+        if not match:
+            issues.append(field)
+    return actual, issues
+
+
 def read_sweep(path, cfg):
+    columns, expected = receiver_check(cfg)
+    required = [cfg["frequency"], cfg["reading"], *columns.values()]
+    if len(set(required)) != len(required) or any(not isinstance(x, str) or not x.strip() for x in required):
+        raise ValueError("Expected distinct, nonempty CSV column names")
     scale = number(cfg["scale_hz"])
     if scale <= 0:
         raise ValueError("scale_hz must be positive")
@@ -58,13 +98,18 @@ def read_sweep(path, cfg):
         for _ in range(cfg.get("skip", 0)):
             stream.readline()
         rows = csv.DictReader(stream, delimiter=cfg.get("delimiter", ","))
+        header = rows.fieldnames or []
+        if len(header) != len(set(header)) or not set(required) <= set(header):
+            raise ValueError("Missing or duplicate CSV columns")
         last = 0
         for row in rows:
+            if None in row:
+                raise ValueError("Unexpected extra CSV fields")
             f = number(number(row[cfg["frequency"]])*scale)
             if f <= last:
                 raise ValueError(f"Expected increasing positive frequency at {f} Hz")
             last = f
-            yield f, number(row[cfg["reading"]])
+            yield f, number(row[cfg["reading"]]), *receiver_row(row, columns, expected)
 
 
 def analyze(path, cfg, reserve):
@@ -78,14 +123,19 @@ def analyze(path, cfg, reserve):
     limits = [band(row) for row in cfg["limits"]]
     points, missing, clusters = [], [], []
     active = None
-    for f, raw in read_sweep(path, cfg):
+    rejected = 0
+    for f, raw, actual, issues in read_sweep(path, cfg):
         factors = {k: fn(f) for k, (_, fn) in corrections.items()}
         values = [v for fn in limits if (v := fn(f)) is not None]
         absent = [k for k, v in factors.items() if v is None]
         if not values:
             absent.append("limit")
-        if absent:
-            missing.append(dict(hz=f, missing=absent))
+        if absent or issues:
+            entry = dict(hz=f, missing=absent)
+            if issues:
+                entry.update(receiver_issues=issues, observed=actual, raw=raw)
+                rejected += 1
+            missing.append(entry)
             active = None
             continue
         terms = {k: corrections[k][0]*v for k, v in factors.items()}
@@ -93,6 +143,8 @@ def analyze(path, cfg, reserve):
         level, limit = raw + shift, min(values)
         point = dict(hz=f, raw=raw, signed_terms_db=terms, correction_db=shift, level=level,
                      limit=limit, margin_db=limit-level, remaining_db=limit-level-reserve)
+        if actual:
+            point["observed"] = actual
         points.append(point)
         if point["remaining_db"] >= 0:
             active = None
@@ -108,6 +160,7 @@ def analyze(path, cfg, reserve):
         raise ValueError("No samples")
     clusters.sort(key=lambda group: group["peak"]["remaining_db"])
     report = dict(frequency_hz=[p["hz"] for p in points], setup=cfg["setup"], file=path.name, unit=cfg["unit"],
+                  profile=cfg, receiver_rejected=rejected,
                   reserve_db=reserve, evaluated=len(points), unrated=missing,
                   worst=min(points, key=lambda p: p["margin_db"], default=None),
                   above_limit=sum(p["margin_db"] < 0 for p in points),
@@ -129,6 +182,7 @@ def main():
     try:
         cfg = json.loads(a.profile.read_text(encoding="utf-8-sig"))
         report, points = analyze(a.sweep, cfg, a.reserve_db)
+        report["source_path"] = str(a.sweep)
         if a.csv:
             if a.csv.resolve() in (a.sweep.resolve(), a.profile.resolve()):
                 parser.error("Output would overwrite an input file")

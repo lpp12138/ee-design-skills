@@ -73,6 +73,40 @@ class PreScanTests(unittest.TestCase):
         self.assertEqual(r["worst"]["margin_db"], 0)
         self.assertEqual(r["sampled_status"], "within")
 
+    def test_receiver_settings(self):
+        self.cfg = json.loads((ROOT/"assets/receiver.json").read_text())
+        data = (ROOT/"assets/receiver.csv").read_text()
+        report = self.sweep(data, expected=2)
+        self.assertEqual(report["receiver_rejected"], 3)
+        self.assertEqual(report["frequency_hz"], [150000, 166000, 174000])
+        self.assertEqual([p["receiver_issues"] for p in report["unrated"]],
+                         [["detector"], ["rbw_hz"], ["dwell_ms"]])
+        self.assertEqual(report["unrated"][1]["observed"]["rbw_hz"], 3000)
+        self.assertEqual(report["unrated"][1]["raw"], 48)
+        self.assertEqual(report["below_reserve"], 0)
+        self.assertEqual(len(self.rows), 3)
+        self.assertEqual(report["profile"], self.cfg)
+        self.assertEqual(report["worst"]["observed"]["detector"], "PK")
+
+    def test_receiver_missing_values_and_clusters(self):
+        self.cfg = json.loads((ROOT/"assets/receiver.json").read_text())
+        data = "Hz,dBuV,Detector,RBW_Hz,Dwell_ms\n150000,52,PK,9000,10\n154000,55,,,\n158000,53,PK,9000,12\n"
+        report = self.sweep(data, expected=2)
+        self.assertEqual(report["above_limit"], 2)
+        self.assertEqual(len(report["retest"]), 2)
+        self.assertEqual(set(report["unrated"][0]["receiver_issues"]), {"detector", "rbw_hz", "dwell_ms"})
+        self.assertIsNone(self.sweep(data.replace("Dwell_ms", "RBW_Hz"), expected=2))
+        self.cfg["receiver"]["columns"]["dwell_ms"] = "Hz"
+        self.assertIsNone(self.sweep(data, expected=2))
+
+    def test_receiver_invalid_criteria(self):
+        data = (ROOT/"assets/receiver.csv").read_text()
+        for update in (dict(detector=" "), dict(rbw_hz=0), dict(min_dwell_ms=True),
+                       dict(min_dwell_ms=-1), dict(columns={}), dict(unknown=123)):
+            self.cfg = json.loads((ROOT/"assets/receiver.json").read_text())
+            self.cfg["receiver"].update(update)
+            self.assertIsNone(self.sweep(data, expected=2))
+
     def test_invalid_frequency_or_unit(self):
         self.assertIsNone(self.sweep(SAMPLE.replace("45,44", "30,44"), expected=2))
         self.cfg["unit"] = "dBuV"

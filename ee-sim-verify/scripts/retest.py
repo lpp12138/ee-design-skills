@@ -64,6 +64,11 @@ def additions(rows):
     # A comparison requires the same points in every input of both revisions.
     all_hz = set().union(*(row["coverage"]["hz"] for row in rows))
     anchors = all_hz.copy() if len(rows) > 1 else direct(rows[0])
+    unrated = [point for row in rows if row["spec"].get("tool") == "prescan"
+               for point in row["data"]["unrated"]]
+    rejected = {point["hz"] for point in unrated if point.get("receiver_issues")}
+    # A recorded point awaiting a calibration table needs no new acquisition.
+    anchors.update(point["hz"] for point in unrated)
     required, limits = set(), []
     for row in rows:
         rule = row["spec"].get("sweep", {})
@@ -77,7 +82,9 @@ def additions(rows):
     for f in sorted(anchors):
         if previous is not None and limit is not None:
             yield from fill_gap(previous, f, limit)
-        if f in required:
+        if f in rejected:
+            yield f, "receiver_settings"
+        elif f in required:
             yield f, "required"
         elif len(rows) > 1:
             yield f, "align"
@@ -105,6 +112,9 @@ def write_plan(paths, stream):
                 or len({r["spec"]["tool"] for r in rows}) > 1):
             unresolved[key] = "missing_or_incompatible_grid"
             continue
+        if rows[0]["spec"]["tool"] == "prescan":
+            if any(p["missing"] for row in rows for p in row["data"]["unrated"]):
+                unresolved[key] = "missing_correction_or_limit"
         if rows[0]["spec"]["tool"] == "osl":
             for i, row in enumerate(rows):
                 points = row["data"]["points"]
@@ -121,6 +131,9 @@ def write_plan(paths, stream):
                         report=str(paths[i]), hz=point["hz"], reason=point["reason"], pairs=pairs))
         stages = [separate(row) for row in rows]
         seen = [set(row["coverage"]["hz"]) for row in rows]
+        if rows[0]["spec"]["tool"] == "prescan":
+            for present, row in zip(seen, rows):
+                present.update(p["hz"] for p in row["data"]["unrated"] if not p.get("receiver_issues"))
         counts[key] = 0
         for f, reason in additions(rows):
             if f is None:

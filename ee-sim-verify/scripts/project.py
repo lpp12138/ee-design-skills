@@ -480,6 +480,9 @@ def markdown(report):
             details = f'输入 {spec["input_from"]}<br>' + details
         if row.get("missing_coverage_from"):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
+        if spec.get("tool") == "prescan" and row.get("data", {}).get("receiver_rejected"):
+            rejected = row["data"]["receiver_rejected"]
+            details += f"<br>接收机设置不符 {rejected} 点"
         if spec.get("tool") == "coupon" and "data" in row:
             coupons = row["data"]["coupons"]
             overlap = [key for key, c in coupons.items() if c.get("reason") == "uncertainty_overlap"]

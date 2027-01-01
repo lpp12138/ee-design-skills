@@ -50,3 +50,26 @@ python3 scripts/prescan.py assets/prescan.csv assets/prescan.json --reserve-db 3
 ```sh
 uv run ../ee-sim-verify/scripts/check.py emi corrected.csv --limit -3
 ```
+
+## 核对接收机设置与漏扫频点
+
+按 [Rohde & Schwarz 预扫说明第 5 页](https://cdn.rohde-schwarz.com/pws/campaigns/rsa/Rohde_Schwarz_Precompliance_EMI_Debug_AppNote_V1.pdf#page=5) 核对步进扫描使用的带宽和检波方式。把目标条件与仪器实际导出的设置分开。以下合成参数只演示软件行为，实际测量按适用条款和工作周期设置。
+
+在[配置文件](../assets/receiver.json)中加入 receiver，columns 映射[实测记录格式](../assets/receiver.csv)的三列。detector 与去掉两端空白的仪器标签精确匹配，rbw_hz 按 Hz 相等比较，dwell_ms 按毫秒与 min_dwell_ms 比较，等于下限可接受。每个文件使用一组要求。设备在不同频带切换设置时，按频段拆分文件。若导出只有幅度列，应另查仪器保存的设置，省略 receiver 会跳过逐行核对。不要把计划值填入实测列。
+
+列名缺失、重复或数字格式损坏属于输入错误。已声明的设置列出现空白或不符时，程序保留原始值和 observed、receiver_issues，计入 receiver_rejected，切断相邻异常分组，并从裕量计算和修正 CSV 中排除。此时预扫返回 2 和 partial。原始超限风险仍需复测，不能把排除的点视为满足。有效样点的最小裕量不代表整段覆盖情况。
+
+从仓库根目录复跑以下[项目样例](../../ee-sim-verify/assets/receiver-project.json)。第一条预期返回 3 并保留报告，第二条预期返回 0。使用新的输出路径。
+
+```sh
+python3 ee-sim-verify/scripts/project.py ee-sim-verify/assets/receiver-project.json --out reports/input-a
+python3 ee-sim-verify/scripts/retest.py reports/input-a.json --out reports/input-a-points.csv
+```
+
+| 待补采位置 | 原因 | 处理 |
+| --- | --- | --- |
+| 154、158、162 kHz | receiver_settings | 依次复核检波器、带宽、驻留时间，按要求重采 |
+| 170 kHz | gap | 在 166 和 174 kHz 之间补点，满足示例最大步长 4 kHz |
+| 178 kHz | required | 补上界端点 |
+
+项目的 sweep.required_hz 指定必须直接测量的频率，max_gap_hz 检查相邻间距。单独运行 prescan.py 仅检查已有行。缺修正数据或限值时，复测计划以 missing_correction_or_limit 提示先补资料，已有且设置正确的点无需仅为此重采。若不合格设置和校准缺失同时出现，两件事都要处理。完成复测后用新前缀重新运行项目。compare.py 核对报告内保存的完整预扫配置，修改同一路径下的判据也会提示 prescan_profile 变化。

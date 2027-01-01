@@ -1,0 +1,13 @@
+{
+  "title": "合成接收机步进预扫",
+  "checks": [
+    {
+      "id": "EMI-A", "name": "输入 A 接收机设置与覆盖", "tool": "prescan",
+      "args": ["../../ee-power-emi/assets/receiver.csv", "../../ee-power-emi/assets/receiver.json", "--reserve-db", "3"],
+      "sweep": {"required_hz": [150000, 178000], "max_gap_hz": 4000},
+      "evidence": "合成数据，未作合规测试",
+      "source": "示例采用 PK、9 kHz、每点至少 10 ms、50 dBµV 和 3 dB 预留",
+      "metrics": [{"path": "worst.remaining_db", "label": "有效点最小剩余裕量", "unit": "dB"}]
+    }
+  ]
+}
