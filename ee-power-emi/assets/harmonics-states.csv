@@ -1,0 +1,7 @@
+kind,id,state,hz,error_hz
+source,buck,A,500000,50
+source,buck,B,520000,50
+source,buck,C,510000,50
+source,buck,D,510000,50
+peak,P2,A,1000000,100
+peak,P2,B,1040000,100

@@ -285,8 +285,23 @@ python3 scripts/harmonic_readback.py assets/harmonics-retest.csv assets/harmonic
   --corrections assets/harmonics-corrections.csv --draft corrected-draft.csv
 ```
 
-校准文件表头为 trace,hz,correction_db。on、before、after 分别代表开机、第一次关机、第二次关机。只列出实际提交的记录，每条记录必须有自己的曲线。读数加上带符号的净修正量，线损为正，前放增益为负。每条曲线按 Hz 严格递增，在频率轴上线性插值，覆盖该记录所有工况的全部采样点。超出范围、重复节点或缺少曲线时退出 2，不写草稿。若不同工况使用不同校准，应先分别校正再合并。
+校准文件表头为 trace,hz,correction_db。on、before、after 分别代表开机、第一次关机、第二次关机。只列出实际提交的记录，每条记录必须有自己的曲线。读数加上带符号的净修正量，线损为正，前放增益为负。每条曲线按 Hz 严格递增，在频率轴上线性插值，覆盖该记录所有工况的全部采样点。超出范围、重复节点或缺少曲线时退出 2，不写草稿。不同工况使用不同校准时，可按下一节增加 state 列。
 
 示例故意使用变化较大的合成修正量。490 kHz 处原始读数 48 dBµV，修正量为零。490.25 kHz 处读数 46 dBµV，在 490 kHz 的 0 dB 和 490.5 kHz 的 +6 dB 之间插值得到 +3 dB。后者校正为 49 dBµV，成为新峰。若只对原峰加修正量就会错过这次峰位变化。
 
 两次关机的局部最高读数分别校正为 31 和 33 dBµV，对比度分别为 18 和 16 dB。20 kHz 处的候选也因修正达到找峰门限，IM3 有多个竞争峰，预期退出码为 1。查看开机峰的 raw_dbuv 与 correction_db、背景的 worst_sample 以及漂移点的 before_sample 和 after_sample 可逐项复核。修正曲线只改变标称读数，剩余校准误差仍需单独提供。
+
+## 为不同工况指定校准曲线
+
+换过线缆、衰减器或测量路径时，先核对测量面和工况是否仍可比较。若净修正量因工况不同，使用四列表头 trace,state,hz,correction_db。每个实际出现的记录与工况组合都要有一条曲线。不同组合的节点行可以交错，同一组合内按频率严格递增。不要在一个文件中混用三列和四列格式。程序拒绝缺失、额外或范围不足的曲线，不借用另一工况的修正量。
+
+```sh
+python3 scripts/harmonic_readback.py assets/harmonics-states.csv assets/harmonics-states-sweep.csv \
+  --max-order 4 --retest-padding-hz 300 --max-step-hz 200 \
+  --threshold-dbuv 35 --error-hz 100 --corrections assets/harmonics-states-cal.csv \
+  --draft states-draft.csv
+```
+
+合成示例用工况 A、B 确定二次谐波候选，C、D 的 Buck 基频都是 510 kHz。两次复扫在 1.02 MHz 的原始读数均为 34 dBµV。C 的修正量为 +2 dB，校正后比门限高 1 dB。D 的修正量为 −2 dB，校正后比门限低 3 dB。草稿只补入 C，D 仍需复核，预期退出码为 1。
+
+报告的 correction_trace 和 correction_state 标明使用的曲线，三列共用格式的 correction_state 为 null。correction_nodes_hz 给出插值节点，恰好命中节点时两个值相同。对已覆盖且有采样点的窗口，可查看 highest_sample 和 threshold_margin_db。最高样点可能在窗口边缘或位于平顶，不能直接当作已确认的局部峰。

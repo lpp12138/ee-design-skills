@@ -41,37 +41,51 @@ def calibrate(path, traces):
     tables = {}
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
-        if next(reader, None) != ["trace", "hz", "correction_db"]:
-            raise ValueError("Expected trace,hz,correction_db")
+        header = next(reader, None)
+        by_state = header == ["trace", "state", "hz", "correction_db"]
+        if not by_state and header != ["trace", "hz", "correction_db"]:
+            raise ValueError("Expected trace,hz,correction_db or trace,state,hz,correction_db")
         for row in reader:
-            name, hz, db = map(str.strip, row)
-            freq, corrections = tables.setdefault(name, ([], []))
+            if len(row) != len(header):
+                raise ValueError(f"Wrong number of correction fields at line {reader.line_num}")
+            name, *label, hz, db = map(str.strip, row)
+            key = (name, label[0] if by_state else None)
+            freq, corrections = tables.setdefault(key, ([], []))
             f = value(hz)
             if f < 0 or (freq and f <= freq[-1]):
                 raise ValueError(f"Correction nodes must increase at line {reader.line_num}")
             freq.append(f)
             corrections.append(value(db))
-    if set(tables) != set(traces):
-        raise ValueError("Provide correction tables for exactly these traces: "+", ".join(traces))
+    expected = {(name, state if by_state else None)
+                for name, states in traces.items() for state in states}
+    if set(tables) != expected:
+        missing = sorted(expected-tables.keys())
+        extra = sorted(tables.keys()-expected)
+        raise ValueError(f"Correction table mismatch. Missing {missing}, unexpected {extra}")
     corrected, evidence = {}, {}
     for name, states in traces.items():
-        nodes, values = tables[name]
         corrected[name], evidence[name] = {}, {}
         for state, (freq, levels) in states.items():
+            label = state if by_state else None
+            nodes, values = tables[name, label]
             adjusted, points = [], {}
             for f, y in zip(freq, levels, strict=True):
                 i = bisect_left(nodes, f)
                 if i < len(nodes) and nodes[i] == f:
                     delta = values[i]
+                    first = i
                 elif i == 0 or i == len(nodes):
                     raise ValueError(f"Missing correction for {name} state {state} at {float(f)} Hz")
                 else:
+                    first = i-1
                     t = (f-nodes[i-1])/(nodes[i]-nodes[i-1])
                     delta = values[i-1]+t*(values[i]-values[i-1])
                 if float(f) in points:
                     raise ValueError("Sweep frequencies collapse at output precision")
                 adjusted.append(y+delta)
-                points[float(f)] = dict(raw_dbuv=float(y), correction_db=float(delta))
+                points[float(f)] = dict(raw_dbuv=float(y), correction_db=float(delta),
+                                        correction_trace=name, correction_state=label,
+                                        correction_nodes_hz=[float(nodes[first]), float(nodes[i])])
             corrected[name][state] = (freq, adjusted)
             evidence[name][state] = points
     return corrected, evidence
@@ -81,6 +95,9 @@ def annotate(result, evidence):
     """Retain original readings for the samples driving each decision."""
     for window in result["windows"]:
         state = window["state"]
+        if "highest_sample" in window:
+            point = window["highest_sample"]
+            point.update(evidence["on"][state][point["hz"]])
         for point in window.get("possible_peaks", [])+window["peaks"]:
             point.update(evidence["on"][state][point["hz"]])
             pair = point.get("background_pair", {})
@@ -142,6 +159,10 @@ def inspect_window(window, sweep, step, threshold):
     i = bisect_left(freq, lo)
     if i == len(freq) or freq[i] > hi:
         result["issues"].append("no_samples")
+    else:
+        top = max(range(i, bisect_right(freq, hi)), key=levels.__getitem__)
+        result["highest_sample"] = dict(hz=float(freq[top]), level_dbuv=float(levels[top]),
+                                        threshold_margin_db=float(levels[top]-threshold))
     while i < len(freq) and freq[i] <= hi:
         j = i
         while j+1 < len(freq) and levels[j+1] == levels[i] and freq[j+1] <= hi:

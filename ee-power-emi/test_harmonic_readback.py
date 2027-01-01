@@ -373,3 +373,53 @@ class ReadbackTests(unittest.TestCase):
         bg = w["peaks"][0]["background"]
         self.assertEqual(bg["worst_sample"]["raw_dbuv"], 45)
         self.assertEqual(bg["contrast_range_db"], [5, 9])
+
+    def test_state_corrections_draft(self):
+        cmd = [sys.executable, ROOT/"scripts/harmonic_readback.py", ROOT/"assets/harmonics-states.csv",
+               ROOT/"assets/harmonics-states-sweep.csv", "--max-order", "4", "--retest-padding-hz", "300",
+               "--max-step-hz", "200", "--threshold-dbuv", "35", "--error-hz", "100",
+               "--corrections", ROOT/"assets/harmonics-states-cal.csv", "--draft", self.path]
+        proc = subprocess.run(cmd, capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 1, proc.stderr)
+        report = json.loads(proc.stdout)
+        a, b = report["windows"]
+        self.assertEqual(a["peaks"][0]["correction_state"], "C")
+        self.assertEqual(a["peaks"][0]["correction_nodes_hz"], [1019600, 1020400])
+        self.assertEqual(a["highest_sample"]["threshold_margin_db"], 1)
+        self.assertEqual(b["peaks"], [])
+        self.assertEqual(b["highest_sample"]["correction_state"], "D")
+        self.assertEqual(b["highest_sample"]["level_dbuv"], 32)
+        self.assertEqual(b["highest_sample"]["threshold_margin_db"], -3)
+        self.assertEqual(screen(self.path, 4)["tracks"][0]["missing_states"], ["D"])
+
+    def test_per_state_corrections_all_roles(self):
+        from scripts.harmonic_readback import calibrate
+        roles = ("on", "before", "after")
+        traces = {r: {s: ([10, 15, 20], [40, 40, 40]) for s in "CD"} for r in roles}
+        rows = [f"{r},{s},{f},{i*10+j+f}" for f in (10, 20)
+                for i, r in enumerate(roles) for j, s in enumerate("CD")]
+        self.path.write_text("trace,state,hz,correction_db\n"+"\n".join(rows))
+        adjusted, evidence = calibrate(self.path, traces)
+        for i, r in enumerate(roles):
+            for j, s in enumerate("CD"):
+                self.assertEqual(adjusted[r][s][1][1], 55+i*10+j)
+                self.assertEqual(evidence[r][s][10]["correction_nodes_hz"], [10, 10])
+                self.assertEqual(evidence[r][s][15]["correction_trace"], r)
+
+    def test_state_correction_rejects_gaps_and_unknown_states(self):
+        from scripts.harmonic_readback import calibrate
+        traces = {"on": {s: ([10, 15, 20], [40, 40, 40]) for s in "CD"}}
+        for extra in ("", "on,,10,0", "on,X,10,0", "on,D,20,1", "on,D,10,1\non,D,10,2",
+                      "on,10,0", "on,D,10,1\non,D,20,1\nbefore,D,10,1"):
+            self.path.write_text("trace,state,hz,correction_db\non,C,10,1\non,C,20,2\n"+extra)
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                calibrate(self.path, traces)
+
+    def test_shared_curve_still_applies_to_all_states(self):
+        from scripts.harmonic_readback import calibrate
+        traces = {"on": {s: ([10, 15, 20], [40, 40, 40]) for s in "CD"}}
+        self.path.write_text("trace,hz,correction_db\non,10,1\non,20,3\n")
+        adjusted, evidence = calibrate(self.path, traces)
+        for s in "CD":
+            self.assertEqual(adjusted["on"][s][1], [41, 42, 43])
+            self.assertIsNone(evidence["on"][s][15]["correction_state"])

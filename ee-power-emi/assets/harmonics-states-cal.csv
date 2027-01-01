@@ -1,0 +1,5 @@
+trace,state,hz,correction_db
+on,C,1019600,1
+on,D,1019600,-3
+on,C,1020400,3
+on,D,1020400,-1
