@@ -1,0 +1,16 @@
+{
+  "title": "发射频谱复核（合成频格）",
+  "checks": [{
+    "id": "TX-01", "name": "矩形信道积分", "tool": "spectrum",
+    "args": ["../../ee-rf/assets/spectrum.csv", "../../ee-rf/assets/spectrum.json"],
+    "input_indices": [0],
+    "evidence": "合成 2.4 GHz 频谱，频格内功率密度恒定",
+    "source": "示例要求上下邻道 ACLR 至少 35 dB，99% 占用带宽不超过 2 MHz",
+    "metrics": [
+      {"path": "main.power_dbm", "label": "主信道", "unit": "dBm"},
+      {"path": "adjacent.lower.aclr_db", "label": "下邻道 ACLR", "unit": "dB"},
+      {"path": "adjacent.upper.aclr_db", "label": "上邻道 ACLR", "unit": "dB"},
+      {"path": "occupied.width_hz", "label": "99% OBW", "unit": "Hz"}
+    ]
+  }]
+}

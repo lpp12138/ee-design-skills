@@ -37,7 +37,9 @@ def definition(row):
             criteria[key] = {field: item[field] for field in fields}
             criteria[key]["uncertainty_ohm"] = item.get("uncertainty_ohm", 0)
     profile = row.get("data", {}).get("profile") if spec.get("tool") == "prescan" else None
-    return dict(prescan_profile=profile, coupon_criteria=criteria, standard_models=data.get("models", {}), calibration_criteria=data.get("criteria"),
+    spectrum = row.get("data", {}) if spec.get("tool") == "spectrum" else {}
+    return dict(spectrum_criteria=spectrum.get("criteria"), spectrum_mode=spectrum.get("input_mode"),
+                spectrum_bins=spectrum.get("bins_hz"), prescan_profile=profile, coupon_criteria=criteria, standard_models=data.get("models", {}), calibration_criteria=data.get("criteria"),
                 calibration_references=data.get("references"), reference_ohm=data.get("z0_ohm"),
                 tool=spec.get("tool"), source=spec.get("source"), args=args,
                 routes=spec.get("routes"), sweep=spec.get("sweep"), input_from=spec.get("input_from"))

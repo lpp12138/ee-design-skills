@@ -38,6 +38,7 @@ TOOLS = {
     "frontend": "ee-rf",
     "blockers": "ee-rf",
     "receiver": "ee-rf",
+    "spectrum": "ee-rf",
     "transducer": "ee-rf",
     "osl": "ee-rf",
     "feed": "ee-rf",
@@ -130,7 +131,7 @@ def classify(tool, data, code, metrics):
     else:
         status = data["sampled_status"]
     expected = {"within": 0, "unrated": 0, "below": 1, "over": 1, "under": 1,
-                "partial": 3 if tool in ("choke", "norton", "coupon") else 2, "unconfirmed": 3}
+                "partial": 3 if tool in ("choke", "norton", "coupon", "spectrum") else 2, "unconfirmed": 3}
     if expected[status] != code:
         raise ValueError(f"Inconsistent result: {status}, exit {code}")
     rated = [m for m in metrics if m["rated"]]
@@ -480,6 +481,9 @@ def markdown(report):
             details = f'输入 {spec["input_from"]}<br>' + details
         if row.get("missing_coverage_from"):
             details += "<br>上游频点不足 " + "、".join(row["missing_coverage_from"])
+        if spec.get("tool") == "spectrum" and row.get("incomplete") and "data" in row:
+            span = row["data"]["occupied"]
+            details += f'<br>频谱缺口 {len(span["gaps_hz"])} 段，过宽频格 {len(span["coarse_bins_hz"])} 个'
         if spec.get("tool") == "prescan" and row.get("data", {}).get("ambient"):
             ambient = row["data"]["ambient"]
             issues = Counter(p["reason"] for p in ambient["issues"])
